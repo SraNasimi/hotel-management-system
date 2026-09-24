@@ -1,0 +1,68 @@
+from django.db import models
+from users.models import User
+
+
+class Expense(models.Model):
+
+    class Category(models.TextChoices):
+        SALARY = "SALARY", "Salary"
+        PURCHASE = "PURCHASE", "Purchase"
+        MAINTENANCE = "MAINTENANCE", "Maintenance"
+        FOOD = "FOOD", "Food"
+        UTILITIES = "UTILITIES", "Utilities"
+        OTHER = "OTHER", "Other"
+
+    class PaymentMethod(models.TextChoices):
+        CASH = "CASH", "Cash"
+        CARD = "CARD", "Card"
+        TRANSFER = "TRANSFER", "Bank Transfer"
+
+    title = models.CharField(
+        max_length=200
+    )
+
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices
+    )
+
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2
+    )
+
+    description = models.TextField(
+        blank=True
+    )
+
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PaymentMethod.choices,
+        default=PaymentMethod.CARD
+    )
+
+    expense_date = models.DateField()
+
+    recorded_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="recorded_expenses"
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    def __str__(self):
+        return f"{self.title} - {self.amount}"
+
+    @classmethod
+    def total_expenses(cls):
+        from django.db.models import Sum
+
+        result = cls.objects.aggregate(
+            total=Sum("amount")
+        )
+
+        return result["total"] or 0

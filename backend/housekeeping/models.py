@@ -1,0 +1,51 @@
+from django.db import models
+from rooms.models import Room
+from users.models import User
+
+
+class HousekeepingTask(models.Model):
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        IN_PROGRESS = "IN_PROGRESS", "In Progress"
+        COMPLETED = "COMPLETED", "Completed"
+
+    room = models.ForeignKey(
+        Room,
+        on_delete=models.CASCADE,
+        related_name="housekeeping_tasks"
+    )
+
+    assigned_to = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="housekeeping_tasks"
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING
+    )
+
+    notes = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    def __str__(self):
+        return f"Room {self.room.number} - {self.status}"
+
+    def complete_task(self):
+        self.status = self.Status.COMPLETED
+        self.room.status = Room.RoomStatus.AVAILABLE
+        self.room.save()
+        self.save()

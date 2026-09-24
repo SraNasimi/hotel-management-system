@@ -1,0 +1,96 @@
+from django.db import models
+from users.models import User
+from inventory.models import InventoryItem
+
+
+class PurchaseRequest(models.Model):
+
+    class Priority(models.TextChoices):
+        LOW = "LOW", "Low"
+        MEDIUM = "MEDIUM", "Medium"
+        HIGH = "HIGH", "High"
+        URGENT = "URGENT", "Urgent"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+        COMPLETED = "COMPLETED", "Completed"
+
+    item = models.ForeignKey(
+        InventoryItem,
+        on_delete=models.PROTECT,
+        related_name="purchase_requests"
+    )
+
+    quantity = models.DecimalField(
+        max_digits=10,
+        decimal_places=2
+    )
+
+    requested_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="purchase_requests"
+    )
+
+    priority = models.CharField(
+        max_length=20,
+        choices=Priority.choices,
+        default=Priority.MEDIUM
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING
+    )
+
+    reason = models.TextField(
+        blank=True
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    approved_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    def __str__(self):
+        return f"{self.item.name} - {self.quantity}"
+
+    def approve_request(self):
+        from django.utils import timezone
+
+        self.status = self.Status.APPROVED
+        self.approved_at = timezone.now()
+        self.save()
+
+    def complete_purchase(self):
+        from django.utils import timezone
+        from inventory.models import StockMovement
+
+        if self.status != self.Status.APPROVED:
+            return
+
+        movement = StockMovement.objects.create(
+            item=self.item,
+            movement_type=StockMovement.MovementType.IN,
+            quantity=self.quantity,
+            description=f"Purchase request completed: {self.id}",
+        )
+
+        movement.apply_movement()
+
+        self.status = self.Status.COMPLETED
+        self.completed_at = timezone.now()
+        self.save()
