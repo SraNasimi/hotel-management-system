@@ -6,4 +6,4 @@ class RoomSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Room
-        fields = "all"
+        fields = "__all__"
