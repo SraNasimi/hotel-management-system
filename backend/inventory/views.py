@@ -4,11 +4,13 @@ from django.shortcuts import render
 from rest_framework import viewsets
 from .models import InventoryItem, StockMovement
 from .serializers import InventoryItemSerializer, StockMovementSerializer
+from users.permissions import IsManagerOrInventory
 
 
 class InventoryItemViewSet(viewsets.ModelViewSet):
     queryset = InventoryItem.objects.all()
     serializer_class = InventoryItemSerializer
+    permission_classes = [IsManagerOrInventory]
 
 
 class StockMovementViewSet(viewsets.ModelViewSet):
