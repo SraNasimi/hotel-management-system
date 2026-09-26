@@ -91,8 +91,6 @@ class StockMovement(models.Model):
         return f"{self.item.name} - {self.movement_type} - {self.quantity}"
 
     def apply_movement(self):
-        from notifications.models import Notification
-        from users.models import User
 
         was_low_stock = self.item.is_low_stock()
 
@@ -107,17 +105,14 @@ class StockMovement(models.Model):
         is_low_stock = self.item.is_low_stock()
 
         if not was_low_stock and is_low_stock:
-            managers = User.objects.filter(
-                role=User.Role.MANAGER
-            )
+            from notifications.models import Notification
+            from notifications.services import notify_managers
 
-            for manager in managers:
-                Notification.objects.create(
-                    recipient=manager,
-                    title="Low Stock Alert",
-                    message=f"{self.item.name} stock is low.",
-                    notification_type=Notification.NotificationType.LOW_STOCK,
-                )
+            notify_managers(
+                title="Low Stock Alert",
+                message=f"{self.item.name} stock is low.",
+                notification_type=Notification.NotificationType.LOW_STOCK,
+            )
 
     def clean(self):
         from django.core.exceptions import ValidationError

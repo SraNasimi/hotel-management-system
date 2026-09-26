@@ -2,6 +2,8 @@ from django.db import models
 from guests.models import Guest
 from rooms.models import Room
 from users.models import User
+from notifications.models import Notification
+from notifications.services import notify_managers_and_reception
 
 
 class GuestRequest(models.Model):
@@ -75,6 +77,21 @@ class GuestRequest(models.Model):
 
     def __str__(self):
         return f"{self.guest} - {self.request_type}"
+
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+
+        super().save(*args, **kwargs)
+
+        if is_new and self.priority in [
+            self.Priority.HIGH,
+            self.Priority.URGENT,
+        ]:
+            notify_managers_and_reception(
+                title="Guest Request Alert",
+                message=f"Guest request from {self.guest} in Room {self.room.number}: {self.description}",
+                notification_type=Notification.NotificationType.GENERAL,
+            )
 
     def complete_request(self):
         from django.utils import timezone

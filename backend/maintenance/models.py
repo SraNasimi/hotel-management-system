@@ -68,7 +68,21 @@ class MaintenanceTicket(models.Model):
         return f"Room {self.room.number} - {self.title}"
     
     def save(self, *args, **kwargs):
+        is_new = self.pk is None
         super().save(*args, **kwargs)
+
+        if is_new and self.priority in [
+            self.Priority.HIGH,
+            self.Priority.URGENT,
+        ]:
+            from notifications.models import Notification
+            from notifications.services import notify_managers
+
+            notify_managers(
+                title="Maintenance Alert",
+                message=f"Room {self.room.number}: {self.title}",
+                notification_type=Notification.NotificationType.MAINTENANCE,
+            )
 
         if self.status in [
             self.Status.OPEN,

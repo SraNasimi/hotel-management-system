@@ -44,6 +44,21 @@ class HousekeepingTask(models.Model):
     def __str__(self):
         return f"Room {self.room.number} - {self.status}"
 
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+        super().save(*args, **kwargs)
+
+        if is_new and self.status == self.Status.PENDING:
+            from notifications.models import Notification
+            from notifications.services import notify_housekeeping
+
+            notify_housekeeping(
+                title="New Housekeeping Task",
+                message=f"Room {self.room.number} needs cleaning.",
+                notification_type=Notification.NotificationType.HOUSEKEEPING,
+            )
+
+
     def complete_task(self):
         self.status = self.Status.COMPLETED
         self.room.status = Room.RoomStatus.AVAILABLE
