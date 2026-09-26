@@ -2,6 +2,7 @@ from django.db import models
 from guests.models import Guest
 from rooms.models import Room
 from django.core.exceptions import ValidationError
+from housekeeping.models import HousekeepingTask
 
 
 class Reservation(models.Model):
@@ -93,14 +94,33 @@ class Reservation(models.Model):
             )
 
     def check_in_guest(self):
+        if self.status != self.Status.CONFIRMED:
+            raise ValidationError(
+                "Only confirmed reservations can be checked in."
+            )
+
         self.status = self.Status.CHECKED_IN
         self.room.status = Room.RoomStatus.OCCUPIED
+
         self.room.save()
         self.save()
-
 
     def check_out_guest(self):
+        if self.status != self.Status.CHECKED_IN:
+            raise ValidationError(
+                "Only checked-in reservations can be checked out."
+            )
+
         self.status = self.Status.CHECKED_OUT
         self.room.status = Room.RoomStatus.CLEANING
+
         self.room.save()
         self.save()
+
+        HousekeepingTask.objects.get_or_create(
+        room=self.room,
+        status=HousekeepingTask.Status.PENDING,
+        defaults={
+            "notes": "Room cleaning required after guest check-out."
+        }
+)
