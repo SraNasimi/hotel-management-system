@@ -10,7 +10,12 @@ class ReservationAdmin(admin.ModelAdmin):
         "check_in",
         "check_out",
         "number_of_guests",
+        "total_amount",
         "status",
+    )
+
+    readonly_fields = (
+    "total_amount",
     )
 
     list_filter = (

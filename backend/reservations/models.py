@@ -1,6 +1,7 @@
 from django.db import models
 from guests.models import Guest
 from rooms.models import Room
+from django.core.exceptions import ValidationError
 
 
 class Reservation(models.Model):
@@ -29,6 +30,12 @@ class Reservation(models.Model):
 
     number_of_guests = models.PositiveIntegerField(default=1)
 
+    total_amount = models.DecimalField(
+    max_digits=12,
+    decimal_places=2,
+    default=0
+    )
+
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -43,7 +50,48 @@ class Reservation(models.Model):
 
     def str(self):
         return f"{self.guest} - Room {self.room.number}"
-    
+
+    def save(self, *args, **kwargs):
+        if self.check_in and self.check_out and self.room:
+            nights = (self.check_out - self.check_in).days
+            self.total_amount = nights * self.room.price_per_night
+
+        super().save(*args, **kwargs)
+
+    def clean(self):
+        if self.number_of_guests > self.room.capacity:
+            raise ValidationError(
+                "Number of guests exceeds the room capacity."
+            )
+
+        if self.room.status in [
+            Room.RoomStatus.CLEANING,
+            Room.RoomStatus.MAINTENANCE,
+        ]:
+            raise ValidationError(
+                "This room is not available for reservation."
+            )
+
+        if self.check_in >= self.check_out:
+            raise ValidationError(
+                "Check-out date must be after check-in date."
+            )
+
+        overlapping_reservations = Reservation.objects.filter(
+            room=self.room,
+            check_in__lt=self.check_out,
+            check_out__gt=self.check_in,
+        ).exclude(
+            pk=self.pk
+        ).exclude(
+            status=self.Status.CANCELLED
+        )
+
+        if overlapping_reservations.exists():
+            raise ValidationError(
+                "This room is already reserved for the selected dates."
+            )
+
     def check_in_guest(self):
         self.status = self.Status.CHECKED_IN
         self.room.status = Room.RoomStatus.OCCUPIED
