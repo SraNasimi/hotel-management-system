@@ -68,7 +68,27 @@ class MaintenanceTicket(models.Model):
         return f"Room {self.room.number} - {self.title}"
     
     def save(self, *args, **kwargs):
-        self.room.status = Room.RoomStatus.MAINTENANCE
-        self.room.save()
-
         super().save(*args, **kwargs)
+
+        if self.status in [
+            self.Status.OPEN,
+            self.Status.IN_PROGRESS,
+        ]:
+            self.room.status = Room.RoomStatus.MAINTENANCE
+            self.room.save()
+
+        elif self.status in [
+            self.Status.RESOLVED,
+            self.Status.CLOSED,
+        ]:
+            other_open_tickets = MaintenanceTicket.objects.filter(
+                room=self.room,
+                status__in=[
+                    self.Status.OPEN,
+                    self.Status.IN_PROGRESS,
+                ]
+            ).exclude(pk=self.pk)
+
+            if not other_open_tickets.exists():
+                self.room.status = Room.RoomStatus.AVAILABLE
+                self.room.save()
