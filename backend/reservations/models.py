@@ -3,6 +3,8 @@ from guests.models import Guest
 from rooms.models import Room
 from django.core.exceptions import ValidationError
 from housekeeping.models import HousekeepingTask
+from notifications.models import Notification
+from notifications.services import notify_managers_and_reception
 
 
 class Reservation(models.Model):
@@ -104,6 +106,12 @@ class Reservation(models.Model):
 
         self.room.save()
         self.save()
+
+        notify_managers_and_reception(
+        title="Guest Check-in",
+        message=f"{self.guest} has checked in to Room {self.room.number}.",
+        notification_type=Notification.NotificationType.GENERAL,
+)
 
     def check_out_guest(self):
         if self.status != self.Status.CHECKED_IN:
