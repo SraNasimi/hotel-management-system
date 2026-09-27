@@ -1,6 +1,8 @@
 from django.db import models
 from users.models import User
 from inventory.models import InventoryItem
+from notifications.models import Notification
+from notifications.services import notify_managers
 
 
 class PurchaseRequest(models.Model):
@@ -67,6 +69,18 @@ class PurchaseRequest(models.Model):
 
     def __str__(self):
         return f"{self.item.name} - {self.quantity}"
+
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+
+        super().save(*args, **kwargs)
+
+        if is_new and self.status == self.Status.PENDING:
+            notify_managers(
+                title="New Purchase Request",
+                message=f"New purchase request for {self.item.name} - Quantity: {self.quantity}",
+                notification_type=Notification.NotificationType.GENERAL,
+            )
 
     def approve_request(self):
         from django.utils import timezone
