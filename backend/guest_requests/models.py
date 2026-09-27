@@ -4,6 +4,7 @@ from rooms.models import Room
 from users.models import User
 from notifications.models import Notification
 from notifications.services import notify_managers_and_reception
+from hotel_timeline.models import TimelineEvent
 
 
 class GuestRequest(models.Model):
@@ -99,3 +100,10 @@ class GuestRequest(models.Model):
         self.status = self.Status.COMPLETED
         self.completed_at = timezone.now()
         self.save()
+
+        TimelineEvent.objects.create(
+            title="Guest Request Completed",
+            description=f"Guest request '{self.description}' for Room {self.room.number} was completed.",
+            event_type=TimelineEvent.EventType.GUEST_REQUEST,
+            room_number=self.room.number,
+        )

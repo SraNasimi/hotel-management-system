@@ -3,6 +3,7 @@ from users.models import User
 from inventory.models import InventoryItem
 from notifications.models import Notification
 from notifications.services import notify_managers
+from hotel_timeline.models import TimelineEvent
 
 
 class PurchaseRequest(models.Model):
@@ -108,3 +109,9 @@ class PurchaseRequest(models.Model):
         self.status = self.Status.COMPLETED
         self.completed_at = timezone.now()
         self.save()
+
+        TimelineEvent.objects.create(
+            title="Purchase Completed",
+            description=f"Purchase of {self.quantity} {self.item.unit} of {self.item.name} was completed.",
+            event_type=TimelineEvent.EventType.PURCHASE,
+        )

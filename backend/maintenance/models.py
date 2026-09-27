@@ -1,6 +1,7 @@
 from django.db import models
 from rooms.models import Room
 from users.models import User
+from hotel_timeline.models import TimelineEvent
 
 
 class MaintenanceTicket(models.Model):
@@ -69,6 +70,11 @@ class MaintenanceTicket(models.Model):
     
     def save(self, *args, **kwargs):
         is_new = self.pk is None
+        old_status = None
+
+        if not is_new:
+            old_status = MaintenanceTicket.objects.get(pk=self.pk).status
+
         super().save(*args, **kwargs)
 
         if is_new and self.priority in [
@@ -106,3 +112,14 @@ class MaintenanceTicket(models.Model):
             if not other_open_tickets.exists():
                 self.room.status = Room.RoomStatus.AVAILABLE
                 self.room.save()
+
+            if old_status not in [
+                self.Status.RESOLVED,
+                self.Status.CLOSED,
+            ]:
+                TimelineEvent.objects.create(
+                    title="Maintenance Completed",
+                    description=f"Maintenance ticket '{self.title}' for Room {self.room.number} was completed.",
+                    event_type=TimelineEvent.EventType.MAINTENANCE,
+                    room_number=self.room.number,
+                )

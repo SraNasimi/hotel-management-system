@@ -1,4 +1,5 @@
 from django.db import models
+from hotel_timeline.models import TimelineEvent
 
 
 class InventoryItem(models.Model):
@@ -101,6 +102,12 @@ class StockMovement(models.Model):
             self.item.quantity -= self.quantity
 
         self.item.save()
+
+        TimelineEvent.objects.create(
+            title="Inventory Movement",
+            description=f"{self.movement_type}: {self.quantity} {self.item.unit} of {self.item.name}.",
+            event_type=TimelineEvent.EventType.INVENTORY,
+        )
 
         is_low_stock = self.item.is_low_stock()
 

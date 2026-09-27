@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from housekeeping.models import HousekeepingTask
 from notifications.models import Notification
 from notifications.services import notify_managers_and_reception
+from hotel_timeline.models import TimelineEvent
 
 
 class Reservation(models.Model):
@@ -108,10 +109,18 @@ class Reservation(models.Model):
         self.save()
 
         notify_managers_and_reception(
-        title="Guest Check-in",
-        message=f"{self.guest} has checked in to Room {self.room.number}.",
-        notification_type=Notification.NotificationType.GENERAL,
-)
+            title="Guest Check-in",
+            message=f"{self.guest} has checked in to Room {self.room.number}.",
+            notification_type=Notification.NotificationType.GENERAL,
+        )
+
+        TimelineEvent.objects.create(
+            title="Guest Check-in",
+            description=f"{self.guest} checked in to Room {self.room.number}.",
+            event_type=TimelineEvent.EventType.CHECK_IN,
+            room_number=self.room.number,
+        )
+
 
     def check_out_guest(self):
         if self.status != self.Status.CHECKED_IN:
@@ -126,9 +135,16 @@ class Reservation(models.Model):
         self.save()
 
         HousekeepingTask.objects.get_or_create(
-        room=self.room,
-        status=HousekeepingTask.Status.PENDING,
-        defaults={
-            "notes": "Room cleaning required after guest check-out."
-        }
-)
+            room=self.room,
+            status=HousekeepingTask.Status.PENDING,
+            defaults={
+                "notes": "Room cleaning required after guest check-out."
+            }
+        )
+
+        TimelineEvent.objects.create(
+            title="Guest Check-out",
+            description=f"{self.guest} checked out from Room {self.room.number}.",
+            event_type=TimelineEvent.EventType.CHECK_OUT,
+            room_number=self.room.number,
+        )
