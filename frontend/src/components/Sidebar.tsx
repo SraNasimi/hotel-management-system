@@ -1,9 +1,11 @@
 ﻿"use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { logout } from "@/auth/auth";
 
 const menuItems = [
-  { name: "Dashboard", href: "/" },
+  { name: "Dashboard", href: "/dashboard" },
   { name: "Rooms", href: "/rooms" },
   { name: "Guests", href: "/guests" },
   { name: "Reservations", href: "/reservations" },
@@ -37,11 +39,24 @@ const icons: Record<string, string> = {
 };
 
 export default function Sidebar() {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  function handleLogout() {
+    logout();
+    router.push("/login");
+  }
+
   return (
     <aside className="w-64 min-h-screen bg-slate-900 text-white flex flex-col">
       <div className="px-6 py-6 border-b border-slate-700">
-        <h1 className="text-xl font-bold">Hotel Management</h1>
-        <p className="text-sm text-slate-400 mt-1">Management System</p>
+        <h1 className="text-xl font-bold">
+          Hotel Management
+        </h1>
+
+        <p className="text-sm text-slate-400 mt-1">
+          Management System
+        </p>
       </div>
 
       <nav className="flex-1 px-3 py-5 overflow-y-auto">
@@ -50,27 +65,50 @@ export default function Sidebar() {
         </p>
 
         <div className="space-y-1">
-          {menuItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition"
-            >
-              <span className="w-6 text-center text-lg">
-                {icons[item.name]}
-              </span>
+          {menuItems.map((item) => {
+            const isActive =
+              pathname === item.href ||
+              pathname.startsWith(`${item.href}/`);
 
-              <span className="text-sm font-medium">
-                {item.name}
-              </span>
-            </Link>
-          ))}
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition ${
+                  isActive
+                    ? "bg-slate-700 text-white"
+                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                }`}
+              >
+                <span className="w-6 text-center text-lg">
+                  {icons[item.name]}
+                </span>
+
+                <span className="text-sm font-medium">
+                  {item.name}
+                </span>
+              </Link>
+            );
+          })}
         </div>
       </nav>
 
       <div className="px-5 py-4 border-t border-slate-700">
-        <div className="text-sm font-medium">Admin</div>
-        <div className="text-xs text-slate-400 mt-1">Manager</div>
+        <div className="text-sm font-medium">
+          Admin
+        </div>
+
+        <div className="text-xs text-slate-400 mt-1 mb-3">
+          Manager
+        </div>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-red-600 hover:text-white transition text-left"
+        >
+          ↪ Logout
+        </button>
       </div>
     </aside>
   );
