@@ -18,8 +18,12 @@ export async function apiFetch(
     },
   });
 
-  if (!response.ok) {
+    if (!response.ok) {
     throw new Error(`API Error: ${response.status}`);
+  }
+
+  if (response.status === 204) {
+    return null;
   }
 
   return response.json();
