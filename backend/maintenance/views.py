@@ -1,13 +1,69 @@
 from django.shortcuts import render
 
-# Create your views here.
-from rest_framework import viewsets
+from rest_framework import viewsets, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+
 from .models import MaintenanceTicket
 from .serializers import MaintenanceTicketSerializer
 from users.permissions import IsManagerOrMaintenance
 
 
 class MaintenanceTicketViewSet(viewsets.ModelViewSet):
-    queryset = MaintenanceTicket.objects.all()
+    queryset = MaintenanceTicket.objects.all().order_by("-created_at", "-id")
     serializer_class = MaintenanceTicketSerializer
     permission_classes = [IsManagerOrMaintenance]
+
+    @action(detail=True, methods=["post"], url_path="start")
+    def start(self, request, pk=None):
+        ticket = self.get_object()
+
+        if ticket.status != MaintenanceTicket.Status.OPEN:
+            return Response(
+                {"detail": "Only open tickets can be started."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ticket.status = MaintenanceTicket.Status.IN_PROGRESS
+        ticket.save()
+
+        return Response(
+            MaintenanceTicketSerializer(ticket).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @action(detail=True, methods=["post"], url_path="resolve")
+    def resolve(self, request, pk=None):
+        ticket = self.get_object()
+
+        if ticket.status != MaintenanceTicket.Status.IN_PROGRESS:
+            return Response(
+                {"detail": "Only in-progress tickets can be resolved."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ticket.status = MaintenanceTicket.Status.RESOLVED
+        ticket.save()
+
+        return Response(
+            MaintenanceTicketSerializer(ticket).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @action(detail=True, methods=["post"], url_path="close")
+    def close(self, request, pk=None):
+        ticket = self.get_object()
+
+        if ticket.status != MaintenanceTicket.Status.RESOLVED:
+            return Response(
+                {"detail": "Only resolved tickets can be closed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ticket.status = MaintenanceTicket.Status.CLOSED
+        ticket.save()
+
+        return Response(
+            MaintenanceTicketSerializer(ticket).data,
+            status=status.HTTP_200_OK,
+        )
