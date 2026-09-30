@@ -9,6 +9,12 @@ class InventoryItemSerializer(serializers.ModelSerializer):
 
 
 class StockMovementSerializer(serializers.ModelSerializer):
+
+    def validate(self, attrs):
+        movement = StockMovement(**attrs)
+        movement.clean()
+        return attrs
+
     class Meta:
         model = StockMovement
         fields = "__all__"

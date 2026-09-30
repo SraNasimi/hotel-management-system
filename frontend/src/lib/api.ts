@@ -13,13 +13,31 @@ export async function apiFetch(
     ...options,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization:`Bearer ${token}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
   });
 
-    if (!response.ok) {
-    throw new Error(`API Error: ${response.status}`);
+  if (!response.ok) {
+    let errorMessage = `API Error: ${response.status}`;
+
+    try {
+      const errorData = await response.json();
+
+      if (errorData.detail) {
+        errorMessage = errorData.detail;
+      } else if (errorData.quantity) {
+        errorMessage = Array.isArray(errorData.quantity)
+          ? errorData.quantity[0]
+          : errorData.quantity;
+      } else {
+        errorMessage = JSON.stringify(errorData);
+      }
+    } catch {
+      // Keep the default error message if response has no JSON body.
+    }
+
+    throw new Error(errorMessage);
   }
 
   if (response.status === 204) {

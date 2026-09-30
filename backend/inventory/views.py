@@ -1,6 +1,5 @@
 from django.shortcuts import render
 
-# Create your views here.
 from rest_framework import viewsets
 from .models import InventoryItem, StockMovement
 from .serializers import InventoryItemSerializer, StockMovementSerializer
@@ -8,11 +7,16 @@ from users.permissions import IsManagerOrInventory
 
 
 class InventoryItemViewSet(viewsets.ModelViewSet):
-    queryset = InventoryItem.objects.all()
+    queryset = InventoryItem.objects.all().order_by("-created_at", "-id")
     serializer_class = InventoryItemSerializer
     permission_classes = [IsManagerOrInventory]
 
 
 class StockMovementViewSet(viewsets.ModelViewSet):
-    queryset = StockMovement.objects.all()
+    queryset = StockMovement.objects.all().order_by("-created_at", "-id")
     serializer_class = StockMovementSerializer
+    permission_classes = [IsManagerOrInventory]
+
+    def perform_create(self, serializer):
+        movement = serializer.save()
+        movement.apply_movement()
