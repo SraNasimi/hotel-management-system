@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logout } from "@/auth/auth";
+import { jwtDecode } from "jwt-decode";
 
 const menuItems = [
   { name: "Dashboard", href: "/dashboard" },
@@ -41,6 +42,32 @@ const icons: Record<string, string> = {
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const token =
+  typeof window !== "undefined"
+    ? localStorage.getItem("access_token")
+    : null;
+
+   let currentUser = {
+  username: "User",
+  role: "Staff",
+};
+
+if (token) {
+  try {
+    const decoded = jwtDecode<{
+      username?: string;
+      role?: string;
+    }>(token);
+
+    currentUser = {
+      username: decoded.username ?? "User",
+      role: decoded.role ?? "Staff",
+    };
+  } catch {
+    // Ignore invalid token
+  }
+}
+console.log("CURRENT USER:", currentUser);
 
   function handleLogout() {
     logout();
@@ -94,22 +121,22 @@ export default function Sidebar() {
       </nav>
 
       <div className="px-5 py-4 border-t border-slate-700">
-        <div className="text-sm font-medium">
-          Admin
-        </div>
+  <div className="text-sm font-medium">
+    {currentUser.username}
+  </div>
 
-        <div className="text-xs text-slate-400 mt-1 mb-3">
-          Manager
-        </div>
+  <div className="text-xs text-slate-400 mt-1 mb-3">
+    {currentUser.role}
+  </div>
 
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="w-full px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-red-600 hover:text-white transition text-left"
-        >
-          ↪ Logout
-        </button>
-      </div>
+  <button
+    type="button"
+    onClick={handleLogout}
+    className="w-full px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-red-600 hover:text-white transition text-left"
+  >
+    ↪️ Logout
+  </button>
+</div>
     </aside>
   );
 }

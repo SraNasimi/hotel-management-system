@@ -5,10 +5,12 @@ from users.models import User
 class Employee(models.Model):
 
     user = models.OneToOneField(
-        User,
-        on_delete=models.CASCADE,
-        related_name="employee_profile"
-    )
+    User,
+    on_delete=models.SET_NULL,
+    null=True,
+    blank=True,
+    related_name="employee_profile"
+)
 
     phone = models.CharField(max_length=20)
 
