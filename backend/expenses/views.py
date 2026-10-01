@@ -8,6 +8,6 @@ from users.permissions import IsManager
 
 
 class ExpenseViewSet(viewsets.ModelViewSet):
-    queryset = Expense.objects.all()
+    queryset = Expense.objects.all().order_by("-expense_date", "-created_at","-id")
     serializer_class = ExpenseSerializer
     permission_classes = [IsManager]
