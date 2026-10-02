@@ -6,27 +6,31 @@ from users.models import User
 def create_expiry_notifications():
     food_items = FoodItem.objects.all()
 
-    managers = User.objects.filter(
-        role=User.Role.MANAGER
+    recipients = User.objects.filter(
+        role__in=[
+            User.Role.MANAGER,
+            User.Role.INVENTORY,
+        ],
+        is_active=True,
     )
 
     for food in food_items:
-        if food.is_expiring_soon():
+        if not food.is_expiring_soon():
+            continue
 
-            for manager in managers:
+        for user in recipients:
 
-                exists = Notification.objects.filter(
-                    recipient=manager,
+            exists = Notification.objects.filter(
+                recipient=user,
+                title="Food Expiry Alert",
+                message=f"{food.name} is expiring soon.",
+                notification_type=Notification.NotificationType.FOOD_EXPIRY,
+            ).exists()
+
+            if not exists:
+                Notification.objects.create(
+                    recipient=user,
                     title="Food Expiry Alert",
                     message=f"{food.name} is expiring soon.",
-                    notification_type=Notification.NotificationType.GENERAL,
-                    is_read=False,
-                ).exists()
-
-                if not exists:
-                    Notification.objects.create(
-                        recipient=manager,
-                        title="Food Expiry Alert",
-                        message=f"{food.name} is expiring soon.",
-                        notification_type=Notification.NotificationType.GENERAL,
-                    )
+                    notification_type=Notification.NotificationType.FOOD_EXPIRY,
+                )

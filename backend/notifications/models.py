@@ -8,6 +8,7 @@ class Notification(models.Model):
         LOW_STOCK = "LOW_STOCK", "Low Stock"
         MAINTENANCE = "MAINTENANCE", "Maintenance"
         HOUSEKEEPING = "HOUSEKEEPING", "Housekeeping"
+        FOOD_EXPIRY = "FOOD_EXPIRY", "Food Expiry"
         GENERAL = "GENERAL", "General"
 
     recipient = models.ForeignKey(

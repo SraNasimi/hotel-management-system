@@ -21,6 +21,7 @@ const menuItems = [
   { name: "Tasks", href: "/tasks" },
   { name: "Reviews", href: "/reviews" },
   { name: "Timeline", href: "/timeline" },
+  { name: "Notifications", href: "/notifications" },
 ];
 
 const icons: Record<string, string> = {
@@ -29,46 +30,46 @@ const icons: Record<string, string> = {
   Guests: "♙",
   Reservations: "▤",
   Housekeeping: "✦",
-  Maintenance: "⚙",
+  Maintenance: "⚙️",
   Inventory: "▥",
-  "Guest Requests": "✉",
+  "Guest Requests": "✉️",
   Expenses: "◈",
   Purchasing: "🛒",
   Employees: "♟",
   Tasks: "✓",
   Reviews: "★",
   Timeline: "◷",
+  Notifications: "🔔",
 };
 
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+
   const [currentUser, setCurrentUser] = useState({
-  username: "User",
-  role: "Staff",
-});
+    username: "User",
+    role: "Staff",
+  });
 
-useEffect(() => {
-  const token = localStorage.getItem("access_token");
+  useEffect(() => {
+    const token = localStorage.getItem("access_token");
 
-  if (!token) return;
+    if (!token) return;
 
-  try {
-    const decoded = jwtDecode<{
-      username?: string;
-      role?: string;
-    }>(token);
+    try {
+      const decoded = jwtDecode<{
+        username?: string;
+        role?: string;
+      }>(token);
 
-    setCurrentUser({
-      username: decoded.username ?? "User",
-      role: decoded.role ?? "Staff",
-    });
-  } catch {
-    // Ignore invalid token
-  }
-}, []);
-
-console.log("CURRENT USER:", currentUser);
+      setCurrentUser({
+        username: decoded.username ?? "User",
+        role: decoded.role ?? "Staff",
+      });
+    } catch {
+      // Ignore invalid token
+    }
+  }, []);
 
   function handleLogout() {
     logout();
@@ -77,6 +78,7 @@ console.log("CURRENT USER:", currentUser);
 
   return (
     <aside className="w-64 min-h-screen bg-slate-900 text-white flex flex-col">
+      {/* Header */}
       <div className="px-6 py-6 border-b border-slate-700">
         <h1 className="text-xl font-bold">
           Hotel Management
@@ -87,6 +89,7 @@ console.log("CURRENT USER:", currentUser);
         </p>
       </div>
 
+      {/* Navigation */}
       <nav className="flex-1 px-3 py-5 overflow-y-auto">
         <p className="px-3 mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Main Menu
@@ -121,23 +124,24 @@ console.log("CURRENT USER:", currentUser);
         </div>
       </nav>
 
+      {/* Current User */}
       <div className="px-5 py-4 border-t border-slate-700">
-  <div className="text-sm font-medium">
-    {currentUser.username}
-  </div>
+        <div className="text-sm font-medium">
+          {currentUser.username}
+        </div>
 
-  <div className="text-xs text-slate-400 mt-1 mb-3">
-    {currentUser.role}
-  </div>
+        <div className="text-xs text-slate-400 mt-1 mb-3">
+          {currentUser.role}
+        </div>
 
-  <button
-    type="button"
-    onClick={handleLogout}
-    className="w-full px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-red-600 hover:text-white transition text-left"
-  >
-    ↪️ Logout
-  </button>
-</div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-red-600 hover:text-white transition text-left"
+        >
+          ↪️ Logout
+        </button>
+      </div>
     </aside>
   );
 }
