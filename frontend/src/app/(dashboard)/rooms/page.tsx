@@ -85,7 +85,7 @@ export default function RoomsPage() {
         {!loading && !error && rooms.length === 0 && (
           <div className="bg-white rounded-2xl border border-slate-100 p-10 text-center">
             <div className="text-4xl mb-3">
-              🛏️
+              🛏
             </div>
 
             <h2 className="text-lg font-semibold text-slate-800">
@@ -160,6 +160,17 @@ export default function RoomsPage() {
                   </div>
 
                 </div>
+
+                {/* View Details */}
+                <div className="mt-5 pt-4 border-t border-slate-100">
+                  <a
+                    href={`/rooms/${room.id}`}
+                    className="block w-full text-center px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition"
+                  >
+                    View Details
+                  </a>
+                </div>
+
               </div>
             ))}
           </div>

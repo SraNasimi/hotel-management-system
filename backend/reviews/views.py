@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from .models import Review
-from .serializers import ReviewSerializer
+from .serializers import ReviewSerializer, PublicReviewSerializer
 from users.permissions import IsManagerOrReception
 from tasks.models import Task
 from users.models import User
@@ -105,3 +105,19 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
             },
             status=status.HTTP_201_CREATED
         )
+
+class PublicReviewViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = PublicReviewSerializer
+    permission_classes = []
+    
+    def get_queryset(self):
+        room_id = self.request.query_params.get("room")
+
+        queryset = Review.objects.filter(
+            is_published=True
+        ).order_by("-created_at", "-id")
+
+        if room_id:
+            queryset = queryset.filter(room_id=room_id)
+
+        return queryset
