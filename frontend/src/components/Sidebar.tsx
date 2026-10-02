@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logout } from "@/auth/auth";
 import { jwtDecode } from "jwt-decode";
+import { useEffect, useState } from "react";
 
 const menuItems = [
   { name: "Dashboard", href: "/dashboard" },
@@ -42,31 +43,31 @@ const icons: Record<string, string> = {
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const token =
-  typeof window !== "undefined"
-    ? localStorage.getItem("access_token")
-    : null;
-
-   let currentUser = {
+  const [currentUser, setCurrentUser] = useState({
   username: "User",
   role: "Staff",
-};
+});
 
-if (token) {
+useEffect(() => {
+  const token = localStorage.getItem("access_token");
+
+  if (!token) return;
+
   try {
     const decoded = jwtDecode<{
       username?: string;
       role?: string;
     }>(token);
 
-    currentUser = {
+    setCurrentUser({
       username: decoded.username ?? "User",
       role: decoded.role ?? "Staff",
-    };
+    });
   } catch {
     // Ignore invalid token
   }
-}
+}, []);
+
 console.log("CURRENT USER:", currentUser);
 
   function handleLogout() {

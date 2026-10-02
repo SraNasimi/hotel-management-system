@@ -1,13 +1,62 @@
-from django.shortcuts import render
-
-# Create your views here.
 from rest_framework import viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied
+
 from .models import Task
 from .serializers import TaskSerializer
-from users.permissions import IsManager
+from users.permissions import IsManagerOrAssignedEmployee
 
 
 class TaskViewSet(viewsets.ModelViewSet):
-    queryset = Task.objects.all()
     serializer_class = TaskSerializer
-    permission_classes = [IsManager]
+    permission_classes = [IsManagerOrAssignedEmployee]
+
+    def get_queryset(self):
+        user = self.request.user
+
+        if not user or not user.is_authenticated:
+            return Task.objects.none()
+
+        if user.role == "MANAGER":
+            return Task.objects.all().order_by("-created_at", "-id")
+
+        return Task.objects.filter(
+            assigned_to=user
+        ).order_by("-created_at", "-id")
+
+    def perform_create(self, serializer):
+        if self.request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can create tasks."
+            )
+
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        task = self.get_object()
+
+        if self.request.user.role != "MANAGER":
+            allowed_fields = {"status"}
+
+            changed_fields = set(self.request.data.keys())
+
+            if not changed_fields.issubset(allowed_fields):
+                raise PermissionDenied(
+                    "Employees can only update task status."
+                )
+
+        serializer.save()
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request, pk=None):
+        task = self.get_object()
+
+        if request.user.role != "MANAGER" and task.assigned_to_id != request.user.id:
+            raise PermissionDenied(
+                "You can only complete tasks assigned to you."
+            )
+
+        task.complete_task()
+
+        return Response(TaskSerializer(task).data)

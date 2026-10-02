@@ -64,3 +64,21 @@ class IsManagerOrInventory(BasePermission):
             and request.user.is_authenticated
             and request.user.role in ["MANAGER", "INVENTORY"]
         )
+
+
+class IsManagerOrAssignedEmployee(BasePermission):
+    """
+    Manager یا کارمندی که Task به او assigned شده است.
+    """
+
+    def has_permission(self, request, view):
+        return (
+            request.user
+            and request.user.is_authenticated
+        )
+
+    def has_object_permission(self, request, view, obj):
+        return (
+            request.user.role == "MANAGER"
+            or obj.assigned_to_id == request.user.id
+        )
