@@ -38,9 +38,18 @@ class Review(models.Model):
         default=True
     )
 
+    staff_reply = models.TextField(
+        blank=True
+    )
+
+    replied_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
     created_at = models.DateTimeField(
         auto_now_add=True
     )
 
-    def str(self):
+    def __str__(self):
         return f"{self.guest} - {self.rating} Stars"

@@ -24,6 +24,14 @@ class Task(models.Model):
         blank=True
     )
 
+    review = models.ForeignKey(
+        "reviews.Review",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="tasks"
+    )
+
     assigned_to = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -67,10 +75,10 @@ class Task(models.Model):
 
     def __str__(self):
         return self.title
-    
-    def complete_task(self):
-            from django.utils import timezone
 
-            self.status = self.Status.COMPLETED
-            self.completed_at = timezone.now()
-            self.save()
+    def complete_task(self):
+        from django.utils import timezone
+
+        self.status = self.Status.COMPLETED
+        self.completed_at = timezone.now()
+        self.save()
