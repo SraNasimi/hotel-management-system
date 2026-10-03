@@ -51,5 +51,5 @@ class TimelineEvent(models.Model):
         auto_now_add=True
     )
 
-    def str(self):
+    def __str__(self):
         return self.title

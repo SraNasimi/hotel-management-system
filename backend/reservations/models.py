@@ -51,7 +51,7 @@ class Reservation(models.Model):
         auto_now_add=True
     )
 
-    def str(self):
+    def __str__(self):
         return f"{self.guest} - Room {self.room.number}"
 
     def save(self, *args, **kwargs):

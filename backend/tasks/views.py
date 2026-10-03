@@ -30,6 +30,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             raise PermissionDenied(
                 "Only managers and reception staff can create tasks."
             )
+
         serializer.save(created_by=self.request.user)
 
     def perform_update(self, serializer):
@@ -37,7 +38,6 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         if self.request.user.role != "MANAGER":
             allowed_fields = {"status"}
-
             changed_fields = set(self.request.data.keys())
 
             if not changed_fields.issubset(allowed_fields):
@@ -45,17 +45,29 @@ class TaskViewSet(viewsets.ModelViewSet):
                     "Employees can only update task status."
                 )
 
-        serializer.save()
+        new_status = self.request.data.get("status")
+
+        if (
+            new_status == Task.Status.COMPLETED
+            and task.status != Task.Status.COMPLETED
+        ):
+            task.complete_task(actor=self.request.user)
+        else:
+            serializer.save()
 
     @action(detail=True, methods=["post"])
     def complete(self, request, pk=None):
         task = self.get_object()
 
-        if request.user.role != "MANAGER" and task.assigned_to_id != request.user.id:
+        if (
+            request.user.role != "MANAGER"
+            and task.assigned_to_id != request.user.id
+        ):
             raise PermissionDenied(
                 "You can only complete tasks assigned to you."
             )
 
-        task.complete_task(actor=request.user)
+        if task.status != Task.Status.COMPLETED:
+            task.complete_task(actor=request.user)
 
         return Response(TaskSerializer(task).data)

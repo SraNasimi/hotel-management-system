@@ -13,7 +13,7 @@ export async function apiFetch(
     ...options,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token} `} : {}),
       ...(options.headers || {}),
     },
   });
@@ -30,6 +30,10 @@ export async function apiFetch(
         errorMessage = Array.isArray(errorData.quantity)
           ? errorData.quantity[0]
           : errorData.quantity;
+      } else if (errorData.non_field_errors) {
+        errorMessage = Array.isArray(errorData.non_field_errors)
+          ? errorData.non_field_errors[0]
+          : errorData.non_field_errors;
       } else {
         errorMessage = JSON.stringify(errorData);
       }

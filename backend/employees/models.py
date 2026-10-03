@@ -52,5 +52,5 @@ class Employee(models.Model):
         auto_now_add=True
     )
 
-    def str(self):
+    def __str__(self):
         return f"{self.user.get_full_name()} - {self.position}"

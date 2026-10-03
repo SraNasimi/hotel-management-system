@@ -86,11 +86,19 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
             assigned_to = User.objects.get(
                 id=assigned_to_id,
                 is_active=True,
-                role__in=["HOUSEKEEPING", "MAINTENANCE", "INVENTORY"],
+                role__in=[
+                    "HOUSEKEEPING",
+                    "MAINTENANCE",
+                    "INVENTORY",
+                ],
             )
         except User.DoesNotExist:
             return Response(
-                {"detail": "Selected employee does not exist or is inactive."},
+                {
+                    "detail": (
+                        "Selected employee does not exist or is inactive."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -112,7 +120,6 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
             room_number=room_number,
             actor=request.user,
         )
-
         return Response(
             {
                 "id": task.id,
@@ -125,7 +132,8 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
             },
             status=status.HTTP_201_CREATED,
         )
-        
+
+
 class PublicReviewViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = PublicReviewSerializer
     permission_classes = []
