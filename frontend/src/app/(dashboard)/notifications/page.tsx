@@ -28,7 +28,6 @@ export default function NotificationsPage() {
       setError("");
 
       const data = await apiFetch("/notifications/");
-
       const notificationList = data.results ?? data;
 
       setNotifications(notificationList);
@@ -103,26 +102,6 @@ export default function NotificationsPage() {
     }
   }
 
-  async function deleteNotification(id: number) {
-    try {
-      setActionLoading(id);
-      setError("");
-
-      await apiFetch(`/notifications/${id}/`, {
-        method: "DELETE",
-      });
-
-      setNotifications((previous) =>
-        previous.filter((notification) => notification.id !== id)
-      );
-    } catch (error) {
-      console.error(error);
-      setError("Failed to delete notification.");
-    } finally {
-      setActionLoading(null);
-    }
-  }
-
   const unreadCount = useMemo(
     () =>
       notifications.filter(
@@ -167,7 +146,9 @@ export default function NotificationsPage() {
       default:
         return type;
     }
-  }return (
+  }
+
+  return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -182,10 +163,8 @@ export default function NotificationsPage() {
                 {unreadCount} unread
               </span>
             )}
-          </div>
-
-          <p className="mt-1 text-sm text-slate-500">
-            View and manage your hotel notifications.
+          </div><p className="mt-1 text-sm text-slate-500">
+            View your hotel notifications and mark them as read.
           </p>
         </div>
 
@@ -213,7 +192,7 @@ export default function NotificationsPage() {
             className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
               filter === item.value
                 ? "bg-slate-900 text-white"
-                : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
             }`}
           >
             {item.label}
@@ -278,7 +257,9 @@ export default function NotificationsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="font-semibold text-slate-900">
                         {notification.title}
-                      </h2>{!notification.is_read && (
+                      </h2>
+
+                      {!notification.is_read && (
                         <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-700">
                           New
                         </span>
@@ -287,9 +268,7 @@ export default function NotificationsPage() {
 
                     <p className="mt-2 text-sm leading-6 text-slate-600">
                       {notification.message}
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                    </p><div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
                       <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-500">
                         {getNotificationTypeLabel(
                           notification.notification_type
@@ -307,8 +286,8 @@ export default function NotificationsPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex shrink-0 flex-wrap gap-2">
-                    {!notification.is_read && (
+                  {!notification.is_read && (
+                    <div className="flex shrink-0">
                       <button
                         type="button"
                         onClick={() => markAsRead(notification.id)}
@@ -317,17 +296,8 @@ export default function NotificationsPage() {
                       >
                         {isLoading ? "Saving..." : "Mark as Read"}
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => deleteNotification(notification.id)}
-                      disabled={isLoading}
-                      className="rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Delete
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
             );
