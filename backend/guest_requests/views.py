@@ -40,7 +40,7 @@ class GuestRequestViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        guest_request.complete_request()
+        guest_request.complete_request(actor=request.user)
 
         return Response(
             GuestRequestSerializer(guest_request).data,

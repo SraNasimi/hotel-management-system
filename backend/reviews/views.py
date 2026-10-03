@@ -1,15 +1,15 @@
 from django.utils import timezone
 
-from rest_framework import viewsets
+from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework import status
 
 from .models import Review
 from .serializers import ReviewSerializer, PublicReviewSerializer
 from users.permissions import IsManagerOrReception
 from tasks.models import Task
 from users.models import User
+from hotel_timeline.utils import create_timeline_event
 
 
 class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
@@ -26,16 +26,26 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
         if not reply_text:
             return Response(
                 {"detail": "Reply cannot be empty."},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         review.staff_reply = reply_text
         review.replied_at = timezone.now()
         review.save(update_fields=["staff_reply", "replied_at"])
 
+        room_number = review.room.number if review.room else ""
+
+        create_timeline_event(
+            title="Review Replied",
+            description=f"Staff replied to the review from {review.guest}.",
+            event_type="REVIEW",
+            room_number=room_number,
+            actor=request.user,
+        )
+
         return Response(
             ReviewSerializer(review).data,
-            status=status.HTTP_200_OK
+            status=status.HTTP_200_OK,
         )
 
     @action(detail=True, methods=["post"])
@@ -57,31 +67,31 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
         if priority not in valid_priorities:
             return Response(
                 {"detail": "Invalid task priority."},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         if not title:
             return Response(
                 {"detail": "Task title is required."},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         if not assigned_to_id:
             return Response(
                 {"detail": "Task assignee is required."},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         try:
             assigned_to = User.objects.get(
                 id=assigned_to_id,
                 is_active=True,
-                role__in=["HOUSEKEEPING","MAINTENANCE","INVENTORY"]
+                role__in=["HOUSEKEEPING", "MAINTENANCE", "INVENTORY"],
             )
         except User.DoesNotExist:
             return Response(
                 {"detail": "Selected employee does not exist or is inactive."},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         task = Task.objects.create(
@@ -91,6 +101,16 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
             assigned_to=assigned_to,
             created_by=request.user,
             priority=priority,
+        )
+
+        room_number = review.room.number if review.room else ""
+
+        create_timeline_event(
+            title="Task Created from Review",
+            description=f"Task '{task.title}' was created from a guest review.",
+            event_type="TASK",
+            room_number=room_number,
+            actor=request.user,
         )
 
         return Response(
@@ -103,13 +123,13 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
                 "priority": task.priority,
                 "status": task.status,
             },
-            status=status.HTTP_201_CREATED
+            status=status.HTTP_201_CREATED,
         )
-
+        
 class PublicReviewViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = PublicReviewSerializer
     permission_classes = []
-    
+
     def get_queryset(self):
         room_id = self.request.query_params.get("room")
 

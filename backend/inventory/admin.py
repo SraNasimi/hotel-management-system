@@ -51,4 +51,4 @@ class StockMovementAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
         if not change:
-            obj.apply_movement()
+            obj.apply_movement(actor=request.user)

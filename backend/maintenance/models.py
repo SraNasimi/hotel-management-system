@@ -1,8 +1,7 @@
 from django.db import models
 from rooms.models import Room
 from users.models import User
-from hotel_timeline.models import TimelineEvent
-
+from hotel_timeline.utils import create_timeline_event
 
 class MaintenanceTicket(models.Model):
 
@@ -68,7 +67,7 @@ class MaintenanceTicket(models.Model):
     def __str__(self):
         return f"Room {self.room.number} - {self.title}"
     
-    def save(self, *args, **kwargs):
+    def save(self, *args,actor=None, **kwargs):
         is_new = self.pk is None
         old_status = None
 
@@ -117,9 +116,10 @@ class MaintenanceTicket(models.Model):
                 self.Status.RESOLVED,
                 self.Status.CLOSED,
             ]:
-                TimelineEvent.objects.create(
+                create_timeline_event(
                     title="Maintenance Completed",
                     description=f"Maintenance ticket '{self.title}' for Room {self.room.number} was completed.",
-                    event_type=TimelineEvent.EventType.MAINTENANCE,
+                    event_type="MAINTENANCE",
                     room_number=self.room.number,
+                    actor=actor,
                 )

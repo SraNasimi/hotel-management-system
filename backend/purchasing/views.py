@@ -59,7 +59,7 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        purchase.complete_purchase()
+        purchase.complete_purchase(actor=request.user)
 
         return Response(
             PurchaseRequestSerializer(purchase).data,

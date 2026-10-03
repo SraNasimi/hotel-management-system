@@ -3,8 +3,7 @@ from users.models import User
 from inventory.models import InventoryItem
 from notifications.models import Notification
 from notifications.services import notify_managers
-from hotel_timeline.models import TimelineEvent
-
+from hotel_timeline.utils import create_timeline_event
 
 class PurchaseRequest(models.Model):
 
@@ -90,7 +89,7 @@ class PurchaseRequest(models.Model):
         self.approved_at = timezone.now()
         self.save()
 
-    def complete_purchase(self):
+    def complete_purchase(self,actor= None):
         from django.utils import timezone
         from inventory.models import StockMovement
 
@@ -104,14 +103,15 @@ class PurchaseRequest(models.Model):
             description=f"Purchase request completed: {self.id}",
         )
 
-        movement.apply_movement()
+        movement.apply_movement(actor=actor)
 
         self.status = self.Status.COMPLETED
         self.completed_at = timezone.now()
         self.save()
 
-        TimelineEvent.objects.create(
+        create_timeline_event(
             title="Purchase Completed",
             description=f"Purchase of {self.quantity} {self.item.unit} of {self.item.name} was completed.",
-            event_type=TimelineEvent.EventType.PURCHASE,
+            event_type="PURCHASE",
+            actor=actor,
         )

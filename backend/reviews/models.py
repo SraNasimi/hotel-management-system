@@ -1,6 +1,7 @@
 from django.db import models
 from guests.models import Guest
 from rooms.models import Room
+from hotel_timeline.utils import create_timeline_event
 
 
 class Review(models.Model):
@@ -50,6 +51,21 @@ class Review(models.Model):
     created_at = models.DateTimeField(
         auto_now_add=True
     )
+
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+
+        super().save(*args, **kwargs)
+
+        if is_new:
+            room_number = self.room.number if self.room else ""
+
+            create_timeline_event(
+                title="New Review",
+                description=f"New review from {self.guest} with rating {self.rating} Stars.",
+                event_type="REVIEW",
+                room_number=room_number,
+            )
 
     def __str__(self):
         return f"{self.guest} - {self.rating} Stars"

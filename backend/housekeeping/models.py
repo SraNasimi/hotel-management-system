@@ -2,8 +2,7 @@ from django.db import models
 from rooms.models import Room
 from users.models import User
 from django.utils import timezone
-from hotel_timeline.models import TimelineEvent
-
+from hotel_timeline.utils import create_timeline_event
 
 class HousekeepingTask(models.Model):
 
@@ -61,7 +60,7 @@ class HousekeepingTask(models.Model):
             )
 
 
-    def complete_task(self):
+    def complete_task(self,actor=None):
         self.status = self.Status.COMPLETED
         self.completed_at = timezone.now()
         self.room.status = Room.RoomStatus.AVAILABLE
@@ -69,9 +68,10 @@ class HousekeepingTask(models.Model):
         self.room.save()
         self.save()
 
-        TimelineEvent.objects.create(
+        create_timeline_event(
             title="Housekeeping Completed",
             description=f"Room {self.room.number} housekeeping task was completed.",
-            event_type=TimelineEvent.EventType.HOUSEKEEPING,
+            event_type="HOUSEKEEPING",
             room_number=self.room.number,
+            actor=actor,
         )

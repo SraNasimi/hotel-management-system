@@ -5,8 +5,7 @@ from django.core.exceptions import ValidationError
 from housekeeping.models import HousekeepingTask
 from notifications.models import Notification
 from notifications.services import notify_managers_and_reception
-from hotel_timeline.models import TimelineEvent
-
+from hotel_timeline.utils import create_timeline_event
 
 class Reservation(models.Model):
 
@@ -96,7 +95,7 @@ class Reservation(models.Model):
                 "This room is already reserved for the selected dates."
             )
 
-    def check_in_guest(self):
+    def check_in_guest(self,actor=None):
         if self.status != self.Status.CONFIRMED:
             raise ValidationError(
                 "Only confirmed reservations can be checked in."
@@ -114,15 +113,16 @@ class Reservation(models.Model):
             notification_type=Notification.NotificationType.GENERAL,
         )
 
-        TimelineEvent.objects.create(
+        create_timeline_event(
             title="Guest Check-in",
             description=f"{self.guest} checked in to Room {self.room.number}.",
-            event_type=TimelineEvent.EventType.CHECK_IN,
+            event_type="CHECK_IN",
             room_number=self.room.number,
+            actor=actor,
         )
 
 
-    def check_out_guest(self):
+    def check_out_guest(self,actor=None):
         if self.status != self.Status.CHECKED_IN:
             raise ValidationError(
                 "Only checked-in reservations can be checked out."
@@ -142,9 +142,10 @@ class Reservation(models.Model):
             }
         )
 
-        TimelineEvent.objects.create(
+        create_timeline_event(
             title="Guest Check-out",
             description=f"{self.guest} checked out from Room {self.room.number}.",
-            event_type=TimelineEvent.EventType.CHECK_OUT,
+            event_type="CHECK_OUT",
             room_number=self.room.number,
+            actor=actor,
         )

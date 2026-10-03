@@ -19,4 +19,4 @@ class StockMovementViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         movement = serializer.save()
-        movement.apply_movement()
+        movement.apply_movement(actor=self.request.user)

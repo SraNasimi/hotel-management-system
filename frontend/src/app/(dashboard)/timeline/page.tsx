@@ -9,6 +9,8 @@ interface TimelineEvent {
   description: string;
   event_type: string;
   room_number: string | number | null;
+  actor: number | null;
+  actor_name: string | null;
   created_at: string;
 }
 
@@ -21,7 +23,6 @@ export default function TimelinePage() {
     async function loadTimeline() {
       try {
         const data = await apiFetch("/timeline/");
-
         setEvents(data);
       } catch (error) {
         console.error(error);
@@ -37,7 +38,6 @@ export default function TimelinePage() {
   return (
     <main className="p-6 lg:p-8">
       <div className="max-w-5xl mx-auto">
-
         {/* Header */}
         <div className="mb-8">
           <p className="text-sm text-slate-500 mb-1">
@@ -100,7 +100,6 @@ export default function TimelinePage() {
 
                   {/* Content */}
                   <div className="min-w-0 flex-1">
-
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <h2 className="font-semibold text-slate-800">
                         {event.title}
@@ -124,15 +123,19 @@ export default function TimelinePage() {
                         <span className="px-2.5 py-1 rounded-full bg-slate-100 text-xs text-slate-600">
                           Room {event.room_number}
                         </span>
+                      )}{event.actor_name && (
+                        <span className="px-2.5 py-1 rounded-full bg-blue-50 text-xs text-blue-600">
+                          By {event.actor_name}
+                        </span>
                       )}
                     </div>
-
                   </div>
                 </div>
               ))}
             </div>
           </div>
-        )}</div>
+        )}
+      </div>
     </main>
   );
 }

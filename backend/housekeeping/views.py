@@ -37,7 +37,7 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
         task = self.get_object()
 
         try:
-            task.complete_task()
+            task.complete_task(actor=request.user)
         except Exception as error:
             return Response(
                 {"detail": str(error)},

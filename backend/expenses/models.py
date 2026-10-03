@@ -1,5 +1,6 @@
 from django.db import models
 from users.models import User
+from hotel_timeline.utils import create_timeline_event
 
 
 class Expense(models.Model):
@@ -56,6 +57,19 @@ class Expense(models.Model):
 
     def __str__(self):
         return f"{self.title} - {self.amount}"
+
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+
+        super().save(*args, **kwargs)
+
+        if is_new:
+            create_timeline_event(
+                title="Expense Recorded",
+                description=f"Expense '{self.title}' of {self.amount} was recorded.",
+                event_type="EXPENSE",
+                actor=self.recorded_by,
+            )
 
     @classmethod
     def total_expenses(cls):

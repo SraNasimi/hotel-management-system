@@ -56,6 +56,6 @@ class TaskViewSet(viewsets.ModelViewSet):
                 "You can only complete tasks assigned to you."
             )
 
-        task.complete_task()
+        task.complete_task(actor=request.user)
 
         return Response(TaskSerializer(task).data)

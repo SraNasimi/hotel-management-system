@@ -4,8 +4,7 @@ from rooms.models import Room
 from users.models import User
 from notifications.models import Notification
 from notifications.services import notify_managers_and_reception
-from hotel_timeline.models import TimelineEvent
-
+from hotel_timeline.utils import create_timeline_event
 
 class GuestRequest(models.Model):
 
@@ -94,16 +93,17 @@ class GuestRequest(models.Model):
                 notification_type=Notification.NotificationType.GENERAL,
             )
 
-    def complete_request(self):
+    def complete_request(self,actor=None):
         from django.utils import timezone
 
         self.status = self.Status.COMPLETED
         self.completed_at = timezone.now()
         self.save()
 
-        TimelineEvent.objects.create(
+        create_timeline_event(
             title="Guest Request Completed",
             description=f"Guest request '{self.description}' for Room {self.room.number} was completed.",
-            event_type=TimelineEvent.EventType.GUEST_REQUEST,
+            event_type="GUEST_REQUEST",
             room_number=self.room.number,
-        )
+            actor=actor,
+            )

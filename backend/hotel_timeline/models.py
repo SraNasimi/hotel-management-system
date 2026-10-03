@@ -1,9 +1,11 @@
 from django.db import models
+from users.models import User
 
 
 class TimelineEvent(models.Model):
 
     class EventType(models.TextChoices):
+        RESERVATION = "RESERVATION", "Reservation"
         CHECK_IN = "CHECK_IN", "Check-in"
         CHECK_OUT = "CHECK_OUT", "Check-out"
         HOUSEKEEPING = "HOUSEKEEPING", "Housekeeping"
@@ -11,6 +13,11 @@ class TimelineEvent(models.Model):
         GUEST_REQUEST = "GUEST_REQUEST", "Guest Request"
         INVENTORY = "INVENTORY", "Inventory"
         PURCHASE = "PURCHASE", "Purchase"
+        TASK = "TASK", "Task"
+        REVIEW = "REVIEW", "Review"
+        EXPENSE = "EXPENSE", "Expense"
+        EMPLOYEE = "EMPLOYEE", "Employee"
+        FOOD_EXPIRY = "FOOD_EXPIRY", "Food Expiry"
         GENERAL = "GENERAL", "General"
 
     title = models.CharField(
@@ -32,9 +39,17 @@ class TimelineEvent(models.Model):
         blank=True
     )
 
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="timeline_events"
+    )
+
     created_at = models.DateTimeField(
         auto_now_add=True
     )
 
-    def __str__(self):
+    def str(self):
         return self.title

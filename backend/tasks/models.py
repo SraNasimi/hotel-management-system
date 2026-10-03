@@ -1,5 +1,6 @@
 from django.db import models
 from users.models import User
+from hotel_timeline.utils import create_timeline_event
 
 
 class Task(models.Model):
@@ -76,9 +77,16 @@ class Task(models.Model):
     def __str__(self):
         return self.title
 
-    def complete_task(self):
+    def complete_task(self,actor=None):
         from django.utils import timezone
 
         self.status = self.Status.COMPLETED
         self.completed_at = timezone.now()
         self.save()
+
+        create_timeline_event(
+            title="Task Completed",
+            description=f"Task '{self.title}' was completed.",
+            event_type="TASK",
+            actor=actor,
+        )
