@@ -35,14 +35,6 @@ export default function GuestRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [showForm, setShowForm] = useState(false);
-
-  const [guestId, setGuestId] = useState("");
-  const [roomId, setRoomId] = useState("");
-  const [requestType, setRequestType] = useState("TOWEL");
-  const [description, setDescription] = useState("");
-  const [priority, setPriority] = useState("MEDIUM");
-
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [deleteRequestId, setDeleteRequestId] = useState<number | null>(null);
 
@@ -72,56 +64,6 @@ export default function GuestRequestsPage() {
     loadData();
   }, []);
 
-  async function createRequest() {
-    try {
-      setError("");
-
-      if (!guestId) {
-        setError("Please select a guest.");
-        return;
-      }
-
-      if (!roomId) {
-        setError("Please select a room.");
-        return;
-      }
-
-      if (!description.trim()) {
-        setError("Please enter a description.");
-        return;
-      }
-
-      await apiFetch("/guest-requests/", {
-        method: "POST",
-        body: JSON.stringify({
-          guest: Number(guestId),
-          room: Number(roomId),
-          request_type: requestType,
-          description: description.trim(),
-          priority,
-          status: "PENDING",
-        }),
-      });
-
-      setGuestId("");
-      setRoomId("");
-      setRequestType("TOWEL");
-      setDescription("");
-      setPriority("MEDIUM");
-      setShowForm(false);
-
-      await loadData();
-    } catch (error) {
-      console.error(error);
-
-      if (error instanceof Error) {
-        setError(error.message);
-      } else {
-        setError("Failed to create guest request.");
-      }
-    }
-  }
-
   async function handleAction(
     id: number,
     action: "start" | "complete"
@@ -148,32 +90,28 @@ export default function GuestRequestsPage() {
     }
   }
 
-  async function cancelRequest(id: number) {
-    try {
-      setActionLoading(id);
-      setError("");
+ async function cancelRequest(id: number) {
+  try {
+    setActionLoading(id);
+    setError("");
 
-      await apiFetch(`/guest-requests/${id}/`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          status: "CANCELLED",
-        }),
-      });
+    await apiFetch(`/guest-requests/${id}/cancel/`, {
+      method: "POST",
+    });
 
-      await loadData();
-    } catch (error) {
-      console.error(error);
+    await loadData();
+  } catch (error) {
+    console.error(error);
 
-      if (error instanceof Error) {
-        setError(error.message);
-      } else {
-        setError("Failed to cancel request.");
-      }
-    } finally {
-      setActionLoading(null);
+    if (error instanceof Error) {
+      setError(error.message);
+    } else {
+      setError("Failed to cancel request.");
     }
+  } finally {
+    setActionLoading(null);
   }
-
+}
   async function deleteRequest(id: number) {
     try {
       setActionLoading(id);
@@ -272,138 +210,11 @@ export default function GuestRequestsPage() {
             Manage requests from hotel guests.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setError("");
-            setShowForm(true);
-          }}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          + New Request
-        </button>
       </div>
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
-        </div>
-      )}
-
-      {showForm && (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">
-            New Guest Request
-          </h2>
-
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Guest
-              </label>
-
-              <select
-                value={guestId}
-                onChange={(e) => setGuestId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="">Select guest</option>
-
-                {guests.map((guest) => (
-                  <option key={guest.id} value={guest.id}>
-                    {guest.first_name} {guest.last_name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Room
-              </label>
-
-              <select
-                value={roomId}
-                onChange={(e) => setRoomId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="">Select room</option>
-                 {rooms.map((room) => (
-                  <option key={room.id} value={room.id}>
-                    Room {room.number}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Request Type
-              </label>
-
-              <select
-                value={requestType}
-                onChange={(e) => setRequestType(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="TOWEL">Towel</option>
-                <option value="CLEANING">Cleaning</option>
-                <option value="FOOD">Food</option>
-                <option value="MAINTENANCE">Maintenance</option>
-                <option value="OTHER">Other</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Priority
-              </label>
-
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-                <option value="URGENT">Urgent</option>
-              </select>
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Description
-              </label>
-
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={4}
-                placeholder="Describe the guest request..."
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="mt-5 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="button"
-              onClick={createRequest}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-            >
-              Create Request
-            </button>
-          </div>
         </div>
       )}
 

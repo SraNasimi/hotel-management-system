@@ -7,7 +7,7 @@ from .serializers import GuestRequestSerializer
 from users.permissions import IsManagerOrReception
 
 
-class GuestRequestViewSet(viewsets.ModelViewSet):
+class GuestRequestViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = GuestRequest.objects.all().order_by("-created_at", "-id")
     serializer_class = GuestRequestSerializer
     permission_classes = [IsManagerOrReception]
@@ -41,6 +41,32 @@ class GuestRequestViewSet(viewsets.ModelViewSet):
             )
 
         guest_request.complete_request(actor=request.user)
+
+        return Response(
+            GuestRequestSerializer(guest_request).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @action(detail=True, methods=["post"], url_path="cancel")
+    def cancel(self, request, pk=None):
+        guest_request = self.get_object()
+
+        if guest_request.status in [
+            GuestRequest.Status.COMPLETED,
+            GuestRequest.Status.CANCELLED,
+        ]:
+            return Response(
+                {
+                    "detail": (
+                        "Completed or cancelled guest requests "
+                        "cannot be cancelled."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        guest_request.status = GuestRequest.Status.CANCELLED
+        guest_request.save(update_fields=["status"])
 
         return Response(
             GuestRequestSerializer(guest_request).data,

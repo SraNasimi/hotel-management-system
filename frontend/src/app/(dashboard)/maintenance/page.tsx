@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 interface MaintenanceTicket {
   id: number;
   room: number;
+  room_number: string;
   reported_by: number | null;
   assigned_to: number | null;
   title: string;
@@ -142,20 +143,30 @@ export default function MaintenancePage() {
                   className="border-b border-slate-100 last:border-b-0"
                 >
                   <td className="px-4 py-4 text-sm text-slate-900">
-                    Room {ticket.room}
+                    Room {ticket.room_number}
                   </td>
 
                   <td className="px-4 py-4 text-sm text-slate-900">
                     {ticket.title}
-                  </td>
-
-                  <td className="px-4 py-4 text-sm text-slate-600">
-                    {ticket.priority}
+                  </td><td className="px-4 py-4 text-sm">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                        ticket.priority === "HIGH"
+                          ? "bg-red-100 text-red-700"
+                          : ticket.priority === "MEDIUM"
+                          ? "bg-yellow-100 text-yellow-700"
+                          : "bg-green-100 text-green-700"
+                      }`}
+                    >
+                      {ticket.priority}
+                    </span>
                   </td>
 
                   <td className="px-4 py-4 text-sm text-slate-600">
                     {ticket.status}
-                  </td><td className="px-4 py-4 text-sm text-slate-600">
+                  </td>
+
+                  <td className="px-4 py-4 text-sm text-slate-600">
                     {ticket.assigned_to ?? "Not assigned"}
                   </td>
 

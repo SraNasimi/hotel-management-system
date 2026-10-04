@@ -7,7 +7,9 @@ import AddReservationForm from "@/components/AddReservationForm";
 interface Reservation {
   id: number;
   guest: number;
+  guest_name: string;
   room: number;
+  room_number: string;
   check_in: string;
   check_out: string;
   number_of_guests: number;
@@ -186,11 +188,11 @@ async function handleDeleteReservation(id: number) {
                     className="border-b border-slate-100 last:border-0"
                 >
                     <td className="px-6 py-4 text-slate-800">
-                    #{reservation.guest}
+                    {reservation.guest_name}
                     </td>
 
                     <td className="px-6 py-4 text-slate-600">
-                    #{reservation.room}
+                    {reservation.room_number}
                     </td>
 
                     <td className="px-6 py-4 text-slate-600">

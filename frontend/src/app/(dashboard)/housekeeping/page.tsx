@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 interface HousekeepingTask {
   id: number;
   room: number;
+  room_number: string;
   assigned_to: number | null;
   status: string;
   notes: string;
@@ -122,7 +123,7 @@ export default function HousekeepingPage() {
                   className="border-b border-slate-100 last:border-b-0"
                 >
                   <td className="px-4 py-4 text-sm text-slate-900">
-                    Room {task.room}
+                    Room {task.room_number}
                   </td>
 
                   <td className="px-4 py-4 text-sm text-slate-600">

@@ -61,7 +61,7 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
             )
 
         ticket.status = MaintenanceTicket.Status.CLOSED
-        ticket.save()
+        ticket.save(actor=request.user)
 
         return Response(
             MaintenanceTicketSerializer(ticket).data,
