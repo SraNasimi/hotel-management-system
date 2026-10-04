@@ -495,14 +495,24 @@ async function confirmDeleteFoodItem() {
                           {item.category}
                         </td>
 
-                        <td
-                          className={`px-4 py-4 text-sm font-medium ${
-                            isLowStock
-                              ? "text-red-600"
-                              : "text-slate-900"
-                          }`}
-                        >
-                          {item.quantity}
+                        <td className="px-4 py-4 text-sm">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={
+                                isLowStock
+                                  ? "font-medium text-red-600"
+                                  : "text-slate-900"
+                              }
+                            >
+                              {item.quantity}
+                            </span>
+
+                            {isLowStock && (
+                              <span className="rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-700">
+                                Low Stock
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         <td className="px-4 py-4 text-sm text-slate-600">
