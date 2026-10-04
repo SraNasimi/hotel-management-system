@@ -61,23 +61,22 @@ export default function TasksPage() {
     };
 
     loadTasks();
-    loadTasks();
 
-const token = localStorage.getItem("access_token");
+    const token = localStorage.getItem("access_token");
 
-if (token) {
-  try {
-      const payload = JSON.parse(atob(token.split(".")[1]));
+    if (token) {
+      try {
+        const payload = JSON.parse(atob(token.split(".")[1]));
 
-  setCurrentUserRole(payload.role ?? null);
+        setCurrentUserRole(payload.role ?? null);
 
-  if (payload.role === "MANAGER") {
-    loadUsers();
-  }
-  } catch {
-    // Ignore invalid token
-  }
-}
+        if (payload.role === "MANAGER") {
+          loadUsers();
+        }
+      } catch {
+        // Ignore invalid token
+      }
+    }
   }, []);
 
   const resetForm = () => {
@@ -122,10 +121,9 @@ if (token) {
       setCompletingTaskId(taskId);
       setError("");
 
-      const updatedTask = await apiFetch( `/tasks/${taskId}/complete/`,{
-          method: "POST",
-        }
-      );
+      const updatedTask = await apiFetch(`/tasks/${taskId}/complete/`, {
+        method: "POST",
+      });
 
       setTasks((prev) =>
         prev.map((task) =>
@@ -144,53 +142,52 @@ if (token) {
   };
 
   const handleDeleteTask = async (taskId: number) => {
-  try {
-    setError("");
+    try {
+      setError("");
 
-    await apiFetch(`/tasks/${taskId}/`, {
-      method: "DELETE",
-    });
+      await apiFetch(`/tasks/${taskId}/`, {
+        method: "DELETE",
+      });
 
-    setTasks((prev) =>
-      prev.filter((task) => task.id !== taskId)
-    );
-  } catch (err) {
-    setError(
-      err instanceof Error
-        ? err.message
-        : "Failed to delete task."
-    );
-  }
-};
-const handleEditTask = async (taskId: number) => {
-  if (!editTitle.trim()) return;
+      setTasks((prev) =>
+        prev.filter((task) => task.id !== taskId)
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to delete task."
+      );
+    }
+  };
 
-  try {
-    setError("");
+  const handleEditTask = async (taskId: number) => {
+    if (!editTitle.trim()) return;try {
+      setError("");
 
-    const updatedTask = await apiFetch(`/tasks/${taskId}/`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        title: editTitle.trim(),
-      }),
-    });
+      const updatedTask = await apiFetch(`/tasks/${taskId}/`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: editTitle.trim(),
+        }),
+      });
 
-    setTasks((prev) =>
-      prev.map((item) =>
-        item.id === taskId ? updatedTask : item
-      )
-    );
+      setTasks((prev) =>
+        prev.map((item) =>
+          item.id === taskId ? updatedTask : item
+        )
+      );
 
-    setEditingTask(null);
-    setEditTitle("");
-  } catch (err) {
-    setError(
-      err instanceof Error
-        ? err.message
-        : "Failed to edit task."
-    );
-  }
-};
+      setEditingTask(null);
+      setEditTitle("");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to edit task."
+      );
+    }
+  };
 
   return (
     <div className="p-6">
@@ -206,18 +203,18 @@ const handleEditTask = async (taskId: number) => {
           </p>
         </div>
 
-        {currentUserRole ==="MANAGER" &&(
-        <button
-          type="button"
-          onClick={() => {
-            resetForm();
-            setShowAddModal(true);
-          }}
-          className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm hover:bg-slate-700 transition"
-        >
-          + Add Task
-        </button>
-      )}
+        {currentUserRole === "MANAGER" && (
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              setShowAddModal(true);
+            }}
+            className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm hover:bg-slate-700 transition"
+          >
+            + Add Task
+          </button>
+        )}
       </div>
 
       {/* Tasks List */}
@@ -232,7 +229,9 @@ const handleEditTask = async (taskId: number) => {
           <div className="p-6 text-center text-red-500">
             {error}
           </div>
-        )}{!loading && !error && tasks.length === 0 && (
+        )}
+
+        {!loading && !error && tasks.length === 0 && (
           <div className="p-6 text-center text-slate-500">
             No tasks found.
           </div>
@@ -257,6 +256,7 @@ const handleEditTask = async (taskId: number) => {
                         {task.description}
                       </p>
                     )}
+
                     {task.assigned_to_name && (
                       <p className="text-sm text-slate-500 mt-2">
                         Assigned to:{" "}
@@ -268,14 +268,23 @@ const handleEditTask = async (taskId: number) => {
 
                     <div className="flex flex-wrap gap-2 mt-4">
                       {/* Priority */}
-                      <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+                          task.priority === "HIGH"
+                            ? "bg-red-100 text-red-700"
+                            : task.priority === "URGENT"
+                            ? "bg-red-200 text-red-800"
+                            : task.priority === "MEDIUM"
+                            ? "bg-yellow-100 text-yellow-700"
+                            : "bg-green-100 text-green-700"
+                        }`}
+                      >
                         Priority: {task.priority}
                       </span>
 
                       {/* Status */}
                       <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-medium ${
-                          task.status === "COMPLETED"
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium ${task.status === "COMPLETED"
                             ? "bg-green-100 text-green-700"
                             : task.status === "IN_PROGRESS"
                             ? "bg-blue-100 text-blue-700"
@@ -289,7 +298,7 @@ const handleEditTask = async (taskId: number) => {
                     </div>
                   </div>
 
-                  {/* Due Date + Complete */}
+                  {/* Due Date + Actions */}
                   <div className="text-right shrink-0">
                     {task.due_date ? (
                       <>
@@ -309,45 +318,51 @@ const handleEditTask = async (taskId: number) => {
                       </div>
                     )}
 
-                    <div className="mt-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCompleteTask(task.id)
-                        }
-                        disabled={
-                          completingTaskId === task.id ||
-                          task.status === "COMPLETED"
-                        }
-                        className="px-3 py-1.5 rounded-lg bg-green-600 text-white text-xs hover:bg-green-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {completingTaskId === task.id
-                          ? "Completing..."
-                          : task.status === "COMPLETED"
-                          ? "Completed"
-                          : "Complete"}
-                      </button>
-                      {currentUserRole==="MANAGER"&&(
-                      <button
+                    <div className="mt-3 flex gap-2 justify-end">
+                      {/* Complete */}
+                      {task.status !== "COMPLETED" && (
+                        <button
                           type="button"
-                          onClick={() => setDeletingTask(task)}
-                          className="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 text-xs hover:bg-red-50 transition"
+                          onClick={() =>
+                            handleCompleteTask(task.id)
+                          }
+                          disabled={
+                            completingTaskId === task.id
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-green-600 text-white text-xs hover:bg-green-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          Delete
+                          {completingTaskId === task.id
+                            ? "Completing..."
+                            : "Complete"}
                         </button>
                       )}
-                  {currentUserRole === "MANAGER" &&(      
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingTask(task);
-                      setEditTitle(task.title)
-                    }}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs hover:bg-slate-50 transition"
-                  >
-                    Edit
-                  </button>
-                )}
+
+                      {/* Manager Actions */}
+                      {currentUserRole === "MANAGER" &&
+                        task.status !== "COMPLETED" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDeletingTask(task)
+                              }
+                              className="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 text-xs hover:bg-red-50 transition"
+                            >
+                              Delete
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTask(task);
+                                setEditTitle(task.title);
+                              }}
+                              className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs hover:bg-slate-50 transition"
+                            >
+                              Edit
+                            </button>
+                          </>
+                        )}
                     </div>
                   </div>
                 </div>
@@ -358,128 +373,133 @@ const handleEditTask = async (taskId: number) => {
       </div>
 
       {/* Edit Task Modal */}
-{editingTask && (
-  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-    <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 mx-4">
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-lg font-semibold text-slate-800">
-          Edit Task
-        </h2>
+      {editingTask && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 mx-4">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-lg font-semibold text-slate-800">
+                Edit Task
+              </h2><button
+                type="button"
+                onClick={() => {
+                  setEditingTask(null);
+                  setEditTitle("");
+                }}
+                className="text-slate-400 hover:text-slate-700 text-xl"
+              >
+                ×
+              </button>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setEditingTask(null);
-            setEditTitle("");
-          }}
-          className="text-slate-400 hover:text-slate-700 text-xl"
-        >
-          ×
-        </button>
-      </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                Title
+              </label>
 
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1">
-          Title
-        </label>
-
-        <input
-          type="text"
-          value={editTitle}
-          onChange={(e) => setEditTitle(e.target.value)}
-          className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-300"
-        />
-      </div>
-
-      <div className="flex justify-end gap-3 pt-6">
-        <button
-          type="button"
-          onClick={() => {
-            setEditingTask(null);
-            setEditTitle("");
-          }}
-          className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-50 transition"
-        >
-          Cancel
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleEditTask(editingTask.id)}
-          className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm hover:bg-slate-700 transition"
-        >
-          Save Changes
-        </button>
-      </div>
-    </div>
-  </div>
-)}
-{/* Delete Confirmation Modal */}
-{deletingTask && (
-  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-    <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 mx-4">
-      <h2 className="text-lg font-semibold text-slate-800">
-        Delete Task
-      </h2>
-
-      <p className="text-sm text-slate-500 mt-2">
-        Are you sure you want to delete "{deletingTask.title}"?
-        This action cannot be undone.
-      </p>
-
-      <div className="flex justify-end gap-3 pt-6">
-        <button
-          type="button"
-          onClick={() => setDeletingTask(null)}
-          disabled={deleting}
-          className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-50 transition disabled:opacity-50"
-        >
-          Cancel
-        </button>
-
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              setDeleting(true);
-              setError("");
-
-              await apiFetch(`/tasks/${deletingTask.id}/`,
-                {
-                  method: "DELETE",
+              <input
+                type="text"
+                value={editTitle}
+                onChange={(e) =>
+                  setEditTitle(e.target.value)
                 }
-              );
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-300"
+              />
+            </div>
 
-              setTasks((prev) =>
-                prev.filter(
-                  (task) => task.id !== deletingTask.id
-                )
-              );
+            <div className="flex justify-end gap-3 pt-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingTask(null);
+                  setEditTitle("");
+                }}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-50 transition"
+              >
+                Cancel
+              </button>
 
-              setDeletingTask(null);
-            } catch (err) {
-              setError(
-                err instanceof Error
-                  ? err.message
-                  : "Failed to delete task."
-              );
-            } finally {
-              setDeleting(false);
-            }
-          }}
-          disabled={deleting}
-          className="px-4 py-2 rounded-lg bg-red-600 text-white text-sm hover:bg-red-700 transition disabled:opacity-50"
-        >
-          {deleting ? "Deleting..." : "Delete Task"}
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+              <button
+                type="button"
+                onClick={() =>
+                  handleEditTask(editingTask.id)
+                }
+                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm hover:bg-slate-700 transition"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
-      {/* Add Task Modal */}
+      {/* Delete Confirmation Modal */}
+      {deletingTask && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 mx-4">
+            <h2 className="text-lg font-semibold text-slate-800">
+              Delete Task
+            </h2>
+
+            <p className="text-sm text-slate-500 mt-2">
+              Are you sure you want to delete "
+              {deletingTask.title}"? This action cannot be
+              undone.
+            </p>
+
+            <div className="flex justify-end gap-3 pt-6">
+              <button
+                type="button"
+                onClick={() =>
+                  setDeletingTask(null)
+                }
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-50 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    setDeleting(true);
+                    setError("");
+
+                    await apiFetch(`/tasks/${deletingTask.id}/`,{
+                        method: "DELETE",
+                      }
+                    );
+
+                    setTasks((prev) =>
+                      prev.filter(
+                        (task) =>
+                          task.id !== deletingTask.id
+                      )
+                    );
+
+                    setDeletingTask(null);
+                  } catch (err) {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to delete task."
+                    );
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg bg-red-600 text-white text-sm hover:bg-red-700 transition disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Delete Task"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}{/* Add Task Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"><div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 mx-4">
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 mx-4">
             {/* Modal Header */}
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-lg font-semibold text-slate-800">
@@ -510,7 +530,9 @@ const handleEditTask = async (taskId: number) => {
                   type="text"
                   placeholder="Enter task title"
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) =>
+                    setTitle(e.target.value)
+                  }
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-300"
                 />
               </div>
@@ -582,13 +604,13 @@ const handleEditTask = async (taskId: number) => {
                     </option>
                   ))}
                 </select>
-              </div>
-
-              {/* Due Date */}
+              </div>{/* Due Date */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Due Date
-                </label><input
+                </label>
+
+                <input
                   type="datetime-local"
                   value={dueDate}
                   onChange={(e) =>

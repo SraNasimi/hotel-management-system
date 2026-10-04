@@ -24,6 +24,8 @@ export default function LoginPage() {
       router.push("/");
     } catch (error) {
       console.error(error);
+      setUsername("");
+      setPassword("");
       setError("Username or password is incorrect.");
     } finally {
       setLoading(false);

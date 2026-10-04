@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { getDashboard, DashboardData } from "@/lib/dashboard";
 
 export default function DashboardPage() {
+  const router = useRouter();
+
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -57,7 +60,11 @@ export default function DashboardPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+        <button
+          type="button"
+          onClick={() => router.push("/rooms")}
+          className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+        >
           <p className="text-sm text-slate-500">
             Total Rooms
           </p>
@@ -69,9 +76,13 @@ export default function DashboardPage() {
           <p className="text-sm text-green-600 mt-2">
             {data.rooms.available} available
           </p>
-        </div>
+        </button>
 
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+        <button
+          type="button"
+          onClick={() => router.push("/rooms")}
+          className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+        >
           <p className="text-sm text-slate-500">
             Occupied Rooms
           </p>
@@ -83,9 +94,13 @@ export default function DashboardPage() {
           <p className="text-sm text-slate-500 mt-2">
             {data.rooms.cleaning} cleaning
           </p>
-        </div>
+        </button>
 
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+        <button
+          type="button"
+          onClick={() => router.push("/reservations")}
+          className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+        >
           <p className="text-sm text-slate-500">
             Upcoming Reservations
           </p>
@@ -97,9 +112,13 @@ export default function DashboardPage() {
           <p className="text-sm text-blue-600 mt-2">
             {data.reservations.today} today
           </p>
-        </div>
+        </button>
 
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+        <button
+          type="button"
+          onClick={() => router.push("/guest-requests")}
+          className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+        >
           <p className="text-sm text-slate-500">
             Pending Requests
           </p>
@@ -111,17 +130,19 @@ export default function DashboardPage() {
           <p className="text-sm text-slate-500 mt-2">
             Guest requests
           </p>
-        </div>
-      </div>
-
-      {/* Today's Activity */}
+        </button>
+      </div>{/* Today's Activity */}
       <div className="mt-8">
         <h2 className="text-xl font-semibold text-slate-800 mb-4">
           Today&apos;s Activity
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+          <button
+            type="button"
+            onClick={() => router.push("/reservations")}
+            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+          >
             <p className="text-sm text-slate-500">
               Check-ins
             </p>
@@ -129,9 +150,13 @@ export default function DashboardPage() {
             <p className="text-2xl font-bold text-slate-800 mt-2">
               {data.today_activity.check_ins}
             </p>
-          </div>
+          </button>
 
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+          <button
+            type="button"
+            onClick={() => router.push("/reservations")}
+            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+          >
             <p className="text-sm text-slate-500">
               Check-outs
             </p>
@@ -139,7 +164,13 @@ export default function DashboardPage() {
             <p className="text-2xl font-bold text-slate-800 mt-2">
               {data.today_activity.check_outs}
             </p>
-          </div><div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+          </button>
+
+          <button
+            type="button"
+            onClick={() => router.push("/reservations")}
+            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+          >
             <p className="text-sm text-slate-500">
               New Reservations
             </p>
@@ -147,9 +178,10 @@ export default function DashboardPage() {
             <p className="text-2xl font-bold text-slate-800 mt-2">
               {data.today_activity.new_reservations}
             </p>
-          </div>
+          </button>
         </div>
       </div>
+
       {/* Upcoming Reservations */}
       <div className="mt-8">
         <h2 className="text-xl font-semibold text-slate-800 mb-4">
@@ -208,9 +240,7 @@ export default function DashboardPage() {
 
                       <td className="px-6 py-4 text-slate-600">
                         {reservation.check_out}
-                      </td>
-
-                      <td className="px-6 py-4">
+                      </td><td className="px-6 py-4">
                         <span className="inline-flex px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">
                           {reservation.status}
                         </span>
@@ -231,7 +261,11 @@ export default function DashboardPage() {
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+          <button
+            type="button"
+            onClick={() => router.push("/housekeeping")}
+            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+          >
             <p className="text-sm text-slate-500">
               Housekeeping
             </p>
@@ -243,9 +277,13 @@ export default function DashboardPage() {
             <p className="text-sm text-slate-500 mt-2">
               pending tasks
             </p>
-          </div>
+          </button>
 
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+          <button
+            type="button"
+            onClick={() => router.push("/maintenance")}
+            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+          >
             <p className="text-sm text-slate-500">
               Maintenance
             </p>
@@ -257,9 +295,13 @@ export default function DashboardPage() {
             <p className="text-sm text-red-600 mt-2">
               {data.maintenance.urgent} urgent
             </p>
-          </div>
+          </button>
 
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+          <button
+            type="button"
+            onClick={() => router.push("/inventory")}
+            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
+          >
             <p className="text-sm text-slate-500">
               Low Stock
             </p>
@@ -271,69 +313,69 @@ export default function DashboardPage() {
             <p className="text-sm text-slate-500 mt-2">
               inventory items
             </p>
-          </div>
+          </button>
         </div>
       </div>
+
       {/* Recent Activity */}
-<div className="mt-8 pb-8">
-  <div className="flex items-center justify-between mb-4">
-    <h2 className="text-xl font-semibold text-slate-800">
-      Recent Activity
-    </h2>
+      <div className="mt-8 pb-8">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-xl font-semibold text-slate-800">
+            Recent Activity
+          </h2>
 
-    <a
-      href="/timeline"
-      className="text-sm font-medium text-slate-600 hover:text-slate-900 transition"
-    >
-      View all activity →
-    </a>
-  </div>
-
-  <div className="bg-white rounded-2xl shadow-sm border border-slate-100">
-    {data.timeline.recent.length === 0 ? (
-      <div className="p-6 text-center text-slate-500">
-        No recent activity.
-      </div>
-    ) : (
-      <div className="divide-y divide-slate-100">
-        {data.timeline.recent.slice(0, 3).map((event) => (
-          <div
-            key={event.id}
-            className="px-6 py-5 flex items-start gap-4"
+          <button
+            type="button"
+            onClick={() => router.push("/timeline")}
+            className="text-sm font-medium text-slate-600 hover:text-slate-900 transition"
           >
-            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0">
-              ◷
+            View all activity →
+          </button>
+        </div>
+
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100">
+          {data.timeline.recent.length === 0 ? (
+            <div className="p-6 text-center text-slate-500">
+              No recent activity.
             </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {data.timeline.recent.slice(0, 3).map((event) => (
+                <div
+                  key={event.id}
+                  className="px-6 py-5 flex items-start gap-4"
+                >
+                  <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0">
+                    ◷
+                  </div>
 
-            <div className="min-w-0">
-              <h3 className="font-medium text-slate-800">
-                {event.title}
-              </h3>
+                  <div className="min-w-0">
+                    <h3 className="font-medium text-slate-800">
+                      {event.title}
+                    </h3>
 
-              <p className="text-sm text-slate-500 mt-1">
-                {event.description}
-              </p>
+                    <p className="text-sm text-slate-500 mt-1">
+                      {event.description}
+                    </p><div className="flex flex-wrap gap-3 mt-2 text-xs text-slate-400">
+                      <span>{event.event_type}</span>
 
-              <div className="flex flex-wrap gap-3 mt-2 text-xs text-slate-400">
-                <span>{event.event_type}</span>
+                      {event.room_number && (
+                        <span>
+                          Room {event.room_number}
+                        </span>
+                      )}
 
-                {event.room_number && (
-                  <span>
-                    Room {event.room_number}
-                  </span>
-                )}
-
-                <span>
-                  {new Date(event.created_at).toLocaleString()}
-                </span>
-              </div>
+                      <span>
+                        {new Date(event.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
-        ))}
+          )}
+        </div>
       </div>
-    )}
-  </div>
-</div>
     </div>
   );
 }

@@ -129,13 +129,28 @@ export default function Sidebar() {
 
         {/* Current User */}
         <div className="px-5 py-4 border-t border-slate-700">
-          <div className="text-sm font-medium">
-            {currentUser.username}
-          </div>
+          <button
+            type="button"
+            onClick={() => router.push("/profile")}
+            className="w-full text-left rounded-lg px-2 py-2 -mx-2 mb-2 hover:bg-slate-800 transition"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-medium">
+                  {currentUser.username}
+                </div><div className="text-xs text-slate-400 mt-1">
+                  {currentUser.role}
+                </div>
+              </div>
 
-          <div className="text-xs text-slate-400 mt-1 mb-3">
-            {currentUser.role}
-          </div><button
+              <span className="text-slate-500 text-sm">
+                ✎
+              </span>
+            </div>
+          </button>
+
+          {/* Logout */}
+          <button
             type="button"
             onClick={() => setShowLogoutModal(true)}
             className="w-full px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-red-600 hover:text-white transition text-left"

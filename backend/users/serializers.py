@@ -1,8 +1,7 @@
 from rest_framework import serializers
-from .models import User
-from rest_framework import serializers
-from .models import User
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
+from .models import User
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -18,6 +17,64 @@ class UserSerializer(serializers.ModelSerializer):
             "is_active",
         ]
         read_only_fields = ["id"]
+
+    def validate_username(self, value):
+        request = self.context.get("request")
+
+        if request and request.user.is_authenticated:
+            if not (
+                request.user.is_superuser
+                or request.user.role == User.Role.MANAGER
+            ):
+                if value != request.user.username:
+                    raise serializers.ValidationError(
+                        "You are not allowed to change your username."
+                    )
+
+        return value
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(
+        write_only=True,
+        required=True
+    )
+
+    new_password = serializers.CharField(
+        write_only=True,
+        required=True,
+        min_length=8
+    )
+
+    confirm_password = serializers.CharField(
+        write_only=True,
+        required=True
+    )
+
+    def validate_current_password(self, value):
+        user = self.context["request"].user
+
+        if not user.check_password(value):
+            raise serializers.ValidationError(
+                "Current password is incorrect."
+            )
+
+        return value
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError(
+                "New passwords do not match."
+            )
+
+        return attrs
+
+    def save(self, **kwargs):
+        user = self.context["request"].user
+        user.set_password(self.validated_data["new_password"])
+        user.save(update_fields=["password"])
+
+        return user
 
 
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
