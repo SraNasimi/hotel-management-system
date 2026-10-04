@@ -9,14 +9,52 @@ export async function apiFetch(
       ? localStorage.getItem("access_token")
       : null;
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  let response = await fetch(`${API_URL}${endpoint}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token} `} : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
   });
+
+  // Access token expired
+  if (response.status === 401 && typeof window !== "undefined") {
+    const refreshToken = localStorage.getItem("refresh_token");
+
+    if (refreshToken) {
+      const refreshResponse = await fetch(
+        `${API_URL}/token/refresh/`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            refresh: refreshToken,
+          }),
+        }
+      );
+
+      if (refreshResponse.ok) {
+        const refreshData = await refreshResponse.json();
+
+        localStorage.setItem("access_token", refreshData.access);
+
+        response = await fetch(`${API_URL}${endpoint}`, {
+          ...options,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${refreshData.access}`,
+            ...(options.headers || {}),
+          },
+        });
+      } else {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+      }
+    }
+  }
 
   if (!response.ok) {
     let errorMessage = `API Error: ${response.status}`;
@@ -38,7 +76,7 @@ export async function apiFetch(
         errorMessage = JSON.stringify(errorData);
       }
     } catch {
-      // Keep the default error message if response has no JSON body.
+      // Keep default error message
     }
 
     throw new Error(errorMessage);
