@@ -1,9 +1,12 @@
+from django.core.validators import MinValueValidator
 from django.db import models
+
 from users.models import User
 from inventory.models import InventoryItem
 from notifications.models import Notification
 from notifications.services import notify_managers
 from hotel_timeline.utils import create_timeline_event
+
 
 class PurchaseRequest(models.Model):
 
@@ -27,7 +30,8 @@ class PurchaseRequest(models.Model):
 
     quantity = models.DecimalField(
         max_digits=10,
-        decimal_places=2
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)]
     )
 
     requested_by = models.ForeignKey(
@@ -49,13 +53,9 @@ class PurchaseRequest(models.Model):
         default=Status.PENDING
     )
 
-    reason = models.TextField(
-        blank=True
-    )
+    reason = models.TextField(blank=True)
 
-    created_at = models.DateTimeField(
-        auto_now_add=True
-    )
+    created_at = models.DateTimeField(auto_now_add=True)
 
     approved_at = models.DateTimeField(
         null=True,
@@ -78,7 +78,10 @@ class PurchaseRequest(models.Model):
         if is_new and self.status == self.Status.PENDING:
             notify_managers(
                 title="New Purchase Request",
-                message=f"New purchase request for {self.item.name} - Quantity: {self.quantity}",
+                message=(
+                    f"New purchase request for {self.item.name} "
+                    f"- Quantity: {self.quantity}"
+                ),
                 notification_type=Notification.NotificationType.GENERAL,
             )
 
@@ -89,7 +92,7 @@ class PurchaseRequest(models.Model):
         self.approved_at = timezone.now()
         self.save()
 
-    def complete_purchase(self,actor= None):
+    def complete_purchase(self, actor=None):
         from django.utils import timezone
         from inventory.models import StockMovement
 
@@ -111,7 +114,10 @@ class PurchaseRequest(models.Model):
 
         create_timeline_event(
             title="Purchase Completed",
-            description=f"Purchase of {self.quantity} {self.item.unit} of {self.item.name} was completed.",
+            description=(
+                f"Purchase of {self.quantity} {self.item.unit} "
+                f"of {self.item.name} was completed."
+            ),
             event_type="PURCHASE",
             actor=actor,
         )

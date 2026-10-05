@@ -7,7 +7,12 @@ from .serializers import GuestRequestSerializer
 from users.permissions import IsManagerOrReception
 
 
-class GuestRequestViewSet(viewsets.ReadOnlyModelViewSet):
+class GuestRequestViewSet(
+    viewsets.GenericViewSet,
+    viewsets.mixins.ListModelMixin,
+    viewsets.mixins.RetrieveModelMixin,
+    viewsets.mixins.DestroyModelMixin,
+):
     queryset = GuestRequest.objects.all().order_by("-created_at", "-id")
     serializer_class = GuestRequestSerializer
     permission_classes = [IsManagerOrReception]

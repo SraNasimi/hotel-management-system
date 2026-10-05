@@ -9,4 +9,6 @@ class PurchaseRequestSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "status",
             "created_at",
+            "approved_at",
+            "completed_at",
         ]

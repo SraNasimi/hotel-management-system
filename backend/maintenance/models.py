@@ -109,7 +109,21 @@ class MaintenanceTicket(models.Model):
             ).exclude(pk=self.pk)
 
             if not other_open_tickets.exists():
-                self.room.status = Room.RoomStatus.AVAILABLE
+                from housekeeping.models import HousekeepingTask
+
+                active_housekeeping = HousekeepingTask.objects.filter(
+                    room=self.room,
+                    status__in=[
+                        HousekeepingTask.Status.PENDING,
+                        HousekeepingTask.Status.IN_PROGRESS,
+                    ],
+                ).exists()
+
+                if active_housekeeping:
+                    self.room.status = Room.RoomStatus.CLEANING
+                else:
+                    self.room.status = Room.RoomStatus.AVAILABLE
+
                 self.room.save()
 
             if old_status not in [

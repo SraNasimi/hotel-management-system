@@ -36,6 +36,11 @@ class TaskViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         task = self.get_object()
 
+        if task.status == Task.Status.COMPLETED:
+            raise PermissionDenied(
+                "Completed tasks cannot be edited."
+            )
+
         if self.request.user.role != "MANAGER":
             allowed_fields = {"status"}
             changed_fields = set(self.request.data.keys())
@@ -55,6 +60,14 @@ class TaskViewSet(viewsets.ModelViewSet):
         else:
             serializer.save()
 
+    def perform_destroy(self, instance):
+        if instance.status == Task.Status.COMPLETED:
+            raise PermissionDenied(
+                "Completed tasks cannot be deleted."
+            )
+
+        instance.delete()
+
     @action(detail=True, methods=["post"])
     def complete(self, request, pk=None):
         task = self.get_object()
@@ -70,4 +83,6 @@ class TaskViewSet(viewsets.ModelViewSet):
         if task.status != Task.Status.COMPLETED:
             task.complete_task(actor=request.user)
 
-        return Response(TaskSerializer(task).data)
+        return Response(
+            TaskSerializer(task).data
+        )

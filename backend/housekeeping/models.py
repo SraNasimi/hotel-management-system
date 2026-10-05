@@ -60,10 +60,25 @@ class HousekeepingTask(models.Model):
             )
 
 
-    def complete_task(self,actor=None):
+    def complete_task(self, actor=None):
         self.status = self.Status.COMPLETED
         self.completed_at = timezone.now()
-        self.room.status = Room.RoomStatus.AVAILABLE
+
+        from maintenance.models import MaintenanceTicket
+
+        active_maintenance = MaintenanceTicket.objects.filter(
+            room=self.room,
+            status__in=[
+                MaintenanceTicket.Status.OPEN,
+                MaintenanceTicket.Status.IN_PROGRESS,
+                MaintenanceTicket.Status.RESOLVED,
+            ],
+        ).exists()
+
+        if active_maintenance:
+            self.room.status = Room.RoomStatus.MAINTENANCE
+        else:
+            self.room.status = Room.RoomStatus.AVAILABLE
 
         self.room.save()
         self.save()

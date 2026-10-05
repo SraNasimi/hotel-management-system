@@ -65,6 +65,18 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
             PurchaseRequestSerializer(purchase).data,
             status=status.HTTP_200_OK,
         )
+    
+    def perform_update(self, serializer):
+        purchase = self.get_object()
+
+        if purchase.status != PurchaseRequest.Status.PENDING:
+            from rest_framework.exceptions import PermissionDenied
+
+            raise PermissionDenied(
+                "Only pending purchase requests can be edited."
+            )
+
+        serializer.save()
 
     def perform_destroy(self, instance):
         if instance.status in [
