@@ -1,5 +1,3 @@
-from django.shortcuts import render
-
 from rest_framework import viewsets
 from .models import InventoryItem, StockMovement
 from .serializers import InventoryItemSerializer, StockMovementSerializer
@@ -12,7 +10,12 @@ class InventoryItemViewSet(viewsets.ModelViewSet):
     permission_classes = [IsManagerOrInventory]
 
 
-class StockMovementViewSet(viewsets.ModelViewSet):
+class StockMovementViewSet(
+    viewsets.GenericViewSet,
+    viewsets.mixins.CreateModelMixin,
+    viewsets.mixins.ListModelMixin,
+    viewsets.mixins.RetrieveModelMixin,
+):
     queryset = StockMovement.objects.all().order_by("-created_at", "-id")
     serializer_class = StockMovementSerializer
     permission_classes = [IsManagerOrInventory]

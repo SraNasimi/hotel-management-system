@@ -48,3 +48,13 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
             HousekeepingTaskSerializer(task).data,
             status=status.HTTP_200_OK,
         )
+
+    def perform_destroy(self, instance):
+        if instance.status == HousekeepingTask.Status.COMPLETED:
+            from rest_framework.exceptions import PermissionDenied
+
+            raise PermissionDenied(
+                "Completed housekeeping tasks cannot be deleted."
+            )
+
+        instance.delete()

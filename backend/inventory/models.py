@@ -1,5 +1,8 @@
+from django.core.validators import MinValueValidator
 from django.db import models
+
 from hotel_timeline.utils import create_timeline_event
+
 
 class InventoryItem(models.Model):
 
@@ -18,13 +21,15 @@ class InventoryItem(models.Model):
     quantity = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        default=0
+        default=0,
+        validators=[MinValueValidator(0)]
     )
 
     minimum_quantity = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        default=0
+        default=0,
+        validators=[MinValueValidator(0)]
     )
 
     unit = models.CharField(
@@ -53,7 +58,8 @@ class InventoryItem(models.Model):
         return self.name
 
     def is_low_stock(self):
-        return self.quantity <= self.minimum_quantity  
+        return self.quantity <= self.minimum_quantity
+
 
 class StockMovement(models.Model):
 
@@ -88,7 +94,7 @@ class StockMovement(models.Model):
     def __str__(self):
         return f"{self.item.name} - {self.movement_type} - {self.quantity}"
 
-    def apply_movement(self,actor=None):
+    def apply_movement(self, actor=None):
 
         was_low_stock = self.item.is_low_stock()
 

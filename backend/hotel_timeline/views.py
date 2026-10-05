@@ -1,8 +1,8 @@
 from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticated
 
 from .models import TimelineEvent
 from .serializers import TimelineEventSerializer
+from users.permissions import IsManager
 
 
 class TimelineEventViewSet(viewsets.ReadOnlyModelViewSet):
@@ -11,4 +11,4 @@ class TimelineEventViewSet(viewsets.ReadOnlyModelViewSet):
         "-id"
     )
     serializer_class = TimelineEventSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsManager]

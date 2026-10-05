@@ -65,3 +65,16 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
             PurchaseRequestSerializer(purchase).data,
             status=status.HTTP_200_OK,
         )
+
+    def perform_destroy(self, instance):
+        if instance.status in [
+            PurchaseRequest.Status.APPROVED,
+            PurchaseRequest.Status.COMPLETED,
+        ]:
+            from rest_framework.exceptions import PermissionDenied
+
+            raise PermissionDenied(
+                "Approved or completed purchase requests cannot be deleted."
+            )
+
+        instance.delete()

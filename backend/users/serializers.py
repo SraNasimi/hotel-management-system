@@ -33,6 +33,36 @@ class UserSerializer(serializers.ModelSerializer):
 
         return value
 
+    def validate_role(self, value):
+        request = self.context.get("request")
+
+        if request and request.user.is_authenticated:
+            if not (
+                request.user.is_superuser
+                or request.user.role == User.Role.MANAGER
+            ):
+                if value != request.user.role:
+                    raise serializers.ValidationError(
+                        "You are not allowed to change your role."
+                    )
+
+        return value
+
+    def validate_is_active(self, value):
+        request = self.context.get("request")
+
+        if request and request.user.is_authenticated:
+            if not (
+                request.user.is_superuser
+                or request.user.role == User.Role.MANAGER
+            ):
+                if value != request.user.is_active:
+                    raise serializers.ValidationError(
+                        "You are not allowed to change your active status."
+                    )
+
+        return value
+
 
 class ChangePasswordSerializer(serializers.Serializer):
     current_password = serializers.CharField(

@@ -67,3 +67,13 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
             MaintenanceTicketSerializer(ticket).data,
             status=status.HTTP_200_OK,
         )
+
+    def perform_destroy(self, instance):
+        if instance.status == MaintenanceTicket.Status.CLOSED:
+            from rest_framework.exceptions import PermissionDenied
+
+            raise PermissionDenied(
+                "Closed maintenance tickets cannot be deleted."
+            )
+
+        instance.delete()

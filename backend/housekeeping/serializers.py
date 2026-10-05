@@ -35,3 +35,8 @@ class HousekeepingTaskSerializer(serializers.ModelSerializer):
             "created_at",
             "completed_at",
         ]
+        read_only_fields = [
+            "status",
+            "created_at",
+            "completed_at",
+        ]

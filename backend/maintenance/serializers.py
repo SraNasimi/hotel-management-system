@@ -25,3 +25,8 @@ class MaintenanceTicketSerializer(serializers.ModelSerializer):
             "created_at",
             "resolved_at",
         ]
+        read_only_fields = [
+            "status",
+            "created_at",
+            "resolved_at",
+        ]
