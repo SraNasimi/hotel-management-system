@@ -7,6 +7,8 @@ from rest_framework.response import Response
 from .models import MaintenanceTicket
 from .serializers import MaintenanceTicketSerializer
 from users.permissions import IsManagerOrMaintenance
+from notifications.services import notify_user
+from notifications.models import Notification
 
 
 class MaintenanceTicketViewSet(viewsets.ModelViewSet):
@@ -67,6 +69,20 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
             MaintenanceTicketSerializer(ticket).data,
             status=status.HTTP_200_OK,
         )
+
+    def perform_create(self, serializer):
+        ticket = serializer.save(reported_by=self.request.user)
+
+        if ticket.assigned_to:
+            notify_user(
+                title="Maintenance Assignment",
+                message=(
+                    f"Maintenance ticket assigned to you: "
+                    f"{ticket.title} — Room {ticket.room.number}"
+                ),
+                notification_type=Notification.NotificationType.MAINTENANCE,
+                user=ticket.assigned_to,
+            )
 
     def perform_destroy(self, instance):
         if instance.status == MaintenanceTicket.Status.CLOSED:

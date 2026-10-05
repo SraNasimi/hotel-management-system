@@ -2,15 +2,16 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework.permissions import IsAuthenticated
 
-from .models import User
+from .models import User, MaintenanceSkill
 from .serializers import (
     UserSerializer,
     ChangePasswordSerializer,
     MyTokenObtainPairSerializer,
+    MaintenanceSkillSerializer,
 )
 from users.permissions import IsManager
-from rest_framework.permissions import IsAuthenticated
 
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -59,6 +60,12 @@ class UserViewSet(viewsets.ModelViewSet):
         return Response(
             {"detail": "Password changed successfully."}
         )
+
+
+class MaintenanceSkillViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = MaintenanceSkill.objects.all().order_by("name")
+    serializer_class = MaintenanceSkillSerializer
+    permission_classes = [IsAuthenticated]
 
 
 class MyTokenObtainPairView(TokenObtainPairView):

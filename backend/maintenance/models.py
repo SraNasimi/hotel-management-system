@@ -1,7 +1,9 @@
 from django.db import models
 from rooms.models import Room
-from users.models import User
+from users.models import User, MaintenanceSkill
+from assets.models import Asset
 from hotel_timeline.utils import create_timeline_event
+
 
 class MaintenanceTicket(models.Model):
 
@@ -23,6 +25,22 @@ class MaintenanceTicket(models.Model):
         related_name="maintenance_tickets"
     )
 
+    asset = models.ForeignKey(
+        Asset,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="maintenance_tickets"
+    )
+
+    skill = models.ForeignKey(
+        MaintenanceSkill,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="maintenance_tickets"
+    )
+
     reported_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -40,7 +58,6 @@ class MaintenanceTicket(models.Model):
     )
 
     title = models.CharField(max_length=200)
-
     description = models.TextField()
 
     priority = models.CharField(
@@ -55,24 +72,20 @@ class MaintenanceTicket(models.Model):
         default=Status.OPEN
     )
 
-    created_at = models.DateTimeField(
-        auto_now_add=True
-    )
-
-    resolved_at = models.DateTimeField(
-        null=True,
-        blank=True
-    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"Room {self.room.number} - {self.title}"
-    
-    def save(self, *args,actor=None, **kwargs):
+
+    def save(self, *args, actor=None, **kwargs):
         is_new = self.pk is None
         old_status = None
 
         if not is_new:
-            old_status = MaintenanceTicket.objects.get(pk=self.pk).status
+            old_status = MaintenanceTicket.objects.get(
+                pk=self.pk
+            ).status
 
         super().save(*args, **kwargs)
 
@@ -125,14 +138,16 @@ class MaintenanceTicket(models.Model):
                     self.room.status = Room.RoomStatus.AVAILABLE
 
                 self.room.save()
-
             if old_status not in [
                 self.Status.RESOLVED,
                 self.Status.CLOSED,
             ]:
                 create_timeline_event(
                     title="Maintenance Completed",
-                    description=f"Maintenance ticket '{self.title}' for Room {self.room.number} was completed.",
+                    description=(
+                        f"Maintenance ticket '{self.title}' "
+                        f"for Room {self.room.number} was completed."
+                    ),
                     event_type="MAINTENANCE",
                     room_number=self.room.number,
                     actor=actor,

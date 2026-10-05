@@ -1,8 +1,7 @@
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .models import User
-
+from .models import User, MaintenanceSkill
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
@@ -116,3 +115,12 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
         token["role"] = user.role
 
         return token
+
+class MaintenanceSkillSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MaintenanceSkill
+        fields = [
+            "id",
+            "name",
+            "description",
+        ]

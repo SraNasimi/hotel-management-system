@@ -6,11 +6,19 @@ from users.models import User
 class Asset(models.Model):
 
     class AssetType(models.TextChoices):
-        SAFE = "SAFE", "Safe"
         AIR_CONDITIONER = "AIR_CONDITIONER", "Air Conditioner"
         TV = "TV", "TV"
+        REFRIGERATOR = "REFRIGERATOR", "Refrigerator"
         HAIR_DRYER = "HAIR_DRYER", "Hair Dryer"
+        SAFE = "SAFE", "Safe"
+        ELECTRIC_KETTLE = "ELECTRIC_KETTLE", "Electric Kettle"
+        IRON = "IRON", "Iron"
+        TELEPHONE = "TELEPHONE", "Telephone"
+        MIRROR = "MIRROR", "Mirror"
+        BED = "BED", "Bed"
         VACUUM_CLEANER = "VACUUM_CLEANER", "Vacuum Cleaner"
+        WASHING_MACHINE = "WASHING_MACHINE", "Washing Machine"
+        DRYER = "DRYER", "Dryer"
         OTHER = "OTHER", "Other"
 
     class Status(models.TextChoices):
@@ -45,7 +53,7 @@ class Asset(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    def str(self):
+    def __str__(self):
         return f"{self.code} - {self.name}"
 
 class AssetHistory(models.Model):
@@ -79,5 +87,5 @@ class AssetHistory(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def str(self):
+    def __str__(self):
         return f"{self.asset.code} - {self.action}"

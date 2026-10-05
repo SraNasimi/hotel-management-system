@@ -43,3 +43,11 @@ def notify_managers_and_reception(title, message, notification_type):
             message=message,
             notification_type=notification_type,
         )
+
+def notify_user(title, message, notification_type, user):
+    Notification.objects.create(
+        recipient=user,
+        title=title,
+        message=message,
+        notification_type=notification_type,
+    )

@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User
+from .models import User, MaintenanceSkill
 
 
 @admin.register(User)
@@ -27,3 +27,9 @@ class CustomUserAdmin(UserAdmin):
         "is_staff",
         "is_active",
     )
+
+
+@admin.register(MaintenanceSkill)
+class MaintenanceSkillAdmin(admin.ModelAdmin):
+    list_display = ("name", "description")
+    search_fields = ("name",)
