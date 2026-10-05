@@ -77,20 +77,28 @@ export default function InventoryPage() {
   }
 
   async function loadFoodItems() {
-    try {
-      setFoodLoading(true);
-      setFoodError("");
+  try {
+    setFoodLoading(true);
+    setFoodError("");
 
-      const data = await apiFetch("/food-items/");
+    const data = await apiFetch("/food-items/");
 
-      setFoodItems(data.results ?? data);
-    } catch (error) {
-      console.error(error);
-      setFoodError("Failed to load food items.");
-    } finally {
-      setFoodLoading(false);
-    }
+    const foodData = data.results ?? data;
+
+    setFoodItems(
+      [...foodData].sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() -
+          new Date(a.created_at).getTime()
+      )
+    );
+  } catch (error) {
+    console.error(error);
+    setFoodError("Failed to load food items.");
+  } finally {
+    setFoodLoading(false);
   }
+}
 
   async function saveMovement() {
     try {
