@@ -27,10 +27,7 @@ class Expense(models.Model):
         choices=Category.choices
     )
 
-    amount = models.DecimalField(
-        max_digits=12,
-        decimal_places=2
-    )
+    amount = models.PositiveIntegerField()
 
     description = models.TextField(
         blank=True

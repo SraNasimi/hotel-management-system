@@ -33,12 +33,10 @@ class Employee(models.Model):
         blank=True
     )
 
-    salary = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
+    salary = models.PositiveIntegerField(
         null=True,
         blank=True
-    )
+)
 
     is_active = models.BooleanField(
         default=True

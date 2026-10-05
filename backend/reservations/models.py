@@ -33,10 +33,8 @@ class Reservation(models.Model):
 
     number_of_guests = models.PositiveIntegerField(default=1)
 
-    total_amount = models.DecimalField(
-    max_digits=12,
-    decimal_places=2,
-    default=0
+    total_amount = models.PositiveIntegerField(
+        default=0
     )
 
     status = models.CharField(

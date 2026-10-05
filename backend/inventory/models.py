@@ -33,9 +33,7 @@ class InventoryItem(models.Model):
         default=Unit.PIECE
     )
 
-    unit_price = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
+    unit_price = models.PositiveIntegerField(
         default=0
     )
 

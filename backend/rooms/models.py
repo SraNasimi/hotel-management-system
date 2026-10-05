@@ -22,10 +22,7 @@ class Room(models.Model):
         choices=RoomType.choices
     )
     capacity = models.PositiveIntegerField()
-    price_per_night = models.DecimalField(
-        max_digits=10,
-        decimal_places=2
-    )
+    price_per_night = models.PositiveIntegerField()
     status = models.CharField(
         max_length=20,
         choices=RoomStatus.choices,

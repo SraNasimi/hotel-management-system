@@ -21,7 +21,7 @@ export default function LoginPage() {
 
     try {
       await login(username, password);
-      router.push("/");
+      router.push("/dashboard");
     } catch (error) {
       console.error(error);
       setUsername("");
