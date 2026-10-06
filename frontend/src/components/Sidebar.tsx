@@ -6,23 +6,53 @@ import { logout } from "@/auth/auth";
 import { jwtDecode } from "jwt-decode";
 import { useEffect, useState } from "react";
 
-const menuItems = [
-  { name: "Dashboard", href: "/dashboard" },
-  { name: "Rooms", href: "/rooms" },
-  { name: "Guests", href: "/guests" },
-  { name: "Reservations", href: "/reservations" },
-  { name: "Housekeeping", href: "/housekeeping" },
-  { name: "Maintenance", href: "/maintenance" },
-  { name: "Assets", href: "/assets" },
-  { name: "Inventory", href: "/inventory" },
-  { name: "Guest Requests", href: "/guest-requests" },
-  { name: "Expenses", href: "/expenses" },
-  { name: "Purchasing", href: "/purchasing" },
-  { name: "Employees", href: "/employees" },
-  { name: "Tasks", href: "/tasks" },
-  { name: "Reviews", href: "/reviews" },
-  { name: "Timeline", href: "/timeline" },
-  { name: "Notifications", href: "/notifications" },
+const groups = [
+  {
+    title: "Main Menu",
+    collapsible: false,
+    items: [
+      { name: "Dashboard", href: "/dashboard" },
+    ],
+  },
+  {
+    title: "Front Office",
+    collapsible: true,
+    items: [
+      { name: "Rooms", href: "/rooms" },
+      { name: "Guests", href: "/guests" },
+      { name: "Reservations", href: "/reservations" },
+      { name: "Guest Requests", href: "/guest-requests" },
+    ],
+  },
+  {
+    title: "Operations",
+    collapsible: true,
+    items: [
+      { name: "Housekeeping", href: "/housekeeping" },
+      { name: "Maintenance", href: "/maintenance" },
+      { name: "Assets", href: "/assets" },
+      { name: "Tasks", href: "/tasks" },
+    ],
+  },
+  {
+    title: "Management",
+    collapsible: true,
+    items: [
+      { name: "Inventory", href: "/inventory" },
+      { name: "Purchasing", href: "/purchasing" },
+      { name: "Expenses", href: "/expenses" },
+      { name: "Employees", href: "/employees" },
+    ],
+  },
+  {
+    title: "System",
+    collapsible: true,
+    items: [
+      { name: "Reviews", href: "/reviews" },
+      { name: "Timeline", href: "/timeline" },
+      { name: "Notifications", href: "/notifications" },
+    ],
+  },
 ];
 
 const icons: Record<string, string> = {
@@ -55,6 +85,13 @@ export default function Sidebar() {
 
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    "Front Office": true,
+    Operations: false,
+    Management: false,
+    System: false,
+  });
+
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -80,75 +117,160 @@ export default function Sidebar() {
     router.push("/login");
   }
 
+  function isActive(href: string) {
+    return (
+      pathname === href ||
+      pathname.startsWith(`${href}/`)
+    );
+  }
+
+  function toggleGroup(title: string) {
+    setOpenGroups((prev) => ({
+      ...prev,
+      [title]: !prev[title],
+    }));
+  }
+
   return (
     <>
       <aside className="flex min-h-screen w-64 flex-col bg-slate-900 text-white">
-        {/* Header */}
-        <div className="border-b border-slate-700 px-6 py-6">
-          <h1 className="text-xl font-bold">
-            Hotel Management
-          </h1>
 
-          <p className="mt-1 text-sm text-slate-400">
-            Management System
-          </p>
+        {/* Header */}
+        <div className="border-b border-slate-800 px-5 py-6">
+          <div className="flex items-center gap-3">
+
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-700 text-lg font-bold">
+              H
+            </div>
+
+            <div>
+              <h1 className="text-[15px] font-bold">
+                Hotel Management
+              </h1>
+
+              <p className="mt-1 text-xs text-slate-400">
+                Management System
+              </p>
+            </div>
+
+          </div>
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-5">
-          <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Main Menu
-          </p>
+        <nav className="flex-1 overflow-y-auto px-3 py-4">
 
-          <div className="space-y-1">
-            {menuItems.map((item) => {
-              const isActive =
-                pathname === item.href ||
-                pathname.startsWith(`${item.href}/`);
+          {groups.map((group) => {
+            const open =
+              !group.collapsible ||
+              openGroups[group.title];
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition ${
-                    isActive
-                      ? "bg-slate-700 text-white"
-                      : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                  }`}
-                >
-                  <span className="w-6 text-center text-lg">
-                    {icons[item.name]}
-                  </span>
+            const hasActiveItem = group.items.some((item) =>
+              isActive(item.href)
+            );
 
-                  <span className="text-sm font-medium">
-                    {item.name}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
+            return (
+              <div key={group.title} className="mb-3">{/* Group Header */}
+                {group.collapsible ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.title)}
+                    className={`mb-1 flex w-full items-center justify-between rounded-lg px-3 py-2 text-[10px] font-semibold uppercase tracking-wider transition ${
+                      hasActiveItem
+                        ? "text-slate-200"
+                        : "text-slate-500 hover:text-slate-300"
+                    }`}
+                  >
+                    <span>{group.title}</span>
+
+                    <span
+                      className={`transition-transform ${
+                        open ? "rotate-180" : ""
+                      }`}
+                    >
+                      ▾
+                    </span>
+                  </button>
+                ) : (
+                  <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    {group.title}
+                  </p>
+                )}
+
+                {/* Items */}
+                {open && (
+                  <div className="space-y-1">
+
+                    {group.items.map((item) => {
+                      const active = isActive(item.href);
+
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all ${
+                            active
+                              ? "bg-slate-700 text-white shadow-sm"
+                              : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                          }`}
+                        >
+
+                          <span
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base ${
+                              active
+                                ? "bg-slate-600"
+                                : "bg-slate-800 group-hover:bg-slate-700"
+                            }`}
+                          >
+                            {icons[item.name]}
+                          </span>
+
+                          <span className="text-sm font-medium">
+                            {item.name}
+                          </span>
+
+                          {active && (
+                            <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
+                          )}
+
+                        </Link>
+                      );
+                    })}
+
+                  </div>
+                )}
+
+              </div>
+            );
+          })}
+
         </nav>
 
         {/* Current User */}
-        <div className="border-t border-slate-700 px-5 py-4">
+        <div className="border-t border-slate-800 px-4 py-4">
+
           <button
             type="button"
-            onClick={() => router.push("/profile")}className="-mx-2 mb-2 w-full rounded-lg px-2 py-2 text-left transition hover:bg-slate-800"
+            onClick={() => router.push("/profile")}
+            className="mb-2 w-full rounded-xl px-3 py-3 text-left transition hover:bg-slate-800"
           >
             <div className="flex items-center justify-between">
-              <div>
-                <div className="text-sm font-medium">
+
+              <div className="min-w-0">
+
+                <div className="truncate text-sm font-medium">
                   {currentUser.username}
                 </div>
 
                 <div className="mt-1 text-xs text-slate-400">
                   {currentUser.role}
                 </div>
+
               </div>
 
               <span className="text-sm text-slate-500">
                 ✎
               </span>
+
             </div>
           </button>
 
@@ -156,14 +278,14 @@ export default function Sidebar() {
           <button
             type="button"
             onClick={() => setShowLogoutModal(true)}
-            className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-red-600 hover:text-white"
+            className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-slate-300 transition hover:bg-red-600 hover:text-white"
           >
             ↪️ Logout
           </button>
-        </div>
-      </aside>
 
-      {/* Logout Confirmation Modal */}
+        </div>
+
+      </aside>{/* Logout Confirmation Modal */}
       {showLogoutModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
@@ -173,11 +295,15 @@ export default function Sidebar() {
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
+
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-100">
-              <span className="text-2xl">↪️</span>
+              <span className="text-2xl">
+                ↪️
+              </span>
             </div>
 
             <div className="mt-5 text-center">
+
               <h2 className="text-xl font-bold text-slate-900">
                 Log out?
               </h2>
@@ -186,9 +312,11 @@ export default function Sidebar() {
                 Are you sure you want to log out of your account?
                 You will need to sign in again to access the system.
               </p>
+
             </div>
 
             <div className="mt-6 flex gap-3">
+
               <button
                 type="button"
                 onClick={() => setShowLogoutModal(false)}
@@ -204,10 +332,13 @@ export default function Sidebar() {
               >
                 Log out
               </button>
+
             </div>
+
           </div>
         </div>
       )}
+
     </>
   );
 }
