@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getDashboard, DashboardData } from "@/lib/dashboard";
 
@@ -8,10 +9,13 @@ function formatNumber(value: number | string) {
 }
 
 function formatDate(date: string) {
-  return new Date(`${date}T00:00:00).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  }`);
+  return new Date(`${date}T00:00:00).toLocaleDateString(
+    "en-US",
+    {
+      month: "short",
+      day: "numeric",
+    }
+  `);
 }
 
 function formatDateTime(date: string) {
@@ -22,6 +26,9 @@ function formatDateTime(date: string) {
     minute: "2-digit",
   });
 }
+
+const cardClass =
+  "block rounded-2xl border bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-gray-300 hover:shadow-md";
 
 export default function DashboardPage() {
   const today = new Date().toISOString().split("T")[0];
@@ -120,7 +127,7 @@ export default function DashboardPage() {
       {/* Main KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-        <div className="rounded-2xl border bg-white p-5 shadow-sm">
+        <Link href="/rooms" className={cardClass}>
           <div className="flex items-start justify-between">
             <div>
               <p className="text-sm text-gray-500">
@@ -140,9 +147,12 @@ export default function DashboardPage() {
           <p className="mt-3 text-xs text-gray-400">
             {rooms.available} available
           </p>
-        </div>
+        </Link>
 
-        <div className="rounded-2xl border bg-white p-5 shadow-sm">
+        <Link
+          href="/rooms?status=OCCUPIED"
+          className={cardClass}
+        >
           <div className="flex items-start justify-between">
             <div>
               <p className="text-sm text-gray-500">
@@ -152,17 +162,21 @@ export default function DashboardPage() {
               <p className="mt-2 text-3xl font-bold text-gray-900">
                 {rooms.occupied}
               </p>
+            </div><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl">
+              🛏
             </div>
+          </div>
 
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl">
-              🛏️
-            </div>
-          </div><p className="mt-3 text-xs text-gray-400">
-            {rooms.cleaning} cleaning · {rooms.maintenance} maintenance
+          <p className="mt-3 text-xs text-gray-400">
+            {rooms.cleaning} cleaning ·{" "}
+            {rooms.maintenance} maintenance
           </p>
-        </div>
+        </Link>
 
-        <div className="rounded-2xl border bg-white p-5 shadow-sm">
+        <Link
+          href={`/reservations?check_in=${today}`}
+          className={cardClass}
+        >
           <div className="flex items-start justify-between">
             <div>
               <p className="text-sm text-gray-500">
@@ -175,16 +189,19 @@ export default function DashboardPage() {
             </div>
 
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-xl">
-              ↗
+              ↗️
             </div>
           </div>
 
           <p className="mt-3 text-xs text-gray-400">
             {todayActivity.new_reservations} new reservations
           </p>
-        </div>
+        </Link>
 
-        <div className="rounded-2xl border bg-white p-5 shadow-sm">
+        <Link
+          href={`/reservations?check_out=${today}`}
+          className={cardClass}
+        >
           <div className="flex items-start justify-between">
             <div>
               <p className="text-sm text-gray-500">
@@ -197,14 +214,14 @@ export default function DashboardPage() {
             </div>
 
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-xl">
-              ↙
+              ↙️
             </div>
           </div>
 
           <p className="mt-3 text-xs text-gray-400">
             Rooms will need cleaning
           </p>
-        </div>
+        </Link>
 
       </div>
 
@@ -232,7 +249,10 @@ export default function DashboardPage() {
 
           <div className="grid grid-cols-3 gap-3">
 
-            <div className="rounded-xl bg-green-50 p-4">
+            <Link
+              href={`/reservations?check_in=${today}`}
+              className="rounded-xl bg-green-50 p-4 transition hover:bg-green-100"
+            >
               <p className="text-xs text-green-700">
                 Check-ins
               </p>
@@ -240,9 +260,12 @@ export default function DashboardPage() {
               <p className="mt-2 text-2xl font-bold text-green-900">
                 {todayActivity.check_ins}
               </p>
-            </div>
+            </Link>
 
-            <div className="rounded-xl bg-orange-50 p-4">
+            <Link
+              href={`/reservations?check_out=${today}`}
+              className="rounded-xl bg-orange-50 p-4 transition hover:bg-orange-100"
+            >
               <p className="text-xs text-orange-700">
                 Check-outs
               </p>
@@ -250,9 +273,12 @@ export default function DashboardPage() {
               <p className="mt-2 text-2xl font-bold text-orange-900">
                 {todayActivity.check_outs}
               </p>
-            </div>
+            </Link>
 
-            <div className="rounded-xl bg-blue-50 p-4">
+            <Link
+              href="/reservations"
+              className="rounded-xl bg-blue-50 p-4 transition hover:bg-blue-100"
+            >
               <p className="text-xs text-blue-700">
                 New
               </p>
@@ -260,7 +286,7 @@ export default function DashboardPage() {
               <p className="mt-2 text-2xl font-bold text-blue-900">
                 {todayActivity.new_reservations}
               </p>
-            </div>
+            </Link>
 
           </div>
         </section>
@@ -271,16 +297,17 @@ export default function DashboardPage() {
           <div className="mb-5">
             <h2 className="font-semibold text-gray-900">
               Needs Attention
-            </h2>
-
-            <p className="mt-1 text-xs text-gray-400">
+            </h2><p className="mt-1 text-xs text-gray-400">
               Items that may require action
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
 
-            <div className="rounded-xl border border-red-100 bg-red-50 p-3">
+            <Link
+              href="/maintenance"
+              className="rounded-xl border border-red-100 bg-red-50 p-3 transition hover:bg-red-100"
+            >
               <p className="text-xs text-red-600">
                 Urgent Maintenance
               </p>
@@ -288,7 +315,12 @@ export default function DashboardPage() {
               <p className="mt-1 text-xl font-bold text-red-700">
                 {attention.maintenance_urgent}
               </p>
-            </div><div className="rounded-xl border border-orange-100 bg-orange-50 p-3">
+            </Link>
+
+            <Link
+              href="/housekeeping"
+              className="rounded-xl border border-orange-100 bg-orange-50 p-3 transition hover:bg-orange-100"
+            >
               <p className="text-xs text-orange-600">
                 Housekeeping
               </p>
@@ -296,9 +328,12 @@ export default function DashboardPage() {
               <p className="mt-1 text-xl font-bold text-orange-700">
                 {attention.housekeeping_pending}
               </p>
-            </div>
+            </Link>
 
-            <div className="rounded-xl border border-yellow-100 bg-yellow-50 p-3">
+            <Link
+              href="/inventory"
+              className="rounded-xl border border-yellow-100 bg-yellow-50 p-3 transition hover:bg-yellow-100"
+            >
               <p className="text-xs text-yellow-700">
                 Low Stock
               </p>
@@ -306,9 +341,12 @@ export default function DashboardPage() {
               <p className="mt-1 text-xl font-bold text-yellow-800">
                 {attention.low_stock}
               </p>
-            </div>
+            </Link>
 
-            <div className="rounded-xl border bg-gray-50 p-3">
+            <Link
+              href="/maintenance"
+              className="rounded-xl border bg-gray-50 p-3 transition hover:bg-gray-100"
+            >
               <p className="text-xs text-gray-500">
                 Open Maintenance
               </p>
@@ -316,9 +354,12 @@ export default function DashboardPage() {
               <p className="mt-1 text-xl font-bold text-gray-800">
                 {attention.maintenance_open}
               </p>
-            </div>
+            </Link>
 
-            <div className="rounded-xl border bg-gray-50 p-3">
+            <Link
+              href="/guest-requests"
+              className="rounded-xl border bg-gray-50 p-3 transition hover:bg-gray-100"
+            >
               <p className="text-xs text-gray-500">
                 Guest Requests
               </p>
@@ -326,9 +367,12 @@ export default function DashboardPage() {
               <p className="mt-1 text-xl font-bold text-gray-800">
                 {attention.guest_requests}
               </p>
-            </div>
+            </Link>
 
-            <div className="rounded-xl border bg-gray-50 p-3">
+            <Link
+              href="/notifications"
+              className="rounded-xl border bg-gray-50 p-3 transition hover:bg-gray-100"
+            >
               <p className="text-xs text-gray-500">
                 Notifications
               </p>
@@ -336,7 +380,7 @@ export default function DashboardPage() {
               <p className="mt-1 text-xl font-bold text-gray-800">
                 {attention.unread_notifications}
               </p>
-            </div>
+            </Link>
 
           </div>
         </section>
@@ -363,7 +407,6 @@ export default function DashboardPage() {
         </div>
 
         <div className="overflow-x-auto">
-
           <table className="w-full min-w-[700px] text-sm">
 
             <thead className="bg-gray-50 text-xs text-gray-500">
@@ -382,9 +425,7 @@ export default function DashboardPage() {
 
                 <th className="px-5 py-3 text-left font-medium">
                   Check-out
-                </th>
-
-                <th className="px-5 py-3 text-left font-medium">
+                </th><th className="px-5 py-3 text-left font-medium">
                   Status
                 </th>
 
@@ -415,14 +456,18 @@ export default function DashboardPage() {
 
                     <td className="px-5 py-4 text-gray-600">
                       {`formatDate(reservation.check_out)`}
-                    </td><td className="px-5 py-4">
+                    </td>
+
+                    <td className="px-5 py-4">
                       <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
                         {reservation.status}
                       </span>
                     </td>
 
                     <td className="px-5 py-4 text-right font-medium text-gray-900">
-                      {formatNumber(reservation.total_amount)}
+                      {formatNumber(
+                        reservation.total_amount
+                      )}
                     </td>
                   </tr>
                 )
@@ -436,7 +481,6 @@ export default function DashboardPage() {
               No upcoming reservations.
             </div>
           )}
-
         </div>
       </section>
 
@@ -465,7 +509,9 @@ export default function DashboardPage() {
               <input
                 type="date"
                 value={from}
-                onChange={(e) => setFrom(e.target.value)}
+                onChange={(e) =>
+                  setFrom(e.target.value)
+                }
                 className="rounded-lg border px-3 py-2 text-sm outline-none focus:border-gray-400"
               />
             </div>
@@ -478,7 +524,9 @@ export default function DashboardPage() {
               <input
                 type="date"
                 value={to}
-                onChange={(e) => setTo(e.target.value)}
+                onChange={(e) =>
+                  setTo(e.target.value)
+                }
                 className="rounded-lg border px-3 py-2 text-sm outline-none focus:border-gray-400"
               />
             </div>
@@ -498,7 +546,6 @@ export default function DashboardPage() {
               {error}
             </p>
           )}
-
         </div>
 
         {/* Financial Cards */}
@@ -507,9 +554,7 @@ export default function DashboardPage() {
           <div className="rounded-2xl border bg-white p-5 shadow-sm">
             <p className="text-sm text-gray-500">
               Revenue
-            </p>
-
-            <p className="mt-2 text-2xl font-bold text-gray-900">
+            </p><p className="mt-2 text-2xl font-bold text-gray-900">
               {formatNumber(
                 analysis.financial.reservation_revenue
               )}
@@ -552,7 +597,9 @@ export default function DashboardPage() {
             </p>
           </div>
 
-        </div>{/* Performance Mini Cards */}
+        </div>
+
+        {/* Performance Mini Cards */}
         <div className="grid gap-4 sm:grid-cols-3">
 
           <div className="rounded-2xl border bg-white p-5 shadow-sm">
@@ -590,7 +637,6 @@ export default function DashboardPage() {
           </div>
 
         </div>
-
       </section>
 
       {/* Bottom Grid */}
@@ -614,8 +660,8 @@ export default function DashboardPage() {
             {analysis.room_performance
               .slice(0, 5)
               .map((room, index) => {
-
-                const revenue = Number(room.revenue) || 0;
+                const revenue =
+                  Number(room.revenue) || 0;
 
                 return (
                   <div key={room.room}>
@@ -635,24 +681,21 @@ export default function DashboardPage() {
                       <span className="font-semibold text-gray-900">
                         {formatNumber(room.revenue)}
                       </span>
-
-                    </div>
-
-                    <div className="h-2 overflow-hidden rounded-full bg-gray-100">
-
+                    </div><div className="h-2 overflow-hidden rounded-full bg-gray-100">
                       <div
                         className="h-full rounded-full bg-gray-900"
                         style={{
-                          width: `${(revenue / maxRevenue) * 100}%`,
+                          width: `${
+                            (revenue / maxRevenue) *
+                            100
+                          }%`,
                         }}
                       />
-
                     </div>
 
                     <p className="mt-1 text-xs text-gray-400">
                       {room.reservations} reservations
                     </p>
-
                   </div>
                 );
               })}
@@ -676,19 +719,26 @@ export default function DashboardPage() {
           <div className="space-y-4">
 
             {analysis.expenses_by_category
-              .filter((item) => Number(item.total) > 0)
+              .filter(
+                (item) => Number(item.total) > 0
+              )
               .map((item) => {
 
-                const total = Number(item.total) || 0;
-                const overall = Number(
-                  analysis.financial.expenses
-                ) || 1;
+                const total =
+                  Number(item.total) || 0;
+
+                const overall =
+                  Number(
+                    analysis.financial.expenses
+                  ) || 1;
 
                 const percentage =
                   (total / overall) * 100;
 
                 return (
-                  <div key={item.category}><div className="mb-2 flex items-center justify-between text-sm">
+                  <div key={item.category}>
+
+                    <div className="mb-2 flex items-center justify-between text-sm">
 
                       <span className="text-gray-700">
                         {item.label}
@@ -697,7 +747,6 @@ export default function DashboardPage() {
                       <span className="font-medium text-gray-900">
                         {formatNumber(item.total)}
                       </span>
-
                     </div>
 
                     <div className="h-2 overflow-hidden rounded-full bg-gray-100">
@@ -710,7 +759,6 @@ export default function DashboardPage() {
                       />
 
                     </div>
-
                   </div>
                 );
               })}
@@ -750,7 +798,6 @@ export default function DashboardPage() {
                 key={activity.id}
                 className="flex flex-col gap-2 rounded-xl p-3 transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between"
               >
-
                 <div className="min-w-0">
 
                   <p className="font-medium text-gray-800">
@@ -766,11 +813,8 @@ export default function DashboardPage() {
                 <p className="shrink-0 text-xs text-gray-400">
                   {formatDateTime(activity.created_at)}
                 </p>
-
               </div>
-            ))}
-
-          {dashboard.recent_activity.length === 0 && (
+            ))}{dashboard.recent_activity.length === 0 && (
             <p className="py-6 text-center text-sm text-gray-400">
               No recent activity.
             </p>
