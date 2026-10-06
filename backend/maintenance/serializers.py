@@ -69,6 +69,14 @@ class MaintenanceTicketSerializer(serializers.ModelSerializer):
 
         return user
 
+    def create(self, validated_data):
+        actor = validated_data.pop("actor", None)
+
+        ticket = MaintenanceTicket(**validated_data)
+        ticket.save(actor=actor)
+
+        return ticket
+
     class Meta:
         model = MaintenanceTicket
         fields = [

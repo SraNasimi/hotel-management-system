@@ -1,5 +1,3 @@
-from django.shortcuts import render
-
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -7,12 +5,19 @@ from rest_framework.response import Response
 from .models import MaintenanceTicket
 from .serializers import MaintenanceTicketSerializer
 from users.permissions import IsManagerOrMaintenance
+
 from notifications.services import notify_user
 from notifications.models import Notification
 
+from hotel_timeline.utils import create_timeline_event
+from hotel_timeline.models import TimelineEvent
+
 
 class MaintenanceTicketViewSet(viewsets.ModelViewSet):
-    queryset = MaintenanceTicket.objects.all().order_by("-created_at", "-id")
+    queryset = MaintenanceTicket.objects.all().order_by(
+        "-created_at",
+        "-id"
+    )
     serializer_class = MaintenanceTicketSerializer
     permission_classes = [IsManagerOrMaintenance]
 
@@ -30,7 +35,10 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
         ticket.save(actor=request.user)
 
         return Response(
-            MaintenanceTicketSerializer(ticket).data,
+            MaintenanceTicketSerializer(
+                ticket,
+                context={"request": request}
+            ).data,
             status=status.HTTP_200_OK,
         )
 
@@ -48,7 +56,10 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
         ticket.save(actor=request.user)
 
         return Response(
-            MaintenanceTicketSerializer(ticket).data,
+            MaintenanceTicketSerializer(
+                ticket,
+                context={"request": request}
+            ).data,
             status=status.HTTP_200_OK,
         )
 
@@ -66,14 +77,41 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
         ticket.save(actor=request.user)
 
         return Response(
-            MaintenanceTicketSerializer(ticket).data,
+            MaintenanceTicketSerializer(
+                ticket,
+                context={"request": request}
+            ).data,
             status=status.HTTP_200_OK,
         )
 
     def perform_create(self, serializer):
-        ticket = serializer.save(reported_by=self.request.user)
+        ticket = serializer.save(
+            reported_by=self.request.user
+        )
+
+        create_timeline_event(
+            title="Maintenance Created",
+            description=(
+                f"Maintenance ticket '{ticket.title}' "
+                f"for Room {ticket.room.number} was created."
+            ),
+            event_type=TimelineEvent.EventType.MAINTENANCE,
+            room_number=ticket.room.number,
+            actor=self.request.user,
+        )
 
         if ticket.assigned_to:
+            create_timeline_event(
+                title="Maintenance Assigned",
+                description=(
+                    f"Maintenance ticket '{ticket.title}' "
+                    f"was assigned to "
+                    f"{ticket.assigned_to.get_full_name() or ticket.assigned_to.username}."
+                ),
+                event_type=TimelineEvent.EventType.MAINTENANCE,
+                room_number=ticket.room.number,
+                actor=self.request.user,
+            )
             notify_user(
                 title="Maintenance Assignment",
                 message=(

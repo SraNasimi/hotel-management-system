@@ -1,9 +1,10 @@
 from django.db import models
+
 from rooms.models import Room
 from users.models import User, MaintenanceSkill
 from assets.models import Asset
+from hotel_timeline.models import TimelineEvent
 from hotel_timeline.utils import create_timeline_event
-
 
 class MaintenanceTicket(models.Model):
 
@@ -58,6 +59,7 @@ class MaintenanceTicket(models.Model):
     )
 
     title = models.CharField(max_length=200)
+
     description = models.TextField()
 
     priority = models.CharField(
@@ -73,7 +75,11 @@ class MaintenanceTicket(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
-    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    resolved_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
 
     def __str__(self):
         return f"Room {self.room.number} - {self.title}"
@@ -89,6 +95,7 @@ class MaintenanceTicket(models.Model):
 
         super().save(*args, **kwargs)
 
+        # High/Urgent maintenance notification
         if is_new and self.priority in [
             self.Priority.HIGH,
             self.Priority.URGENT,
@@ -102,6 +109,53 @@ class MaintenanceTicket(models.Model):
                 notification_type=Notification.NotificationType.MAINTENANCE,
             )
 
+        # Maintenance started
+        if (
+            old_status == self.Status.OPEN
+            and self.status == self.Status.IN_PROGRESS
+        ):
+            create_timeline_event(
+                title="Maintenance Started",
+                description=(
+                    f"Maintenance ticket '{self.title}' "
+                    f"for Room {self.room.number} was started."
+                ),
+                event_type=TimelineEventType.MAINTENANCE,
+                room_number=self.room.number,
+                actor=actor,
+            )
+
+        # Maintenance resolved
+        if (
+            old_status == self.Status.IN_PROGRESS
+            and self.status == self.Status.RESOLVED
+        ):
+            create_timeline_event(
+                title="Maintenance Resolved",
+                description=(
+                    f"Maintenance ticket '{self.title}' "
+                    f"for Room {self.room.number} was resolved."
+                ),
+                event_type=TimelineEventType.MAINTENANCE,
+                room_number=self.room.number,
+                actor=actor,
+            )# Maintenance closed
+        if (
+            old_status == self.Status.RESOLVED
+            and self.status == self.Status.CLOSED
+        ):
+            create_timeline_event(
+                title="Maintenance Closed",
+                description=(
+                    f"Maintenance ticket '{self.title}' "
+                    f"for Room {self.room.number} was closed."
+                ),
+                event_type=TimelineEventType.MAINTENANCE,
+                room_number=self.room.number,
+                actor=actor,
+            )
+
+        # Room status while maintenance is active
         if self.status in [
             self.Status.OPEN,
             self.Status.IN_PROGRESS,
@@ -109,6 +163,7 @@ class MaintenanceTicket(models.Model):
             self.room.status = Room.RoomStatus.MAINTENANCE
             self.room.save()
 
+        # Room status after maintenance
         elif self.status in [
             self.Status.RESOLVED,
             self.Status.CLOSED,
@@ -138,17 +193,17 @@ class MaintenanceTicket(models.Model):
                     self.room.status = Room.RoomStatus.AVAILABLE
 
                 self.room.save()
-            if old_status not in [
-                self.Status.RESOLVED,
-                self.Status.CLOSED,
-            ]:
-                create_timeline_event(
-                    title="Maintenance Completed",
-                    description=(
-                        f"Maintenance ticket '{self.title}' "
-                        f"for Room {self.room.number} was completed."
-                    ),
-                    event_type="MAINTENANCE",
-                    room_number=self.room.number,
-                    actor=actor,
-                )
+                if is_new:
+                    create_timeline_event(
+                        title="Maintenance Created",
+                        description=(
+                            f"Maintenance ticket '{self.title}' "
+                            f"for Room {self.room.number} was created."
+                        ),
+                        event_type=TimelineEvent.EventType.MAINTENANCE,
+                        room_number=self.room.number,
+                        actor=actor,
+                    )
+
+
+TimelineEventType = TimelineEvent.EventType
