@@ -1,381 +1,785 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { getDashboard, DashboardData } from "@/lib/dashboard";
 
-export default function DashboardPage() {
-  const router = useRouter();
+function formatNumber(value: number | string) {
+  return Number(value || 0).toLocaleString("en-US");
+}
 
-  const [data, setData] = useState<DashboardData | null>(null);
+function formatDate(date: string) {
+  return new Date(`${date}T00:00:00).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  }`);
+}
+
+function formatDateTime(date: string) {
+  return new Date(date).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export default function DashboardPage() {
+  const today = new Date().toISOString().split("T")[0];
+
+  const firstDay = new Date();
+  firstDay.setDate(1);
+
+  const defaultFrom = firstDay.toISOString().split("T")[0];
+
+  const [from, setFrom] = useState(defaultFrom);
+  const [to, setTo] = useState(today);
+
+  const [dashboard, setDashboard] =
+    useState<DashboardData | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    async function loadDashboard() {
-      try {
-        const result = await getDashboard();
-        setData(result);
-      } catch (err) {
-        console.error(err);
-        setError("Unable to load dashboard data.");
-      } finally {
-        setLoading(false);
-      }
-    }
+  async function loadDashboard() {
+    try {
+      setLoading(true);
+      setError("");
 
+      const data = await getDashboard(from, to);
+      setDashboard(data);
+    } catch (err) {
+      console.error(err);
+      setError("Failed to load dashboard.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
     loadDashboard();
   }, []);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center">
-        <p className="text-slate-600">Loading dashboard...</p>
-      </div>
-    );
+  function handleApply() {
+    if (!from || !to) {
+      setError("Please select both dates.");
+      return;
+    }
+
+    if (from > to) {
+      setError("From date must be before To date.");
+      return;
+    }
+
+    loadDashboard();
   }
 
-  if (error || !data) {
+  if (loading && !dashboard) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center">
-        <p className="text-red-600">
-          {error || "Unable to load dashboard."}
+      <div className="flex min-h-[400px] items-center justify-center">
+        <p className="text-sm text-gray-500">
+          Loading dashboard...
         </p>
       </div>
     );
   }
+
+  if (!dashboard) {
+    return (
+      <div className="p-6 text-sm text-red-600">
+        {error || "Unable to load dashboard."}
+      </div>
+    );
+  }
+
+  const rooms = dashboard.hotel_status.rooms;
+  const todayActivity = dashboard.hotel_status.today;
+  const attention = dashboard.needs_attention;
+  const analysis = dashboard.analysis;
+
+  const maxRevenue = Math.max(
+    ...analysis.room_performance
+      .slice(0, 5)
+      .map((room) => Number(room.revenue) || 0),
+    1
+  );
 
   return (
-    <div className="p-8">
+    <div className="space-y-7 p-6">
+
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-800">
-          Dashboard
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+          Hotel Dashboard
         </h1>
 
-        <p className="mt-2 text-slate-500">
-          Overview of your hotel operations
+        <p className="text-sm text-gray-500">
+          A quick overview of your hotel operations.
         </p>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <button
-          type="button"
-          onClick={() => router.push("/rooms")}
-          className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-        >
-          <p className="text-sm text-slate-500">
-            Total Rooms
+      {/* Main KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+        <div className="rounded-2xl border bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-sm text-gray-500">
+                Total Rooms
+              </p>
+
+              <p className="mt-2 text-3xl font-bold text-gray-900">
+                {rooms.total}
+              </p>
+            </div>
+
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gray-100 text-xl">
+              🏨
+            </div>
+          </div>
+
+          <p className="mt-3 text-xs text-gray-400">
+            {rooms.available} available
           </p>
-
-          <p className="text-3xl font-bold text-slate-800 mt-2">
-            {data.rooms.total}
-          </p>
-
-          <p className="text-sm text-green-600 mt-2">
-            {data.rooms.available} available
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => router.push("/rooms")}
-          className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-        >
-          <p className="text-sm text-slate-500">
-            Occupied Rooms
-          </p>
-
-          <p className="text-3xl font-bold text-slate-800 mt-2">
-            {data.rooms.occupied}
-          </p>
-
-          <p className="text-sm text-slate-500 mt-2">
-            {data.rooms.cleaning} cleaning
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => router.push("/reservations")}
-          className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-        >
-          <p className="text-sm text-slate-500">
-            Upcoming Reservations
-          </p>
-
-          <p className="text-3xl font-bold text-slate-800 mt-2">
-            {data.reservations.upcoming}
-          </p>
-
-          <p className="text-sm text-blue-600 mt-2">
-            {data.reservations.today} today
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => router.push("/guest-requests")}
-          className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-        >
-          <p className="text-sm text-slate-500">
-            Pending Requests
-          </p>
-
-          <p className="text-3xl font-bold text-slate-800 mt-2">
-            {data.guest_requests.pending}
-          </p>
-
-          <p className="text-sm text-slate-500 mt-2">
-            Guest requests
-          </p>
-        </button>
-      </div>{/* Today's Activity */}
-      <div className="mt-8">
-        <h2 className="text-xl font-semibold text-slate-800 mb-4">
-          Today&apos;s Activity
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <button
-            type="button"
-            onClick={() => router.push("/reservations")}
-            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-          >
-            <p className="text-sm text-slate-500">
-              Check-ins
-            </p>
-
-            <p className="text-2xl font-bold text-slate-800 mt-2">
-              {data.today_activity.check_ins}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/reservations")}
-            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-          >
-            <p className="text-sm text-slate-500">
-              Check-outs
-            </p>
-
-            <p className="text-2xl font-bold text-slate-800 mt-2">
-              {data.today_activity.check_outs}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/reservations")}
-            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-          >
-            <p className="text-sm text-slate-500">
-              New Reservations
-            </p>
-
-            <p className="text-2xl font-bold text-slate-800 mt-2">
-              {data.today_activity.new_reservations}
-            </p>
-          </button>
         </div>
+
+        <div className="rounded-2xl border bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-sm text-gray-500">
+                Occupied Rooms
+              </p>
+
+              <p className="mt-2 text-3xl font-bold text-gray-900">
+                {rooms.occupied}
+              </p>
+            </div>
+
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl">
+              🛏️
+            </div>
+          </div><p className="mt-3 text-xs text-gray-400">
+            {rooms.cleaning} cleaning · {rooms.maintenance} maintenance
+          </p>
+        </div>
+
+        <div className="rounded-2xl border bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-sm text-gray-500">
+                Check-ins Today
+              </p>
+
+              <p className="mt-2 text-3xl font-bold text-gray-900">
+                {todayActivity.check_ins}
+              </p>
+            </div>
+
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-xl">
+              ↗
+            </div>
+          </div>
+
+          <p className="mt-3 text-xs text-gray-400">
+            {todayActivity.new_reservations} new reservations
+          </p>
+        </div>
+
+        <div className="rounded-2xl border bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-sm text-gray-500">
+                Check-outs Today
+              </p>
+
+              <p className="mt-2 text-3xl font-bold text-gray-900">
+                {todayActivity.check_outs}
+              </p>
+            </div>
+
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-xl">
+              ↙
+            </div>
+          </div>
+
+          <p className="mt-3 text-xs text-gray-400">
+            Rooms will need cleaning
+          </p>
+        </div>
+
+      </div>
+
+      {/* Today's Activity + Attention */}
+      <div className="grid gap-5 lg:grid-cols-2">
+
+        {/* Today's Activity */}
+        <section className="rounded-2xl border bg-white p-5 shadow-sm">
+
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h2 className="font-semibold text-gray-900">
+                Today&apos;s Activity
+              </h2>
+
+              <p className="mt-1 text-xs text-gray-400">
+                What is happening today
+              </p>
+            </div>
+
+            <span className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-500">
+              Today
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+
+            <div className="rounded-xl bg-green-50 p-4">
+              <p className="text-xs text-green-700">
+                Check-ins
+              </p>
+
+              <p className="mt-2 text-2xl font-bold text-green-900">
+                {todayActivity.check_ins}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-orange-50 p-4">
+              <p className="text-xs text-orange-700">
+                Check-outs
+              </p>
+
+              <p className="mt-2 text-2xl font-bold text-orange-900">
+                {todayActivity.check_outs}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-blue-50 p-4">
+              <p className="text-xs text-blue-700">
+                New
+              </p>
+
+              <p className="mt-2 text-2xl font-bold text-blue-900">
+                {todayActivity.new_reservations}
+              </p>
+            </div>
+
+          </div>
+        </section>
+
+        {/* Needs Attention */}
+        <section className="rounded-2xl border bg-white p-5 shadow-sm">
+
+          <div className="mb-5">
+            <h2 className="font-semibold text-gray-900">
+              Needs Attention
+            </h2>
+
+            <p className="mt-1 text-xs text-gray-400">
+              Items that may require action
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+
+            <div className="rounded-xl border border-red-100 bg-red-50 p-3">
+              <p className="text-xs text-red-600">
+                Urgent Maintenance
+              </p>
+
+              <p className="mt-1 text-xl font-bold text-red-700">
+                {attention.maintenance_urgent}
+              </p>
+            </div><div className="rounded-xl border border-orange-100 bg-orange-50 p-3">
+              <p className="text-xs text-orange-600">
+                Housekeeping
+              </p>
+
+              <p className="mt-1 text-xl font-bold text-orange-700">
+                {attention.housekeeping_pending}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-yellow-100 bg-yellow-50 p-3">
+              <p className="text-xs text-yellow-700">
+                Low Stock
+              </p>
+
+              <p className="mt-1 text-xl font-bold text-yellow-800">
+                {attention.low_stock}
+              </p>
+            </div>
+
+            <div className="rounded-xl border bg-gray-50 p-3">
+              <p className="text-xs text-gray-500">
+                Open Maintenance
+              </p>
+
+              <p className="mt-1 text-xl font-bold text-gray-800">
+                {attention.maintenance_open}
+              </p>
+            </div>
+
+            <div className="rounded-xl border bg-gray-50 p-3">
+              <p className="text-xs text-gray-500">
+                Guest Requests
+              </p>
+
+              <p className="mt-1 text-xl font-bold text-gray-800">
+                {attention.guest_requests}
+              </p>
+            </div>
+
+            <div className="rounded-xl border bg-gray-50 p-3">
+              <p className="text-xs text-gray-500">
+                Notifications
+              </p>
+
+              <p className="mt-1 text-xl font-bold text-gray-800">
+                {attention.unread_notifications}
+              </p>
+            </div>
+
+          </div>
+        </section>
+
       </div>
 
       {/* Upcoming Reservations */}
-      <div className="mt-8">
-        <h2 className="text-xl font-semibold text-slate-800 mb-4">
-          Upcoming Reservations
-        </h2>
+      <section className="rounded-2xl border bg-white shadow-sm">
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-          {data.upcoming_reservations.length === 0 ? (
-            <div className="p-6 text-center text-slate-500">
+        <div className="flex items-center justify-between border-b px-5 py-4">
+          <div>
+            <h2 className="font-semibold text-gray-900">
+              Upcoming Reservations
+            </h2>
+
+            <p className="mt-1 text-xs text-gray-400">
+              Next guests arriving at the hotel
+            </p>
+          </div>
+
+          <span className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-500">
+            {dashboard.upcoming_reservations.length} upcoming
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+
+          <table className="w-full min-w-[700px] text-sm">
+
+            <thead className="bg-gray-50 text-xs text-gray-500">
+              <tr>
+                <th className="px-5 py-3 text-left font-medium">
+                  Guest
+                </th>
+
+                <th className="px-5 py-3 text-left font-medium">
+                  Room
+                </th>
+
+                <th className="px-5 py-3 text-left font-medium">
+                  Check-in
+                </th>
+
+                <th className="px-5 py-3 text-left font-medium">
+                  Check-out
+                </th>
+
+                <th className="px-5 py-3 text-left font-medium">
+                  Status
+                </th>
+
+                <th className="px-5 py-3 text-right font-medium">
+                  Amount
+                </th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {dashboard.upcoming_reservations.map(
+                (reservation) => (
+                  <tr
+                    key={reservation.id}
+                    className="border-t transition hover:bg-gray-50"
+                  >
+                    <td className="px-5 py-4 font-medium text-gray-900">
+                      {reservation.guest}
+                    </td>
+
+                    <td className="px-5 py-4 text-gray-600">
+                      Room {reservation.room}
+                    </td>
+
+                    <td className="px-5 py-4 text-gray-600">
+                      {`formatDate(reservation.check_in)`}
+                    </td>
+
+                    <td className="px-5 py-4 text-gray-600">
+                      {`formatDate(reservation.check_out)`}
+                    </td><td className="px-5 py-4">
+                      <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+                        {reservation.status}
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-4 text-right font-medium text-gray-900">
+                      {formatNumber(reservation.total_amount)}
+                    </td>
+                  </tr>
+                )
+              )}
+            </tbody>
+
+          </table>
+
+          {dashboard.upcoming_reservations.length === 0 && (
+            <div className="px-5 py-10 text-center text-sm text-gray-400">
               No upcoming reservations.
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 border-b border-slate-100">
-                  <tr>
-                    <th className="text-left px-6 py-4 font-semibold text-slate-600">
-                      Guest
-                    </th>
-
-                    <th className="text-left px-6 py-4 font-semibold text-slate-600">
-                      Room
-                    </th>
-
-                    <th className="text-left px-6 py-4 font-semibold text-slate-600">
-                      Check-in
-                    </th>
-
-                    <th className="text-left px-6 py-4 font-semibold text-slate-600">
-                      Check-out
-                    </th>
-
-                    <th className="text-left px-6 py-4 font-semibold text-slate-600">
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {data.upcoming_reservations.map((reservation) => (
-                    <tr
-                      key={reservation.id}
-                      className="border-b border-slate-100 last:border-0"
-                    >
-                      <td className="px-6 py-4 font-medium text-slate-800">
-                        {reservation.guest}
-                      </td>
-
-                      <td className="px-6 py-4 text-slate-600">
-                        {reservation.room}
-                      </td>
-
-                      <td className="px-6 py-4 text-slate-600">
-                        {reservation.check_in}
-                      </td>
-
-                      <td className="px-6 py-4 text-slate-600">
-                        {reservation.check_out}
-                      </td><td className="px-6 py-4">
-                        <span className="inline-flex px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">
-                          {reservation.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
           )}
+
         </div>
-      </div>
+      </section>
 
-      {/* Operations */}
-      <div className="mt-8">
-        <h2 className="text-xl font-semibold text-slate-800 mb-4">
-          Operations
-        </h2>
+      {/* Performance */}
+      <section className="space-y-5">
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <button
-            type="button"
-            onClick={() => router.push("/housekeeping")}
-            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-          >
-            <p className="text-sm text-slate-500">
-              Housekeeping
+        <div className="flex flex-col gap-4 rounded-2xl border bg-white p-5 shadow-sm md:flex-row md:items-end md:justify-between">
+
+          <div>
+            <h2 className="font-semibold text-gray-900">
+              Performance
+            </h2>
+
+            <p className="mt-1 text-xs text-gray-400">
+              Analyze hotel performance over a selected period
             </p>
+          </div>
 
-            <p className="text-2xl font-bold text-slate-800 mt-2">
-              {data.housekeeping.pending}
-            </p>
+          <div className="flex flex-wrap items-end gap-3">
 
-            <p className="text-sm text-slate-500 mt-2">
-              pending tasks
-            </p>
-          </button>
+            <div>
+              <label className="mb-1 block text-xs text-gray-500">
+                From
+              </label>
 
-          <button
-            type="button"
-            onClick={() => router.push("/maintenance")}
-            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-          >
-            <p className="text-sm text-slate-500">
-              Maintenance
-            </p>
+              <input
+                type="date"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+                className="rounded-lg border px-3 py-2 text-sm outline-none focus:border-gray-400"
+              />
+            </div>
 
-            <p className="text-2xl font-bold text-slate-800 mt-2">
-              {data.maintenance.open}
-            </p>
+            <div>
+              <label className="mb-1 block text-xs text-gray-500">
+                To
+              </label>
 
-            <p className="text-sm text-red-600 mt-2">
-              {data.maintenance.urgent} urgent
-            </p>
-          </button>
+              <input
+                type="date"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                className="rounded-lg border px-3 py-2 text-sm outline-none focus:border-gray-400"
+              />
+            </div>
 
-          <button
-            type="button"
-            onClick={() => router.push("/inventory")}
-            className="w-full text-left bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md hover:border-slate-200 transition cursor-pointer"
-          >
-            <p className="text-sm text-slate-500">
-              Low Stock
-            </p>
+            <button
+              type="button"
+              onClick={handleApply}
+              className="rounded-lg bg-gray-900 px-5 py-2 text-sm font-medium text-white transition hover:bg-gray-700"
+            >
+              Apply
+            </button>
 
-            <p className="text-2xl font-bold text-slate-800 mt-2">
-              {data.inventory.low_stock}
-            </p>
+          </div>
 
-            <p className="text-sm text-slate-500 mt-2">
-              inventory items
+          {error && (
+            <p className="text-sm text-red-600">
+              {error}
             </p>
-          </button>
+          )}
+
         </div>
+
+        {/* Financial Cards */}
+        <div className="grid gap-4 md:grid-cols-3">
+
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <p className="text-sm text-gray-500">
+              Revenue
+            </p>
+
+            <p className="mt-2 text-2xl font-bold text-gray-900">
+              {formatNumber(
+                analysis.financial.reservation_revenue
+              )}
+            </p>
+
+            <p className="mt-2 text-xs text-gray-400">
+              Reservation revenue
+            </p>
+          </div>
+
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <p className="text-sm text-gray-500">
+              Expenses
+            </p>
+
+            <p className="mt-2 text-2xl font-bold text-gray-900">
+              {formatNumber(
+                analysis.financial.expenses
+              )}
+            </p>
+
+            <p className="mt-2 text-xs text-gray-400">
+              Recorded expenses
+            </p>
+          </div>
+
+          <div className="rounded-2xl border bg-gray-900 p-5 shadow-sm">
+            <p className="text-sm text-gray-300">
+              Net Revenue
+            </p>
+
+            <p className="mt-2 text-2xl font-bold text-white">
+              {formatNumber(
+                analysis.financial.net_revenue
+              )}
+            </p>
+
+            <p className="mt-2 text-xs text-gray-400">
+              Revenue after expenses
+            </p>
+          </div>
+
+        </div>{/* Performance Mini Cards */}
+        <div className="grid gap-4 sm:grid-cols-3">
+
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <p className="text-sm text-gray-500">
+              Reservations
+            </p>
+
+            <p className="mt-2 text-2xl font-bold">
+              {analysis.reservations.total}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <p className="text-sm text-gray-500">
+              Occupancy Rate
+            </p>
+
+            <p className="mt-2 text-2xl font-bold">
+              {analysis.occupancy.occupancy_rate}%
+            </p>
+          </div>
+
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <p className="text-sm text-gray-500">
+              Average Stay
+            </p>
+
+            <p className="mt-2 text-2xl font-bold">
+              {analysis.stay.average_stay}
+            </p>
+
+            <p className="mt-1 text-xs text-gray-400">
+              nights
+            </p>
+          </div>
+
+        </div>
+
+      </section>
+
+      {/* Bottom Grid */}
+      <div className="grid gap-5 lg:grid-cols-2">
+
+        {/* Top Rooms */}
+        <section className="rounded-2xl border bg-white p-5 shadow-sm">
+
+          <div className="mb-5">
+            <h2 className="font-semibold text-gray-900">
+              Top Performing Rooms
+            </h2>
+
+            <p className="mt-1 text-xs text-gray-400">
+              Highest revenue during selected period
+            </p>
+          </div>
+
+          <div className="space-y-4">
+
+            {analysis.room_performance
+              .slice(0, 5)
+              .map((room, index) => {
+
+                const revenue = Number(room.revenue) || 0;
+
+                return (
+                  <div key={room.room}>
+
+                    <div className="mb-2 flex items-center justify-between text-sm">
+
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold">
+                          {index + 1}
+                        </span>
+
+                        <span className="font-medium text-gray-800">
+                          Room {room.room}
+                        </span>
+                      </div>
+
+                      <span className="font-semibold text-gray-900">
+                        {formatNumber(room.revenue)}
+                      </span>
+
+                    </div>
+
+                    <div className="h-2 overflow-hidden rounded-full bg-gray-100">
+
+                      <div
+                        className="h-full rounded-full bg-gray-900"
+                        style={{
+                          width: `${(revenue / maxRevenue) * 100}%`,
+                        }}
+                      />
+
+                    </div>
+
+                    <p className="mt-1 text-xs text-gray-400">
+                      {room.reservations} reservations
+                    </p>
+
+                  </div>
+                );
+              })}
+
+          </div>
+        </section>
+
+        {/* Expense Breakdown */}
+        <section className="rounded-2xl border bg-white p-5 shadow-sm">
+
+          <div className="mb-5">
+            <h2 className="font-semibold text-gray-900">
+              Expense Breakdown
+            </h2>
+
+            <p className="mt-1 text-xs text-gray-400">
+              Expenses by category
+            </p>
+          </div>
+
+          <div className="space-y-4">
+
+            {analysis.expenses_by_category
+              .filter((item) => Number(item.total) > 0)
+              .map((item) => {
+
+                const total = Number(item.total) || 0;
+                const overall = Number(
+                  analysis.financial.expenses
+                ) || 1;
+
+                const percentage =
+                  (total / overall) * 100;
+
+                return (
+                  <div key={item.category}><div className="mb-2 flex items-center justify-between text-sm">
+
+                      <span className="text-gray-700">
+                        {item.label}
+                      </span>
+
+                      <span className="font-medium text-gray-900">
+                        {formatNumber(item.total)}
+                      </span>
+
+                    </div>
+
+                    <div className="h-2 overflow-hidden rounded-full bg-gray-100">
+
+                      <div
+                        className="h-full rounded-full bg-gray-500"
+                        style={{
+                          width: `${percentage}%`,
+                        }}
+                      />
+
+                    </div>
+
+                  </div>
+                );
+              })}
+
+            {analysis.expenses_by_category.every(
+              (item) => Number(item.total) === 0
+            ) && (
+              <p className="py-8 text-center text-sm text-gray-400">
+                No expenses recorded for this period.
+              </p>
+            )}
+
+          </div>
+        </section>
+
       </div>
 
       {/* Recent Activity */}
-      <div className="mt-8 pb-8">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold text-slate-800">
+      <section className="rounded-2xl border bg-white p-5 shadow-sm">
+
+        <div className="mb-5">
+          <h2 className="font-semibold text-gray-900">
             Recent Activity
           </h2>
 
-          <button
-            type="button"
-            onClick={() => router.push("/timeline")}
-            className="text-sm font-medium text-slate-600 hover:text-slate-900 transition"
-          >
-            View all activity →
-          </button>
+          <p className="mt-1 text-xs text-gray-400">
+            Latest events in the hotel
+          </p>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100">
-          {data.timeline.recent.length === 0 ? (
-            <div className="p-6 text-center text-slate-500">
-              No recent activity.
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {data.timeline.recent.slice(0, 3).map((event) => (
-                <div
-                  key={event.id}
-                  className="px-6 py-5 flex items-start gap-4"
-                >
-                  <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0">
-                    ◷
-                  </div>
+        <div className="space-y-1">
 
-                  <div className="min-w-0">
-                    <h3 className="font-medium text-slate-800">
-                      {event.title}
-                    </h3>
+          {dashboard.recent_activity
+            .slice(0, 5)
+            .map((activity) => (
+              <div
+                key={activity.id}
+                className="flex flex-col gap-2 rounded-xl p-3 transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between"
+              >
 
-                    <p className="text-sm text-slate-500 mt-1">
-                      {event.description}
-                    </p><div className="flex flex-wrap gap-3 mt-2 text-xs text-slate-400">
-                      <span>{event.event_type}</span>
+                <div className="min-w-0">
 
-                      {event.room_number && (
-                        <span>
-                          Room {event.room_number}
-                        </span>
-                      )}
+                  <p className="font-medium text-gray-800">
+                    {activity.title}
+                  </p>
 
-                      <span>
-                        {new Date(event.created_at).toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
+                  <p className="mt-1 truncate text-sm text-gray-500">
+                    {activity.description}
+                  </p>
+
                 </div>
-              ))}
-            </div>
+
+                <p className="shrink-0 text-xs text-gray-400">
+                  {formatDateTime(activity.created_at)}
+                </p>
+
+              </div>
+            ))}
+
+          {dashboard.recent_activity.length === 0 && (
+            <p className="py-6 text-center text-sm text-gray-400">
+              No recent activity.
+            </p>
           )}
+
         </div>
-      </div>
+
+      </section>
+
     </div>
   );
 }

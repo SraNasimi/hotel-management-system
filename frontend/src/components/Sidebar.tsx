@@ -133,8 +133,8 @@ export default function Sidebar() {
         <div className="border-t border-slate-700 px-5 py-4">
           <button
             type="button"
-            onClick={() => router.push("/profile")}
-            className="-mx-2 mb-2 w-full rounded-lg px-2 py-2 text-left transition hover:bg-slate-800">
+            onClick={() => router.push("/profile")}className="-mx-2 mb-2 w-full rounded-lg px-2 py-2 text-left transition hover:bg-slate-800"
+          >
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-sm font-medium">

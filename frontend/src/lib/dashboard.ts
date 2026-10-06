@@ -1,28 +1,29 @@
 import { apiFetch } from "./api";
 
 export interface DashboardData {
-  rooms: {
-    total: number;
-    available: number;
-    occupied: number;
-    cleaning: number;
-    maintenance: number;
+  hotel_status: {
+    rooms: {
+      total: number;
+      available: number;
+      occupied: number;
+      cleaning: number;
+      maintenance: number;
+    };
+
+    today: {
+      check_ins: number;
+      check_outs: number;
+      new_reservations: number;
+    };
   };
 
-  reservations: {
-    today: number;
-    upcoming: number;
-  };
-
-  check_in_out: {
-    check_ins_today: number;
-    check_outs_today: number;
-  };
-
-  today_activity: {
-    check_ins: number;
-    check_outs: number;
-    new_reservations: number;
+  needs_attention: {
+    housekeeping_pending: number;
+    maintenance_open: number;
+    maintenance_urgent: number;
+    low_stock: number;
+    guest_requests: number;
+    unread_notifications: number;
   };
 
   upcoming_reservations: Array<{
@@ -36,45 +37,84 @@ export interface DashboardData {
     total_amount: number | string;
   }>;
 
-  housekeeping: {
-    pending: number;
-    in_progress: number;
-  };
+  recent_activity: Array<{
+    id: number;
+    title: string;
+    description: string;
+    event_type: string;
+    room_number: string | number | null;
+    created_at: string;
+  }>;
 
-  maintenance: {
-    open: number;
-    in_progress: number;
-    urgent: number;
-  };
+  analysis: {
+    period: {
+      from: string;
+      to: string;
+    };
 
-  inventory: {
-    low_stock: number;
-  };
+    financial: {
+      reservation_revenue: number | string;
+      expenses: number | string;
+      net_revenue: number | string;
+    };
 
-  guest_requests: {
-    pending: number;
-  };
+    reservations: {
+      total: number;
+      completed: number;
+      cancelled: number;
+      confirmed: number;
+      checked_in: number;
+    };
 
-  expenses: {
-    total: number | string;
-  };
+    stay: {
+      total_nights: number;
+      guest_nights: number;
+      average_stay: number;
+    };
 
-  notifications: {
-    unread: number;
-  };
+    occupancy: {
+      total_rooms: number;
+      occupied_room_nights: number;
+      available_room_nights: number;
+      occupancy_rate: number;
+    };
 
-  timeline: {
-    recent: Array<{
-      id: number;
-      title: string;
-      description: string;
-      event_type: string;
-      room_number: string | number | null;
-      created_at: string;
+    expenses_by_category: Array<{
+      category: string;
+      label: string;
+      total: number | string;
+    }>;
+
+    room_performance: Array<{
+      room: string | number;
+      reservations: number;
+      revenue: number | string;
+    }>;
+
+    daily_trends: Array<{
+      date: string;
+      revenue: number | string;
+      expenses: number | string;
+      reservations: number;
     }>;
   };
 }
 
-export async function getDashboard(): Promise<DashboardData> {
-  return apiFetch("/dashboard/");
+export async function getDashboard(
+  from?: string,
+  to?: string
+): Promise<DashboardData> {
+  const params = new URLSearchParams();
+
+  if (from) {
+    params.set("from", from);
+  }
+
+  if (to) {
+    params.set("to", to);
+  }
+
+  const query = params.toString();
+
+  return apiFetch(`/dashboard/${query ? `?${query}` : ""}`);
 }
