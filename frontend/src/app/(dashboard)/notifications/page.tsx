@@ -12,13 +12,25 @@ interface Notification {
   created_at: string;
 }
 
+interface NotificationResponse {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: Notification[];
+}
+
 type FilterType = "ALL" | "UNREAD" | "READ";
 
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [nextPage, setNextPage] = useState(2);
+  const [hasMore, setHasMore] = useState(false);
+
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [markAllLoading, setMarkAllLoading] = useState(false);
+
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<FilterType>("ALL");
 
@@ -27,10 +39,13 @@ export default function NotificationsPage() {
       setLoading(true);
       setError("");
 
-      const data = await apiFetch("/notifications/");
-      const notificationList = data.results ?? data;
+      const data: NotificationResponse = await apiFetch(
+        "/notifications/"
+      );
 
-      setNotifications(notificationList);
+      setNotifications(data.results);
+      setHasMore(Boolean(data.next));
+      setNextPage(2);
     } catch (error) {
       console.error(error);
       setError("Failed to load notifications.");
@@ -43,19 +58,50 @@ export default function NotificationsPage() {
     loadNotifications();
   }, []);
 
+  async function loadMore() {
+    if (loadingMore || !hasMore) return;
+
+    try {
+      setLoadingMore(true);
+
+      const data: NotificationResponse = await apiFetch(
+        `/notifications/?page=${nextPage}`
+      );
+
+      setNotifications((previous) => [
+        ...previous,
+        ...data.results,
+      ]);
+
+      setHasMore(Boolean(data.next));
+      setNextPage((previous) => previous + 1);
+    } catch (error) {
+      console.error(error);
+      setError("Failed to load more notifications.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   async function markAsRead(id: number) {
     try {
       setActionLoading(id);
       setError("");
 
-      await apiFetch(`/notifications/${id}/mark_as_read/`, {
-        method: "POST",
-      });
+      await apiFetch(
+        `/notifications/${id}/mark_as_read/`,
+        {
+          method: "POST",
+        }
+      );
 
       setNotifications((previous) =>
         previous.map((notification) =>
           notification.id === id
-            ? { ...notification, is_read: true }
+            ? {
+                ...notification,
+                is_read: true,
+              }
             : notification
         )
       );
@@ -68,24 +114,17 @@ export default function NotificationsPage() {
   }
 
   async function markAllAsRead() {
-    const unreadNotifications = notifications.filter(
-      (notification) => !notification.is_read
-    );
-
-    if (unreadNotifications.length === 0) {
-      return;
-    }
+    if (unreadCount === 0) return;
 
     try {
       setMarkAllLoading(true);
       setError("");
 
-      await Promise.all(
-        unreadNotifications.map((notification) =>
-          apiFetch(`/notifications/${notification.id}/mark_as_read/`, {
-            method: "POST",
-          })
-        )
+      await apiFetch(
+        "/notifications/mark_all_as_read/",
+        {
+          method: "POST",
+        }
       );
 
       setNotifications((previous) =>
@@ -138,9 +177,7 @@ export default function NotificationsPage() {
         return "Maintenance";
 
       case "HOUSEKEEPING":
-        return "Housekeeping";
-
-      case "GENERAL":
+        return "Housekeeping";case "GENERAL":
         return "General";
 
       default:
@@ -163,7 +200,9 @@ export default function NotificationsPage() {
                 {unreadCount} unread
               </span>
             )}
-          </div><p className="mt-1 text-sm text-slate-500">
+          </div>
+
+          <p className="mt-1 text-sm text-slate-500">
             View your hotel notifications and mark them as read.
           </p>
         </div>
@@ -171,10 +210,14 @@ export default function NotificationsPage() {
         <button
           type="button"
           onClick={markAllAsRead}
-          disabled={markAllLoading || unreadCount === 0}
+          disabled={
+            markAllLoading || unreadCount === 0
+          }
           className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {markAllLoading ? "Marking..." : "Mark All as Read"}
+          {markAllLoading
+            ? "Marking..."
+            : "Mark All as Read"}
         </button>
       </div>
 
@@ -188,7 +231,9 @@ export default function NotificationsPage() {
           <button
             key={item.value}
             type="button"
-            onClick={() => setFilter(item.value as FilterType)}
+            onClick={() =>
+              setFilter(item.value as FilterType)
+            }
             className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
               filter === item.value
                 ? "bg-slate-900 text-white"
@@ -217,93 +262,123 @@ export default function NotificationsPage() {
       )}
 
       {/* Empty */}
-      {!loading && !error && filteredNotifications.length === 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
-            🔔
+      {!loading &&
+        !error &&
+        filteredNotifications.length === 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
+              🔔
+            </div>
+
+            <h2 className="font-semibold text-slate-900">
+              No notifications
+            </h2>
+
+            <p className="mt-1 text-sm text-slate-500">
+              {filter === "UNREAD"
+                ? "You have no unread notifications."
+                : filter === "READ"
+                  ? "You have no read notifications."
+                  : "You don't have any notifications yet."}
+            </p>
           </div>
-
-          <h2 className="font-semibold text-slate-900">
-            No notifications
-          </h2>
-
-          <p className="mt-1 text-sm text-slate-500">
-            {filter === "UNREAD"
-              ? "You have no unread notifications."
-              : filter === "READ"
-                ? "You have no read notifications."
-                : "You don't have any notifications yet."}
-          </p>
-        </div>
-      )}
+        )}
 
       {/* Notification List */}
-      {!loading && filteredNotifications.length > 0 && (
-        <div className="space-y-3">
-          {filteredNotifications.map((notification) => {
-            const isLoading = actionLoading === notification.id;
+      {!loading &&
+        filteredNotifications.length > 0 && (
+          <>
+            <div className="space-y-3">
+              {filteredNotifications.map(
+                (notification) => {
+                  const isLoading =
+                    actionLoading === notification.id;
 
-            return (
-              <div
-                key={notification.id}
-                className={`rounded-2xl border bg-white p-5 transition ${
-                  notification.is_read
-                    ? "border-slate-200"
-                    : "border-blue-200 bg-blue-50/30"
-                }`}
-              >
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-semibold text-slate-900">
-                        {notification.title}
-                      </h2>
+                  return (
+                    <div
+                      key={notification.id}
+                      className={`rounded-2xl border bg-white p-5 transition ${
+                        notification.is_read
+                          ? "border-slate-200": "border-blue-200 bg-blue-50/30"
+                      }`}
+                    >
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-semibold text-slate-900">
+                              {notification.title}
+                            </h2>
 
-                      {!notification.is_read && (
-                        <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-700">
-                          New
-                        </span>
-                      )}
-                    </div>
+                            {!notification.is_read && (
+                              <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-700">
+                                New
+                              </span>
+                            )}
+                          </div>
 
-                    <p className="mt-2 text-sm leading-6 text-slate-600">
-                      {notification.message}
-                    </p><div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-500">
-                        {getNotificationTypeLabel(
-                          notification.notification_type
+                          <p className="mt-2 text-sm leading-6 text-slate-600">
+                            {notification.message}
+                          </p>
+
+                          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-500">
+                              {getNotificationTypeLabel(
+                                notification.notification_type
+                              )}
+                            </span>
+
+                            <span>•</span>
+
+                            <span>
+                              {new Date(
+                                notification.created_at
+                              ).toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+
+                        {!notification.is_read && (
+                          <div className="flex shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                markAsRead(
+                                  notification.id
+                                )
+                              }
+                              disabled={isLoading}
+                              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {isLoading
+                                ? "Saving..."
+                                : "Mark as Read"}
+                            </button>
+                          </div>
                         )}
-                      </span>
-
-                      <span>•</span>
-
-                      <span>
-                        {new Date(
-                          notification.created_at
-                        ).toLocaleString()}
-                      </span>
+                      </div>
                     </div>
-                  </div>
+                  );
+                }
+              )}
+            </div>
 
-                  {/* Actions */}
-                  {!notification.is_read && (
-                    <div className="flex shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => markAsRead(notification.id)}
-                        disabled={isLoading}
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {isLoading ? "Saving..." : "Mark as Read"}
-                      </button>
-                    </div>
-                  )}
-                </div>
+            {/* View More */}
+            {hasMore && (
+              <div className="flex justify-center pt-3">
+                <button
+                  type="button"
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                  className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {loadingMore
+                    ? "Loading..."
+                    : "View more"}
+                </button>
               </div>
-            );
-          })}
-        </div>
-      )}
+            )}
+          </>
+        )}
     </div>
   );
 }
