@@ -70,6 +70,14 @@ export default function MaintenancePage() {
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
 
+  const selectedRoomId = room ? Number(room) : null;
+
+  const filteredAssets = assets.filter(
+    (item) =>
+      item.room === null ||
+      item.room === selectedRoomId
+  );
+
   async function loadData() {
     try {
       setLoading(true);
@@ -94,12 +102,14 @@ export default function MaintenancePage() {
       setAssets(assetsData.results ?? assetsData);
       setSkills(skillsData.results ?? skillsData);
 
-      const employeeList = employeesData.results ?? employeesData;
+      const employeeList =
+        employeesData.results ?? employeesData;
 
       setEmployees(
         employeeList.filter(
           (user: Employee) =>
-            user.role === "MAINTENANCE" && user.is_active
+            user.role === "MAINTENANCE" &&
+            user.is_active
         )
       );
     } catch (error) {
@@ -124,7 +134,9 @@ export default function MaintenancePage() {
           room: Number(room),
           asset: asset ? Number(asset) : null,
           skill: skill ? Number(skill) : null,
-          assigned_to: assignedTo ? Number(assignedTo) : null,
+          assigned_to: assignedTo
+            ? Number(assignedTo)
+            : null,
           title,
           description,
           priority,
@@ -139,7 +151,10 @@ export default function MaintenancePage() {
       setDescription("");
       setPriority("MEDIUM");
 
-      setSuccess("Maintenance ticket created successfully.");
+      setSuccess(
+        "Maintenance ticket created successfully."
+      );
+
       setShowCreateForm(false);
 
       await loadData();
@@ -153,29 +168,33 @@ export default function MaintenancePage() {
 
   async function handleStart(id: number) {
     try {
-      setError("");
-
-      await apiFetch(`/maintenance/${id}/start/`, {
+      setError("");await apiFetch(`/maintenance/${id}/start/`, {
         method: "POST",
       });
 
       await loadData();
     } catch (error) {
       console.error(error);
-      setError("Failed to start maintenance ticket.");
+      setError(
+        "Failed to start maintenance ticket."
+      );
     }
   }
 
   async function handleResolve(id: number) {
     try {
-      setError("");await apiFetch(`/maintenance/${id}/resolve/`, {
+      setError("");
+
+      await apiFetch(`/maintenance/${id}/resolve/`, {
         method: "POST",
       });
 
       await loadData();
     } catch (error) {
       console.error(error);
-      setError("Failed to resolve maintenance ticket.");
+      setError(
+        "Failed to resolve maintenance ticket."
+      );
     }
   }
 
@@ -190,7 +209,9 @@ export default function MaintenancePage() {
       await loadData();
     } catch (error) {
       console.error(error);
-      setError("Failed to close maintenance ticket.");
+      setError(
+        "Failed to close maintenance ticket."
+      );
     }
   }
 
@@ -220,7 +241,9 @@ export default function MaintenancePage() {
           }}
           className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
         >
-          {showCreateForm ? "Close Form" : "+ New Maintenance Ticket"}
+          {showCreateForm
+            ? "Close Form"
+            : "+ New Maintenance Ticket"}
         </button>
       </div>
 
@@ -255,14 +278,20 @@ export default function MaintenancePage() {
 
               <select
                 value={room}
-                onChange={(e) => setRoom(e.target.value)}
+                onChange={(e) => {
+                  setRoom(e.target.value);
+                  setAsset("");
+                }}
                 required
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
                 <option value="">Select room</option>
 
                 {rooms.map((item) => (
-                  <option key={item.id} value={item.id}>
+                  <option
+                    key={item.id}
+                    value={item.id}
+                  >
                     Room {item.number}
                   </option>
                 ))}
@@ -277,20 +306,25 @@ export default function MaintenancePage() {
 
               <select
                 value={asset}
-                onChange={(e) => setAsset(e.target.value)}
+                onChange={(e) =>
+                  setAsset(e.target.value)
+                }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
-                <option value="">No specific asset</option>
+                <option value="">
+                  No specific asset
+                </option>
 
-                {assets.map((item) => (
-                  <option key={item.id} value={item.id}>
+                {filteredAssets.map((item) => (
+                  <option
+                    key={item.id}
+                    value={item.id}
+                  >
                     {item.code} — {item.name}
                   </option>
                 ))}
               </select>
-            </div>
-
-            {/* Skill */}
+            </div>{/* Skill */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Maintenance Skill
@@ -298,18 +332,27 @@ export default function MaintenancePage() {
 
               <select
                 value={skill}
-                onChange={(e) => setSkill(e.target.value)}
+                onChange={(e) =>
+                  setSkill(e.target.value)
+                }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
-                <option value="">Select skill</option>
+                <option value="">
+                  Select skill
+                </option>
 
                 {skills.map((item) => (
-                  <option key={item.id} value={item.id}>
+                  <option
+                    key={item.id}
+                    value={item.id}
+                  >
                     {item.name}
                   </option>
                 ))}
               </select>
-            </div>{/* Employee */}
+            </div>
+
+            {/* Employee */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Assign To
@@ -317,15 +360,23 @@ export default function MaintenancePage() {
 
               <select
                 value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
+                onChange={(e) =>
+                  setAssignedTo(e.target.value)
+                }
                 required
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
-                <option value="">Select employee</option>
+                <option value="">
+                  Select employee
+                </option>
 
                 {employees.map((employee) => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.first_name} {employee.last_name} (
+                  <option
+                    key={employee.id}
+                    value={employee.id}
+                  >
+                    {employee.first_name}{" "}
+                    {employee.last_name} (
                     {employee.username})
                   </option>
                 ))}
@@ -341,7 +392,9 @@ export default function MaintenancePage() {
               <input
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) =>
+                  setTitle(e.target.value)
+                }
                 required
                 placeholder="e.g. AC not working"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
@@ -356,13 +409,17 @@ export default function MaintenancePage() {
 
               <select
                 value={priority}
-                onChange={(e) => setPriority(e.target.value)}
+                onChange={(e) =>
+                  setPriority(e.target.value)
+                }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
                 <option value="LOW">Low</option>
                 <option value="MEDIUM">Medium</option>
                 <option value="HIGH">High</option>
-                <option value="URGENT">Urgent</option>
+                <option value="URGENT">
+                  Urgent
+                </option>
               </select>
             </div>
 
@@ -374,7 +431,9 @@ export default function MaintenancePage() {
 
               <textarea
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) =>
+                  setDescription(e.target.value)
+                }
                 required
                 rows={4}
                 placeholder="Describe the maintenance problem..."
@@ -386,15 +445,18 @@ export default function MaintenancePage() {
             <div className="flex gap-3 md:col-span-2">
               <button
                 type="submit"
-                disabled={creating}
-                className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={creating}className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {creating ? "Creating..." : "Create Ticket"}
+                {creating
+                  ? "Creating..."
+                  : "Create Ticket"}
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowCreateForm(false)}
+                onClick={() =>
+                  setShowCreateForm(false)
+                }
                 className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Cancel
@@ -421,7 +483,9 @@ export default function MaintenancePage() {
 
                   <th className="px-4 py-3 text-sm font-medium text-slate-600">
                     Title
-                  </th><th className="px-4 py-3 text-sm font-medium text-slate-600">
+                  </th>
+
+                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
                     Asset
                   </th>
 
@@ -472,11 +536,14 @@ export default function MaintenancePage() {
                     <td className="px-4 py-4 text-sm">
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                          ticket.priority === "URGENT"
+                          ticket.priority ===
+                          "URGENT"
                             ? "bg-red-100 text-red-700"
-                            : ticket.priority === "HIGH"
+                            : ticket.priority ===
+                              "HIGH"
                             ? "bg-orange-100 text-orange-700"
-                            : ticket.priority === "MEDIUM"
+                            : ticket.priority ===
+                              "MEDIUM"
                             ? "bg-yellow-100 text-yellow-700"
                             : "bg-green-100 text-green-700"
                         }`}
@@ -487,37 +554,52 @@ export default function MaintenancePage() {
 
                     <td className="px-4 py-4 text-sm text-slate-600">
                       {ticket.status}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {ticket.assigned_to_name || "Not assigned"}
+                    </td><td className="px-4 py-4 text-sm text-slate-600">
+                      {ticket.assigned_to_name ||
+                        "Not assigned"}
                     </td>
 
                     <td className="px-4 py-4">
                       <div className="flex gap-2">
-                        {ticket.status === "OPEN" && (
+                        {ticket.status ===
+                          "OPEN" && (
                           <button
                             type="button"
-                            onClick={() => handleStart(ticket.id)}
+                            onClick={() =>
+                              handleStart(
+                                ticket.id
+                              )
+                            }
                             className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
                           >
                             Start
                           </button>
                         )}
 
-                        {ticket.status === "IN_PROGRESS" && (
+                        {ticket.status ===
+                          "IN_PROGRESS" && (
                           <button
                             type="button"
-                            onClick={() => handleResolve(ticket.id)}
+                            onClick={() =>
+                              handleResolve(
+                                ticket.id
+                              )
+                            }
                             className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
                           >
                             Resolve
                           </button>
                         )}
 
-                        {ticket.status === "RESOLVED" && (
+                        {ticket.status ===
+                          "RESOLVED" && (
                           <button
-                            type="button"onClick={() => handleClose(ticket.id)}
+                            type="button"
+                            onClick={() =>
+                              handleClose(
+                                ticket.id
+                              )
+                            }
                             className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
                           >
                             Close
