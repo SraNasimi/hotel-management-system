@@ -1,8 +1,10 @@
 from django.db import models
+from django.utils import timezone
+
 from rooms.models import Room
 from users.models import User
-from django.utils import timezone
 from hotel_timeline.utils import create_timeline_event
+
 
 class HousekeepingTask(models.Model):
 
@@ -45,8 +47,15 @@ class HousekeepingTask(models.Model):
     def __str__(self):
         return f"Room {self.room.number} - {self.status}"
 
-    def save(self, *args, **kwargs):
+    def save(self, *args, actor=None, **kwargs):
         is_new = self.pk is None
+        old_status = None
+
+        if not is_new:
+            old_status = HousekeepingTask.objects.get(
+                pk=self.pk
+            ).status
+
         super().save(*args, **kwargs)
 
         if is_new and self.status == self.Status.PENDING:
@@ -59,6 +68,20 @@ class HousekeepingTask(models.Model):
                 notification_type=Notification.NotificationType.HOUSEKEEPING,
             )
 
+        if (
+            old_status == self.Status.PENDING
+            and self.status == self.Status.IN_PROGRESS
+        ):
+            create_timeline_event(
+                title="Housekeeping Started",
+                description=(
+                    f"Housekeeping task for Room {self.room.number} "
+                    f"was started."
+                ),
+                event_type="HOUSEKEEPING",
+                room_number=self.room.number,
+                actor=actor,
+            )
 
     def complete_task(self, actor=None):
         self.status = self.Status.COMPLETED
@@ -71,7 +94,6 @@ class HousekeepingTask(models.Model):
             status__in=[
                 MaintenanceTicket.Status.OPEN,
                 MaintenanceTicket.Status.IN_PROGRESS,
-                MaintenanceTicket.Status.RESOLVED,
             ],
         ).exists()
 
@@ -81,12 +103,64 @@ class HousekeepingTask(models.Model):
             self.room.status = Room.RoomStatus.AVAILABLE
 
         self.room.save()
-        self.save()
+        self.save(actor=actor)
 
         create_timeline_event(
             title="Housekeeping Completed",
-            description=f"Room {self.room.number} housekeeping task was completed.",
+            description=(
+                f"Room {self.room.number} housekeeping task "
+                f"was completed."
+            ),
             event_type="HOUSEKEEPING",
             room_number=self.room.number,
             actor=actor,
+        )
+
+
+class HousekeepingChecklistItem(models.Model):
+
+    task = models.ForeignKey(
+        HousekeepingTask,
+        on_delete=models.CASCADE,
+        related_name="checklist_items"
+    )
+
+    title = models.CharField(
+        max_length=200
+    )
+
+    is_completed = models.BooleanField(
+        default=False
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    completed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="completed_housekeeping_items"
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    def __str__(self):
+        return f"Room {self.task.room.number} - {self.title}"
+        
+    def mark_completed(self, user=None):
+        self.is_completed = True
+        self.completed_at = timezone.now()
+        self.completed_by = user
+        self.save(
+            update_fields=[
+                "is_completed",
+                "completed_at",
+                "completed_by",
+            ]
         )

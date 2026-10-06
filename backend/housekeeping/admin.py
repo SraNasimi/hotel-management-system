@@ -1,10 +1,22 @@
 from django.contrib import admin
-from .models import HousekeepingTask
+
+from .models import HousekeepingTask, HousekeepingChecklistItem
+
+
+class HousekeepingChecklistItemInline(admin.TabularInline):
+    model = HousekeepingChecklistItem
+    extra = 1
+    readonly_fields = (
+        "completed_at",
+        "completed_by",
+        "created_at",
+    )
 
 
 @admin.register(HousekeepingTask)
 class HousekeepingTaskAdmin(admin.ModelAdmin):
     list_display = (
+        "id",
         "room",
         "assigned_to",
         "status",
@@ -14,19 +26,47 @@ class HousekeepingTaskAdmin(admin.ModelAdmin):
 
     list_filter = (
         "status",
-        "created_at",
     )
 
     search_fields = (
         "room__number",
         "assigned_to__username",
+        "assigned_to__first_name",
+        "assigned_to__last_name",
     )
 
-    actions = [
-        "complete_selected_tasks",
+    readonly_fields = (
+        "created_at",
+        "completed_at",
+    )
+
+    inlines = [
+        HousekeepingChecklistItemInline,
     ]
 
-    @admin.action(description="Complete selected housekeeping tasks")
-    def complete_selected_tasks(self, request, queryset):
-        for task in queryset:
-            task.complete_task()
+
+@admin.register(HousekeepingChecklistItem)
+class HousekeepingChecklistItemAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "task",
+        "title",
+        "is_completed",
+        "completed_by",
+        "completed_at",
+    )
+
+    list_filter = (
+        "is_completed",
+    )
+
+    search_fields = (
+        "title",
+        "taskroomnumber",
+    )
+
+    readonly_fields = (
+        "completed_at",
+        "completed_by",
+        "created_at",
+    )

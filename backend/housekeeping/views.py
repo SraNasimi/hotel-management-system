@@ -1,18 +1,81 @@
-from django.shortcuts import render
-
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied
 
-from .models import HousekeepingTask
-from .serializers import HousekeepingTaskSerializer
+from .models import HousekeepingTask, HousekeepingChecklistItem
+from .serializers import (
+    HousekeepingTaskSerializer,
+    HousekeepingChecklistItemSerializer,
+)
 from users.permissions import IsManagerOrHousekeeping
+
+from notifications.models import Notification
+from notifications.services import notify_user
+
+from hotel_timeline.utils import create_timeline_event
 
 
 class HousekeepingTaskViewSet(viewsets.ModelViewSet):
-    queryset = HousekeepingTask.objects.all().order_by("-created_at", "-id")
+    queryset = HousekeepingTask.objects.all().order_by(
+        "-created_at",
+        "-id"
+    )
     serializer_class = HousekeepingTaskSerializer
     permission_classes = [IsManagerOrHousekeeping]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+
+        if self.request.user.role == "HOUSEKEEPING":
+            queryset = queryset.filter(
+                assigned_to=self.request.user
+            )
+
+        return queryset
+
+    def perform_create(self, serializer):
+        task = serializer.save()
+
+        # Timeline: Created
+        create_timeline_event(
+            title="Housekeeping Created",
+            description=(
+                f"Housekeeping task for Room {task.room.number} "
+                f"was created."
+            ),
+            event_type="HOUSEKEEPING",
+            room_number=task.room.number,
+            actor=self.request.user,
+        )
+
+        # Assignment + Notification
+        if task.assigned_to:
+            employee_name = (
+                task.assigned_to.get_full_name()
+                or task.assigned_to.username
+            )
+
+            create_timeline_event(
+                title="Housekeeping Assigned",
+                description=(
+                    f"Housekeeping task for Room {task.room.number} "
+                    f"was assigned to {employee_name}."
+                ),
+                event_type="HOUSEKEEPING",
+                room_number=task.room.number,
+                actor=self.request.user,
+            )
+
+            notify_user(
+                title="Housekeeping Assignment",
+                message=(
+                    f"New housekeeping task assigned to you: "
+                    f"Room {task.room.number}"
+                ),
+                notification_type=Notification.NotificationType.HOUSEKEEPING,
+                user=task.assigned_to,
+            )
 
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
@@ -24,35 +87,112 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if (
+            request.user.role == "HOUSEKEEPING"
+            and task.assigned_to != request.user
+        ):
+            raise PermissionDenied(
+                "You can only start tasks assigned to you."
+            )
+
         task.status = HousekeepingTask.Status.IN_PROGRESS
-        task.save()
+        task.save(actor=request.user)
 
         return Response(
             HousekeepingTaskSerializer(task).data,
             status=status.HTTP_200_OK,
         )
-    
+
     @action(detail=True, methods=["post"], url_path="complete")
     def complete(self, request, pk=None):
         task = self.get_object()
 
-        try:
-            task.complete_task(actor=request.user)
-        except Exception as error:
+        if task.status != HousekeepingTask.Status.IN_PROGRESS:
             return Response(
-                {"detail": str(error)},
+                {"detail": "Only in-progress tasks can be completed."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if (
+            request.user.role == "HOUSEKEEPING"
+            and task.assigned_to != request.user
+        ):
+            raise PermissionDenied(
+                "You can only complete tasks assigned to you."
+            )
+
+        if task.checklist_items.filter(
+            is_completed=False
+        ).exists():
+            return Response(
+                {
+                    "detail": (
+                        "All housekeeping checklist items "
+                        "must be completed first."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        task.complete_task(actor=request.user)
+
         return Response(
             HousekeepingTaskSerializer(task).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="checklist"
+    )
+    def add_checklist_item(self, request, pk=None):
+        task = self.get_object()
+
+        serializer = HousekeepingChecklistItemSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save(task=task)
+
+        return Response(
+            HousekeepingTaskSerializer(task).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="checklist/(?P<item_id>[^/.]+)/complete"
+    )
+    def complete_checklist_item(
+        self,
+        request,
+        pk=None,
+        item_id=None
+    ):
+        task = self.get_object()
+
+        try:
+            item = task.checklist_items.get(
+                pk=item_id
+            )
+        except HousekeepingChecklistItem.DoesNotExist:
+            return Response(
+                {"detail": "Checklist item not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        item.mark_completed(request.user)
+
+        return Response(
+            HousekeepingChecklistItemSerializer(item).data,
             status=status.HTTP_200_OK,
         )
 
     def perform_destroy(self, instance):
         if instance.status == HousekeepingTask.Status.COMPLETED:
-            from rest_framework.exceptions import PermissionDenied
-
             raise PermissionDenied(
                 "Completed housekeeping tasks cannot be deleted."
             )

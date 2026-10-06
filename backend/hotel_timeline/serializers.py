@@ -1,4 +1,5 @@
 from rest_framework import serializers
+
 from .models import TimelineEvent
 
 
@@ -7,7 +8,16 @@ class TimelineEventSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TimelineEvent
-        fields = "__all__"
+        fields = [
+            "id",
+            "title",
+            "description",
+            "event_type",
+            "room_number",
+            "actor",
+            "actor_name",
+            "created_at",
+        ]
 
     def get_actor_name(self, obj):
         if not obj.actor:
