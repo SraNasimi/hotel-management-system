@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 
 interface Room {
@@ -48,6 +48,8 @@ interface MaintenanceTicket {
   resolved_at: string | null;
 }
 
+type MaintenanceTab = "ACTIVE" | "HISTORY";
+
 export default function MaintenancePage() {
   const [tickets, setTickets] = useState<MaintenanceTicket[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -62,6 +64,16 @@ export default function MaintenancePage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const [activeTab, setActiveTab] =
+    useState<MaintenanceTab>("ACTIVE");
+
+  // Search & Filter
+  const [showFilters, setShowFilters] = useState(false);
+  const [roomFilter, setRoomFilter] = useState("");
+  const [assetFilter, setAssetFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+
+  // Create form
   const [room, setRoom] = useState("");
   const [asset, setAsset] = useState("");
   const [skill, setSkill] = useState("");
@@ -120,7 +132,13 @@ export default function MaintenancePage() {
     }
   }
 
-  async function handleCreate(event: React.FormEvent) {
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  async function handleCreate(
+    event: React.FormEvent
+  ) {
     event.preventDefault();
 
     try {
@@ -149,9 +167,7 @@ export default function MaintenancePage() {
       setAssignedTo("");
       setTitle("");
       setDescription("");
-      setPriority("MEDIUM");
-
-      setSuccess(
+      setPriority("MEDIUM");setSuccess(
         "Maintenance ticket created successfully."
       );
 
@@ -168,7 +184,9 @@ export default function MaintenancePage() {
 
   async function handleStart(id: number) {
     try {
-      setError("");await apiFetch(`/maintenance/${id}/start/`, {
+      setError("");
+
+      await apiFetch(`/maintenance/${id}/start/`, {
         method: "POST",
       });
 
@@ -215,12 +233,102 @@ export default function MaintenancePage() {
     }
   }
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const activeTickets = tickets.filter(
+    (ticket) =>
+      ticket.status === "OPEN" ||
+      ticket.status === "IN_PROGRESS" ||
+      ticket.status === "RESOLVED"
+  );
+
+  const historyTickets = tickets.filter(
+    (ticket) => ticket.status === "CLOSED"
+  );
+
+  const displayedTickets = useMemo(() => {
+  const source =
+    activeTab === "ACTIVE"
+      ? activeTickets
+      : historyTickets;
+
+  return source.filter((ticket) => {
+    const matchesRoom =
+      !roomFilter ||
+      String(ticket.room) === roomFilter;
+
+    const matchesAsset =
+      !assetFilter ||
+      String(ticket.asset) === assetFilter;
+
+    const matchesDate =
+      !dateFilter ||
+      (
+        activeTab === "ACTIVE"
+          ? ticket.created_at.startsWith(dateFilter)
+          : ticket.resolved_at?.startsWith(dateFilter)
+      );
+
+    return (
+      matchesRoom &&
+      matchesAsset &&
+      matchesDate
+    );
+  });
+}, [
+  activeTab,
+  activeTickets,
+  historyTickets,
+  roomFilter,
+  assetFilter,
+  dateFilter,
+]);
+
+  const hasFilters =
+    Boolean(roomFilter) ||
+    Boolean(assetFilter) ||
+    Boolean(dateFilter);
+
+  function clearFilters() {
+    setRoomFilter("");
+    setAssetFilter("");
+    setDateFilter("");
+  }
+
+  const filterAssets = useMemo(() => {
+    return Array.from(
+      new Map(
+        tickets
+          .filter((ticket) => ticket.asset !== null)
+          .map((ticket) => [
+            ticket.asset,
+            {
+              id: ticket.asset as number,
+              name: ticket.asset_name,
+            },
+          ])
+      ).values()
+    );
+  }, [tickets]);
+
+  function formatDateTime(
+    value: string | null
+  ) {
+    if (!value) return "-";
+
+    return new Date(value).toLocaleString(
+      "en-US",
+      {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }
+    );
+  }
 
   return (
     <main className="p-6">
+      {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">
@@ -251,9 +359,7 @@ export default function MaintenancePage() {
         <div className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
         </div>
-      )}
-
-      {success && (
+      )}{success && (
         <div className="mt-6 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           {success}
         </div>
@@ -285,7 +391,9 @@ export default function MaintenancePage() {
                 required
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
-                <option value="">Select room</option>
+                <option value="">
+                  Select room
+                </option>
 
                 {rooms.map((item) => (
                   <option
@@ -324,7 +432,9 @@ export default function MaintenancePage() {
                   </option>
                 ))}
               </select>
-            </div>{/* Skill */}
+            </div>
+
+            {/* Skill */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Maintenance Skill
@@ -381,9 +491,7 @@ export default function MaintenancePage() {
                   </option>
                 ))}
               </select>
-            </div>
-
-            {/* Title */}
+            </div>{/* Title */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Title
@@ -445,7 +553,8 @@ export default function MaintenancePage() {
             <div className="flex gap-3 md:col-span-2">
               <button
                 type="submit"
-                disabled={creating}className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={creating}
+                className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {creating
                   ? "Creating..."
@@ -466,7 +575,153 @@ export default function MaintenancePage() {
         </section>
       )}
 
-      {/* Tickets */}
+      {/* Tabs */}
+      <div className="mt-6 flex items-center gap-2 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setActiveTab("ACTIVE")}
+          className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
+            activeTab === "ACTIVE"
+              ? "border-slate-900 text-slate-900"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          Active
+          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+            {activeTickets.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("HISTORY")}
+          className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
+            activeTab === "HISTORY"
+              ? "border-slate-900 text-slate-900"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          History
+          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+            {historyTickets.length}
+          </span>
+        </button>
+      </div>{/* Search & Filter */}
+      <div className="mt-6 rounded-xl border border-slate-200 bg-white">
+        <button
+          type="button"
+          onClick={() =>
+            setShowFilters((current) => !current)
+          }
+          className="flex w-full items-center justify-between px-5 py-4 text-left"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-slate-700">
+              🔍 Search & Filter
+            </span>
+
+            {hasFilters && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                Active
+              </span>
+            )}
+          </div>
+
+          <span className="text-sm text-slate-400">
+            {showFilters ? "⌃" : "⌄"}
+          </span>
+        </button>
+
+        {showFilters && (
+          <div className="border-t border-slate-100 px-5 py-5">
+            <div className="grid gap-4 md:grid-cols-3">
+              {/* Room */}
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                  Room
+                </label>
+
+                <select
+                  value={roomFilter}
+                  onChange={(e) =>
+                    setRoomFilter(e.target.value)
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                >
+                  <option value="">
+                    All Rooms
+                  </option>
+
+                  {rooms.map((item) => (
+                    <option
+                      key={item.id}
+                      value={item.id}
+                    >
+                      Room {item.number}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Asset */}
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                  Asset
+                </label>
+
+                <select
+                  value={assetFilter}
+                  onChange={(e) =>
+                    setAssetFilter(e.target.value)
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                >
+                  <option value="">
+                    All Assets
+                  </option>
+
+                  {filterAssets.map((item) => (
+                    <option
+                      key={item.id}
+                      value={item.id}
+                    >
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Date */}
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                  Date
+                </label>
+
+                <input
+                  type="date"
+                  value={dateFilter}
+                  onChange={(e) =>
+                    setDateFilter(e.target.value)
+                  }
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                />
+              </div>
+            </div>
+
+            {hasFilters && (
+              <div className="mt-4 flex justify-end">
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                >
+                  Clear Filters
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>{/* Tickets */}
       {loading ? (
         <p className="mt-6 text-sm text-slate-500">
           Loading...
@@ -474,148 +729,158 @@ export default function MaintenancePage() {
       ) : (
         <section className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="border-b border-slate-200 bg-slate-50">
-                <tr>
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Room
-                  </th>
-
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Title
-                  </th>
-
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Asset
-                  </th>
-
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Skill
-                  </th>
-
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Priority
-                  </th>
-
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Status
-                  </th>
-
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Assigned To
-                  </th>
-
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {tickets.map((ticket) => (
-                  <tr
-                    key={ticket.id}
-                    className="border-b border-slate-100 last:border-b-0"
-                  >
-                    <td className="px-4 py-4 text-sm text-slate-900">
-                      Room {ticket.room_number}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-900">
-                      {ticket.title}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {ticket.asset_name || "-"}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {ticket.skill_name || "-"}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                          ticket.priority ===
-                          "URGENT"
-                            ? "bg-red-100 text-red-700"
-                            : ticket.priority ===
-                              "HIGH"
-                            ? "bg-orange-100 text-orange-700"
-                            : ticket.priority ===
-                              "MEDIUM"
-                            ? "bg-yellow-100 text-yellow-700"
-                            : "bg-green-100 text-green-700"
-                        }`}
-                      >
-                        {ticket.priority}
-                      </span>
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {ticket.status}
-                    </td><td className="px-4 py-4 text-sm text-slate-600">
-                      {ticket.assigned_to_name ||
-                        "Not assigned"}
-                    </td>
-
-                    <td className="px-4 py-4">
-                      <div className="flex gap-2">
-                        {ticket.status ===
-                          "OPEN" && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleStart(
-                                ticket.id
-                              )
-                            }
-                            className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                          >
-                            Start
-                          </button>
-                        )}
-
-                        {ticket.status ===
-                          "IN_PROGRESS" && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleResolve(
-                                ticket.id
-                              )
-                            }
-                            className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
-                          >
-                            Resolve
-                          </button>
-                        )}
-
-                        {ticket.status ===
-                          "RESOLVED" && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleClose(
-                                ticket.id
-                              )
-                            }
-                            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                          >
-                            Close
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {tickets.length === 0 && (
+            {displayedTickets.length === 0 ? (
               <div className="px-6 py-10 text-center text-sm text-slate-500">
-                No maintenance tickets found.
+                {hasFilters
+                  ? "No maintenance tickets match the selected filters."
+                  : activeTab === "ACTIVE"
+                    ? "No active maintenance tickets found."
+                    : "No maintenance history found."}
               </div>
+            ) : (
+              <table className="w-full text-left">
+                <thead className="border-b border-slate-200 bg-slate-50">
+                  <tr>
+                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                      Room
+                    </th>
+
+                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                      Title
+                    </th>
+
+                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                      Asset
+                    </th>
+
+                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                      Skill
+                    </th>
+
+                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                      Priority
+                    </th>
+
+                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                      Status
+                    </th>
+
+                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                      Assigned To
+                    </th>
+
+                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                      Created
+                    </th>
+
+                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                      {activeTab === "ACTIVE"
+                        ? "Actions"
+                        : "Completed"}
+                    </th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {displayedTickets.map((ticket) => (
+                    <tr
+                      key={ticket.id}
+                      className="border-b border-slate-100 last:border-b-0"
+                    >
+                      <td className="px-4 py-4 text-sm text-slate-900">
+                        Room {ticket.room_number}
+                      </td>
+
+                      <td className="px-4 py-4 text-sm text-slate-900">
+                        {ticket.title}
+                      </td>
+
+                      <td className="px-4 py-4 text-sm text-slate-600">
+                        {ticket.asset_name || "-"}
+                      </td>
+
+                      <td className="px-4 py-4 text-sm text-slate-600">
+                        {ticket.skill_name || "-"}
+                      </td>
+
+                      <td className="px-4 py-4 text-sm">
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                            ticket.priority === "URGENT"
+                              ? "bg-red-100 text-red-700"
+                              : ticket.priority === "HIGH"
+                                ? "bg-orange-100 text-orange-700"
+                                : ticket.priority === "MEDIUM"
+                                  ? "bg-yellow-100 text-yellow-700"
+                                  : "bg-green-100 text-green-700"
+                          }`}
+                        >
+                          {ticket.priority}
+                        </span>
+                      </td>
+
+                      <td className="px-4 py-4 text-sm text-slate-600">
+                        {ticket.status}
+                      </td><td className="px-4 py-4 text-sm text-slate-600">
+                        {ticket.assigned_to_name ||
+                          "Not assigned"}
+                      </td>
+
+                      <td className="px-4 py-4 text-sm text-slate-600 whitespace-nowrap">
+                        {formatDateTime(
+                          ticket.created_at
+                        )}
+                      </td>
+
+            <td className="px-4 py-4">
+  {activeTab === "ACTIVE" ? (
+    <div className="flex gap-2">
+      {ticket.status === "OPEN" && (
+        <button
+          type="button"
+          onClick={() =>
+            handleStart(ticket.id)
+          }
+          className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
+        >
+          Start
+        </button>
+      )}
+
+      {ticket.status === "IN_PROGRESS" && (
+        <button
+          type="button"
+          onClick={() =>
+            handleResolve(ticket.id)
+          }
+          className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+        >
+          Resolve
+        </button>
+      )}
+
+      {ticket.status === "RESOLVED" && (
+        <button
+          type="button"
+          onClick={() =>
+            handleClose(ticket.id)
+          }
+          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+        >
+          Close
+        </button>
+      )}
+    </div>
+  ) : (
+    <span className="whitespace-nowrap text-sm text-slate-600">
+      {formatDateTime(ticket.resolved_at)}
+    </span>
+  )}
+</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         </section>
