@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 
 interface Asset {
@@ -22,6 +22,11 @@ export default function AssetsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [showFilters, setShowFilters] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [roomFilter, setRoomFilter] = useState("");
+
   async function loadAssets() {
     try {
       setLoading(true);
@@ -42,117 +47,386 @@ export default function AssetsPage() {
     loadAssets();
   }, []);
 
+  const statusOptions = useMemo(() => {
+    return Array.from(
+      new Set(
+        assets
+          .map((asset) => asset.status)
+          .filter(Boolean)
+      )
+    ).sort();
+  }, [assets]);
+
+  const roomOptions = useMemo(() => {
+  const rooms = Array.from(
+    new Set(
+      assets
+        .map((asset) => asset.room_number)
+        .filter(Boolean)
+    )
+  ).sort((a, b) =>
+    String(a).localeCompare(String(b), undefined, {
+      numeric: true,
+    })
+  );
+
+  const hasGeneralHotel = assets.some(
+    (asset) => !asset.room_number
+  );
+
+  return {
+    rooms,
+    hasGeneralHotel,
+  };
+}, [assets]);
+
+  const filteredAssets = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+
+    return assets.filter((asset) => {
+      const matchesSearch =
+        !normalizedSearch ||
+        asset.name.toLowerCase().includes(normalizedSearch);
+
+      const matchesStatus =
+        !statusFilter ||
+        asset.status === statusFilter;
+
+      const matchesRoom =
+        !roomFilter || (roomFilter ==="GENERAL_HOTEL"
+        ? !asset.room_number
+        : asset.room_number === roomFilter);
+
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        matchesRoom
+      );
+    });
+  }, [
+    assets,
+    search,
+    statusFilter,
+    roomFilter,
+  ]);
+
+  const hasFilters =
+    search ||
+    statusFilter ||
+    roomFilter;
+
+  function clearFilters() {
+    setSearch("");
+    setStatusFilter("");
+    setRoomFilter("");
+  }
+
   return (
-    <main className="p-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">
-          Assets
-        </h1>
+    <main className="p-6 lg:p-8">
+      <div className="mx-auto max-w-7xl">
 
-        <p className="mt-1 text-sm text-slate-500">
-          Manage hotel assets and equipment.
-        </p>
-      </div>
+        {/* Header */}
+        <div className="mb-8">
+          <p className="mb-1 text-sm text-slate-500">
+            Hotel Operations
+          </p>
 
-      {loading && (
-        <p className="mt-6 text-sm text-slate-500">
-          Loading...
-        </p>
-      )}
+          <h1 className="text-3xl font-bold text-slate-800">
+            Assets
+          </h1>
 
-      {error && (
-        <p className="mt-6 text-sm text-red-600">
-          {error}
-        </p>
-      )}
+          <p className="mt-2 text-slate-500">
+            Manage hotel assets and equipment.
+          </p>
+        </div>
 
-      {!loading && !error && (
-        <div className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="border-b border-slate-200 bg-slate-50">
-                <tr>
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Code
-                  </th>
+        {/* Search & Filter */}
+        <div className="mb-6 rounded-2xl border border-slate-200 bg-white">
+          <button
+            type="button"
+            onClick={() =>
+              setShowFilters(!showFilters)
+            }
+            className="flex w-full items-center justify-between px-5 py-4 text-left"
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-slate-700">
+                🔍 Search & Filter
+              </span>
 
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Name
-                  </th>
+              {hasFilters && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                  Active
+                </span>
+              )}
+            </div>
 
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Type
-                  </th>
+            <span className="text-sm text-slate-400">
+              {showFilters ? "⌃" : "⌄"}
+            </span>
+          </button>
 
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Room
-                  </th>
+          {showFilters && (
+            <div className="border-t border-slate-100 px-5 py-5">
+              <div className="grid gap-4 md:grid-cols-3">
 
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                {/* Search */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Search Asset
+                  </label><input
+                    type="text"
+                    value={search}
+                    onChange={(event) =>
+                      setSearch(event.target.value)
+                    }
+                    placeholder="Asset name..."
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  />
+                </div>
+
+                {/* Status */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
                     Status
-                  </th>
+                  </label>
 
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Location
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {assets.map((asset) => (
-                  <tr
-                    key={asset.id}
-                    className="border-b border-slate-100 last:border-b-0"
+                  <select
+                    value={statusFilter}
+                    onChange={(event) =>
+                      setStatusFilter(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
-                    <td className="px-4 py-4 text-sm font-medium text-slate-900">
-                      {asset.code}
-                    </td>
+                    <option value="">
+                      All Statuses
+                    </option>
 
-                    <td className="px-4 py-4 text-sm text-slate-900">
-                      {asset.name}
-                    </td>
+                    {statusOptions.map(
+                      (status) => (
+                        <option
+                          key={status}
+                          value={status}
+                        >
+                          {status.replaceAll(
+                            "_",
+                            " "
+                          )}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
 
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {asset.asset_type}
-                    </td>
+                {/* Room */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Room
+                  </label>
 
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {asset.room_number
-                        ? `Room ${asset.room_number}`
-                        : "General Hotel"}
-                    </td>
+                  <select
+  value={roomFilter}
+  onChange={(event) =>
+    setRoomFilter(event.target.value)
+  }
+  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+>
+  <option value="">
+    All Rooms
+  </option>
 
-                    <td className="px-4 py-4 text-sm">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                          asset.status === "ACTIVE"
-                            ? "bg-green-100 text-green-700"
-                            : asset.status === "UNDER_MAINTENANCE"
-                            ? "bg-yellow-100 text-yellow-700": asset.status === "DAMAGED"
-                            ? "bg-red-100 text-red-700"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {asset.status}
-                      </span>
-                    </td>
+  {roomOptions.hasGeneralHotel && (
+    <option value="GENERAL_HOTEL">
+      General Hotel
+    </option>
+  )}
 
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {asset.location || "-"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+  {roomOptions.rooms.map((room) => (
+    <option
+      key={room}
+      value={room ?? ""}
+    >
+      Room {room}
+    </option>
+  ))}
+</select>
+                </div>
+              </div>
 
-          {assets.length === 0 && (
-            <div className="px-6 py-10 text-center text-sm text-slate-500">
-              No assets found.
+              {hasFilters && (
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                  >
+                    Clear Filters
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
-      )}
+
+        {/* Loading */}
+        {loading && (
+          <p className="mt-6 text-sm text-slate-500">
+            Loading...
+          </p>
+        )}
+
+        {/* Error */}
+        {!loading && error && (
+          <div className="mt-6 rounded-xl border border-red-100 bg-red-50 p-6 text-sm text-red-600">
+            {error}
+          </div>
+        )}
+
+        {/* No Assets */}
+        {!loading &&
+          !error &&
+          assets.length === 0 && (
+            <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
+              <div className="mb-3 text-4xl">
+                🧰
+              </div>
+
+              <h2 className="text-lg font-semibold text-slate-800">
+                No assets found
+              </h2>
+
+              <p className="mt-2 text-sm text-slate-500">
+                There are no assets registered in the system yet.
+              </p>
+            </div>
+          )}{/* No Filter Results */}
+        {!loading &&
+          !error &&
+          assets.length > 0 &&
+          filteredAssets.length === 0 && (
+            <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
+              <div className="mb-3 text-4xl">
+                🔍
+              </div>
+
+              <h2 className="text-lg font-semibold text-slate-800">
+                No assets match your filters
+              </h2>
+
+              <p className="mt-2 text-sm text-slate-500">
+                Try changing or clearing the selected filters.
+              </p>
+            </div>
+          )}
+
+        {/* Results */}
+        {!loading &&
+          !error &&
+          filteredAssets.length > 0 && (
+            <>
+              <div className="mb-4 text-sm text-slate-500">
+                Showing{" "}
+                <span className="font-medium text-slate-700">
+                  {filteredAssets.length}
+                </span>{" "}
+                asset
+                {filteredAssets.length !== 1
+                  ? "s"
+                  : ""}
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left">
+
+                    <thead className="border-b border-slate-200 bg-slate-50">
+                      <tr>
+                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                          Code
+                        </th>
+
+                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                          Name
+                        </th>
+
+                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                          Type
+                        </th>
+
+                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                          Room
+                        </th>
+
+                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                          Status
+                        </th>
+
+                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                          Location
+                        </th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {filteredAssets.map(
+                        (asset) => (
+                          <tr
+                            key={asset.id}
+                            className="border-b border-slate-100 last:border-b-0"
+                          >
+                            <td className="px-4 py-4 text-sm font-medium text-slate-900">
+                              {asset.code}
+                            </td>
+
+                            <td className="px-4 py-4 text-sm text-slate-900">
+                              {asset.name}
+                            </td>
+
+                            <td className="px-4 py-4 text-sm text-slate-600">
+                              {asset.asset_type}
+                            </td>
+
+                            <td className="px-4 py-4 text-sm text-slate-600">
+                              {asset.room_number
+                                ? `Room ${asset.room_number}`
+                                : "General Hotel"}
+                            </td>
+
+                            <td className="px-4 py-4 text-sm">
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                                  asset.status ===
+                                  "ACTIVE"
+                                    ? "bg-green-100 text-green-700"
+                                    : asset.status ==="UNDER_MAINTENANCE"
+                                    ? "bg-yellow-100 text-yellow-700"
+                                    : asset.status ===
+                                      "DAMAGED"
+                                    ? "bg-red-100 text-red-700"
+                                    : "bg-slate-100 text-slate-700"
+                                }`}
+                              >
+                                {asset.status.replaceAll(
+                                  "_",
+                                  " "
+                                )}
+                              </span>
+                            </td>
+
+                            <td className="px-4 py-4 text-sm text-slate-600">
+                              {asset.location || "-"}
+                            </td>
+                          </tr>
+                        )
+                      )}
+                    </tbody>
+
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+      </div>
     </main>
   );
 }

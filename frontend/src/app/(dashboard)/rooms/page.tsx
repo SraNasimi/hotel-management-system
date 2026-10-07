@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 
 interface Room {
@@ -16,6 +16,11 @@ export default function RoomsPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [showFilters, setShowFilters] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [roomTypeFilter, setRoomTypeFilter] = useState("");
 
   useEffect(() => {
     async function loadRooms() {
@@ -48,13 +53,63 @@ export default function RoomsPage() {
     MAINTENANCE: "Maintenance",
   };
 
+  const roomTypeOptions = useMemo(() => {
+    return Array.from(
+      new Set(
+        rooms
+          .map((room) => room.room_type)
+          .filter(Boolean)
+      )
+    ).sort();
+  }, [rooms]);
+
+  const filteredRooms = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+
+    return rooms.filter((room) => {
+      const matchesSearch =
+        !normalizedSearch ||
+        room.number.toLowerCase().includes(normalizedSearch);
+
+      const matchesStatus =
+        !statusFilter ||
+        room.status === statusFilter;
+
+      const matchesRoomType =
+        !roomTypeFilter ||
+        room.room_type === roomTypeFilter;
+
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        matchesRoomType
+      );
+    });
+  }, [
+    rooms,
+    search,
+    statusFilter,
+    roomTypeFilter,
+  ]);
+
+  const hasFilters =
+    search ||
+    statusFilter ||
+    roomTypeFilter;
+
+  function clearFilters() {
+    setSearch("");
+    setStatusFilter("");
+    setRoomTypeFilter("");
+  }
+
   return (
     <main className="p-6 lg:p-8">
-      <div className="max-w-6xl mx-auto">
+      <div className="mx-auto max-w-6xl">
 
         {/* Header */}
         <div className="mb-8">
-          <p className="text-sm text-slate-500 mb-1">
+          <p className="mb-1 text-sm text-slate-500">
             Hotel Operations
           </p>
 
@@ -62,120 +117,276 @@ export default function RoomsPage() {
             Rooms
           </h1>
 
-          <p className="text-slate-500 mt-2">
+          <p className="mt-2 text-slate-500">
             Manage hotel rooms and monitor their current status.
           </p>
         </div>
 
+        {/* Search & Filter */}
+        <div className="mb-6 rounded-2xl border border-slate-200 bg-white">
+          <button
+            type="button"
+            onClick={() => setShowFilters(!showFilters)}
+            className="flex w-full items-center justify-between px-5 py-4 text-left"
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-slate-700">
+                🔍 Search & Filter
+              </span>
+
+              {hasFilters && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                  Active
+                </span>
+              )}
+            </div>
+
+            <span className="text-sm text-slate-400">
+              {showFilters ? "⌃" : "⌄"}
+            </span>
+          </button>
+
+          {showFilters && (
+            <div className="border-t border-slate-100 px-5 py-5">
+              <div className="grid gap-4 md:grid-cols-3">
+
+                {/* Search */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Room Number
+                  </label><input
+                    type="text"
+                    value={search}
+                    onChange={(event) =>
+                      setSearch(event.target.value)
+                    }
+                    placeholder="Search room..."
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  />
+                </div>
+
+                {/* Status */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Status
+                  </label>
+
+                  <select
+                    value={statusFilter}
+                    onChange={(event) =>
+                      setStatusFilter(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  >
+                    <option value="">
+                      All Statuses
+                    </option>
+
+                    <option value="AVAILABLE">
+                      Available
+                    </option>
+
+                    <option value="OCCUPIED">
+                      Occupied
+                    </option>
+
+                    <option value="CLEANING">
+                      Cleaning
+                    </option>
+
+                    <option value="MAINTENANCE">
+                      Maintenance
+                    </option>
+                  </select>
+                </div>
+
+                {/* Room Type */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Room Type
+                  </label>
+
+                  <select
+                    value={roomTypeFilter}
+                    onChange={(event) =>
+                      setRoomTypeFilter(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  >
+                    <option value="">
+                      All Room Types
+                    </option>
+
+                    {roomTypeOptions.map((roomType) => (
+                      <option
+                        key={roomType}
+                        value={roomType}
+                      >
+                        {roomType}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {hasFilters && (
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                  >
+                    Clear Filters
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* Loading */}
         {loading && (
-          <div className="bg-white rounded-2xl border border-slate-100 p-8 text-center text-slate-500">
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-slate-500">
             Loading rooms...
           </div>
         )}
 
         {/* Error */}
         {!loading && error && (
-          <div className="bg-red-50 border border-red-100 rounded-2xl p-6 text-red-600">
+          <div className="rounded-2xl border border-red-100 bg-red-50 p-6 text-red-600">
             {error}
           </div>
         )}
 
         {/* Empty */}
-        {!loading && !error && rooms.length === 0 && (
-          <div className="bg-white rounded-2xl border border-slate-100 p-10 text-center">
-            <div className="text-4xl mb-3">
-              🛏
+        {!loading &&
+          !error &&
+          rooms.length === 0 && (
+            <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
+              <div className="mb-3 text-4xl">
+                🛏
+              </div>
+
+              <h2 className="text-lg font-semibold text-slate-800">
+                No rooms found
+              </h2>
+
+              <p className="mt-2 text-sm text-slate-500">
+                There are no rooms registered in the system yet.
+              </p>
             </div>
+          )}{/* No Filter Results */}
+        {!loading &&
+          !error &&
+          rooms.length > 0 &&
+          filteredRooms.length === 0 && (
+            <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
+              <div className="mb-3 text-4xl">
+                🔍
+              </div>
 
-            <h2 className="text-lg font-semibold text-slate-800">
-              No rooms found
-            </h2>
+              <h2 className="text-lg font-semibold text-slate-800">
+                No rooms match your filters
+              </h2>
 
-            <p className="text-sm text-slate-500 mt-2">
-              There are no rooms registered in the system yet.
-            </p>
-          </div>
-        )}
+              <p className="mt-2 text-sm text-slate-500">
+                Try changing or clearing the selected filters.
+              </p>
+            </div>
+          )}
 
         {/* Rooms */}
-        {!loading && !error && rooms.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {rooms.map((room) => (
-              <div
-                key={room.id}
-                className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6"
-              >
-                <div className="flex items-start justify-between gap-4">
-
-                  <div>
-                    <p className="text-sm text-slate-400">
-                      Room
-                    </p>
-
-                    <h2 className="text-2xl font-bold text-slate-800 mt-1">
-                      {room.number}
-                    </h2>
-                  </div>
-
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-medium ${
-                      statusStyles[room.status] ||
-                      "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {statusLabels[room.status] || room.status}
-                  </span>
-
-                </div>
-
-                <div className="mt-6 pt-5 border-t border-slate-100 grid grid-cols-3 gap-4">
-
-                  <div>
-                    <p className="text-xs text-slate-400">
-                      Type
-                    </p>
-
-                    <p className="text-sm font-medium text-slate-700 mt-1">
-                      {room.room_type}
-                    </p>
-                  </div><div>
-                    <p className="text-xs text-slate-400">
-                      Floor
-                    </p>
-
-                    <p className="text-sm font-medium text-slate-700 mt-1">
-                      {room.floor}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-slate-400">
-                      Capacity
-                    </p>
-
-                    <p className="text-sm font-medium text-slate-700 mt-1">
-                      {room.capacity}
-                    </p>
-                  </div>
-
-                </div>
-
-                {/* View Details */}
-                <div className="mt-5 pt-4 border-t border-slate-100">
-                  <a
-                    href={`/rooms/${room.id}`}
-                    className="block w-full text-center px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition"
-                  >
-                    View Details
-                  </a>
-                </div>
-
+        {!loading &&
+          !error &&
+          filteredRooms.length > 0 && (
+            <>
+              <div className="mb-4 text-sm text-slate-500">
+                Showing{" "}
+                <span className="font-medium text-slate-700">
+                  {filteredRooms.length}
+                </span>{" "}
+                room
+                {filteredRooms.length !== 1
+                  ? "s"
+                  : ""}
               </div>
-            ))}
-          </div>
-        )}
 
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredRooms.map((room) => (
+                  <div
+                    key={room.id}
+                    className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+
+                      <div>
+                        <p className="text-sm text-slate-400">
+                          Room
+                        </p>
+
+                        <h2 className="mt-1 text-2xl font-bold text-slate-800">
+                          {room.number}
+                        </h2>
+                      </div>
+
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-medium ${
+                          statusStyles[room.status] ||
+                          "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {statusLabels[room.status] ||
+                          room.status}
+                      </span>
+                    </div>
+
+                    <div className="mt-6 grid grid-cols-3 gap-4 border-t border-slate-100 pt-5">
+
+                      <div>
+                        <p className="text-xs text-slate-400">
+                          Type
+                        </p>
+
+                        <p className="mt-1 text-sm font-medium text-slate-700">
+                          {room.room_type}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs text-slate-400">
+                          Floor
+                        </p>
+
+                        <p className="mt-1 text-sm font-medium text-slate-700">
+                          {room.floor}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs text-slate-400">
+                          Capacity
+                        </p>
+
+                        <p className="mt-1 text-sm font-medium text-slate-700">
+                          {room.capacity}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* View Details */}
+                    <div className="mt-5 border-t border-slate-100 pt-4">
+                      <a
+                        href={`/rooms/${room.id}`}
+                        className="block w-full rounded-xl bg-slate-900 px-4 py-2.5 text-center text-sm font-medium text-white transition hover:bg-slate-800"
+                      >
+                        View Details
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
       </div>
     </main>
   );
