@@ -779,20 +779,31 @@ export default function DashboardPage() {
       {/* Recent Activity */}
       <section className="rounded-2xl border bg-white p-5 shadow-sm">
 
-        <div className="mb-5">
-          <h2 className="font-semibold text-gray-900">
-            Recent Activity
-          </h2>
+        <div className="mb-5 flex items-center justify-between">
+          <div>
+            <h2 className="font-semibold text-gray-900">
+              Recent Activity
+            </h2>
 
-          <p className="mt-1 text-xs text-gray-400">
-            Latest events in the hotel
-          </p>
+            <p className="mt-1 text-xs text-gray-400">
+              Latest events in the hotel
+            </p>
+          </div>
+
+          {dashboard.recent_activity.length > 3 && (
+            <Link
+              href="/timeline"
+              className="text-sm font-medium text-gray-700 transition hover:text-gray-900"
+            >
+              View more
+            </Link>
+          )}
         </div>
 
         <div className="space-y-1">
 
           {dashboard.recent_activity
-            .slice(0, 5)
+            .slice(0, 3)
             .map((activity) => (
               <div
                 key={activity.id}
@@ -806,15 +817,15 @@ export default function DashboardPage() {
 
                   <p className="mt-1 truncate text-sm text-gray-500">
                     {activity.description}
-                  </p>
-
-                </div>
+                  </p></div>
 
                 <p className="shrink-0 text-xs text-gray-400">
                   {formatDateTime(activity.created_at)}
                 </p>
               </div>
-            ))}{dashboard.recent_activity.length === 0 && (
+            ))}
+
+          {dashboard.recent_activity.length === 0 && (
             <p className="py-6 text-center text-sm text-gray-400">
               No recent activity.
             </p>
