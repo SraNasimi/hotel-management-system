@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { logout } from "@/auth/auth";
 import { jwtDecode } from "jwt-decode";
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
 
 const groups = [
   {
@@ -83,6 +84,7 @@ export default function Sidebar() {
     role: "Staff",
   });
 
+  const [unreadCount, setUnreadCount] = useState(0);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
@@ -110,6 +112,26 @@ export default function Sidebar() {
     } catch {
       // Ignore invalid token
     }
+  }, []);
+
+  useEffect(() => {
+    async function loadUnreadCount() {
+      try {
+        const data: { count: number } = await apiFetch(
+          "/notifications/unread_count/"
+        );
+
+        setUnreadCount(data.count);
+      } catch {
+        // Ignore notification badge errors
+      }
+    }
+
+    loadUnreadCount();
+
+    const interval = setInterval(loadUnreadCount, 30000);
+
+    return () => clearInterval(interval);
   }, []);
 
   function handleLogout() {
@@ -151,9 +173,7 @@ export default function Sidebar() {
               <p className="mt-1 text-xs text-slate-400">
                 Management System
               </p>
-            </div>
-
-          </div>
+            </div></div>
         </div>
 
         {/* Navigation */}
@@ -169,7 +189,9 @@ export default function Sidebar() {
             );
 
             return (
-              <div key={group.title} className="mb-3">{/* Group Header */}
+              <div key={group.title} className="mb-3">
+
+                {/* Group Header */}
                 {group.collapsible ? (
                   <button
                     type="button"
@@ -228,9 +250,24 @@ export default function Sidebar() {
                             {item.name}
                           </span>
 
-                          {active && (
+                          {item.name === "Notifications" &&
+                            unreadCount > 0 && (
+                              <span className="ml-auto min-w-5 rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
+                                {unreadCount > 99
+                                  ? "99+"
+                                  : unreadCount}
+                              </span>
+                            )}
+
+                          {active && item.name !== "Notifications" && (
                             <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
                           )}
+
+                          {active &&
+                            item.name === "Notifications" &&
+                            unreadCount === 0 && (
+                              <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
+                            )}
 
                         </Link>
                       );
@@ -246,9 +283,7 @@ export default function Sidebar() {
         </nav>
 
         {/* Current User */}
-        <div className="border-t border-slate-800 px-4 py-4">
-
-          <button
+        <div className="border-t border-slate-800 px-4 py-4"><button
             type="button"
             onClick={() => router.push("/profile")}
             className="mb-2 w-full rounded-xl px-3 py-3 text-left transition hover:bg-slate-800"
@@ -285,7 +320,9 @@ export default function Sidebar() {
 
         </div>
 
-      </aside>{/* Logout Confirmation Modal */}
+      </aside>
+
+      {/* Logout Confirmation Modal */}
       {showLogoutModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"

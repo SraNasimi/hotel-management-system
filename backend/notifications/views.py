@@ -43,3 +43,13 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
         return Response({
             "detail": "All notifications marked as read."
         })
+
+    @action(detail=False, methods=["get"])
+    def unread_count(self, request):
+        count = self.get_queryset().filter(
+            is_read=False
+        ).count()
+
+        return Response({
+            "count": count
+        })

@@ -123,6 +123,34 @@ export default function DashboardPage() {
           A quick overview of your hotel operations.
         </p>
       </div>
+      {/* Unread Notifications Alert */}
+{attention.unread_notifications > 0 && (
+  <Link
+    href="/notifications"
+    className="group flex items-center justify-between gap-4 rounded-2xl border border-blue-200 bg-blue-50 px-5 py-4 transition hover:border-blue-300 hover:bg-blue-100"
+  >
+    <div className="flex items-center gap-4">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-xl text-white">
+        🔔
+      </div>
+
+      <div>
+        <p className="font-semibold text-blue-900">
+          You have {attention.unread_notifications} unread notification
+          {attention.unread_notifications !== 1 ? "s" : ""}
+        </p>
+
+        <p className="mt-1 text-sm text-blue-700">
+          Check your notifications for important hotel updates.
+        </p>
+      </div>
+    </div>
+
+    <span className="shrink-0 text-sm font-semibold text-blue-700 transition group-hover:translate-x-1">
+      View →
+    </span>
+  </Link>
+)}
 
       {/* Main KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
