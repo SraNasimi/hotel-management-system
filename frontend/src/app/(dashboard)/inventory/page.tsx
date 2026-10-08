@@ -10,933 +10,1696 @@ interface InventoryItem {
   quantity: number;
   minimum_quantity: number;
   unit: string;
-  unit_price: number;
   description: string;
   created_at: string;
   updated_at: string;
 }
 
-interface FoodItem {
+interface FoodMaster {
   id: number;
   name: string;
   category: string;
-  quantity: number;
   unit: string;
+}
+
+interface FoodItem {
+  id: number;
+  food: number;
+  food_name: string;
+  food_category: string;
+  food_unit: string;
+  minimum_quantity: number;
+  total_quantity: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface FoodStock {
+  id: number;
+  item: number;
+  food_name: string;
+  food_category: string;
+  food_unit: string;
+  quantity: number;
+  minimum_quantity: number;
   expiration_date: string;
   description: string;
   created_at: string;
   updated_at: string;
 }
 
+interface StockMovementItem {
+  id: number;
+  name: string;
+  quantity: number;
+  unit: string;
+}
+
+interface FoodMovementItem {
+  id: number;
+  stockId: number;
+  food_name: string;
+  quantity: number;
+  food_unit: string;
+}
+
+type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
+type ExpiryStatus = "VALID" | "EXPIRING_SOON" | "EXPIRED";
+
 export default function InventoryPage() {
-  const [items, setItems] = useState<InventoryItem[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [foodItems, setFoodItems] = useState<FoodItem[]>([]);
+  const [foodStocks, setFoodStocks] = useState<FoodStock[]>([]);
+  const [foods, setFoods] = useState<FoodMaster[]>([]);
 
   const [loading, setLoading] = useState(true);
-  const [foodLoading, setFoodLoading] = useState(true);
+  const [foodsLoading, setFoodsLoading] = useState(true);
 
-  const [error, setError] = useState("");
-  const [foodError, setFoodError] = useState("");
+  const [inventoryFiltersOpen, setInventoryFiltersOpen] =
+    useState(false);
 
-  const [showMovementForm, setShowMovementForm] = useState(false);
-  const [showFoodForm, setShowFoodForm] = useState(false);
+  const [foodFiltersOpen, setFoodFiltersOpen] =
+    useState(false);
 
-  const [editingFoodId, setEditingFoodId] = useState<number | null>(null);
+  const [inventorySearch, setInventorySearch] = useState("");
+  const [inventoryCategory, setInventoryCategory] = useState("");
+  const [inventoryStatus, setInventoryStatus] = useState("");
 
-  const [movementItem, setMovementItem] = useState("");
-  const [movementType, setMovementType] = useState("IN");
-  const [movementQuantity, setMovementQuantity] = useState("");
-  const [movementDescription, setMovementDescription] = useState("");
+  const [foodSearch, setFoodSearch] = useState("");
+  const [foodCategory, setFoodCategory] = useState("");
+  const [foodStockStatus, setFoodStockStatus] = useState("");
+  const [foodExpiryStatus, setFoodExpiryStatus] = useState("");
 
-  const [showDeleteFoodModal, setShowDeleteFoodModal] = useState(false);
-  const [foodItemToDelete, setFoodItemToDelete] =
-    useState<FoodItem | null>(null);
+  const [showInventoryForm, setShowInventoryForm] =
+    useState(false);
 
-  const [foodForm, setFoodForm] = useState({
+  const [showFoodForm, setShowFoodForm] =
+    useState(false);
+
+  const [editingInventory, setEditingInventory] =
+    useState<InventoryItem | null>(null);
+
+  const [editingFoodStock, setEditingFoodStock] =
+    useState<FoodStock | null>(null);
+
+  const [inventoryForm, setInventoryForm] = useState({
     name: "",
     category: "",
     quantity: "",
     unit: "PIECE",
+    minimum_quantity: "",
+    description: "",
+  });
+
+  const [foodForm, setFoodForm] = useState({
+    item: "",
+    quantity: "",
     expiration_date: "",
     description: "",
   });
 
-  // Search & Filter
-  const [showFilters, setShowFilters] = useState(false);
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [stockStatusFilter, setStockStatusFilter] = useState("");
+  const [stockMovementItem, setStockMovementItem] =
+    useState<StockMovementItem | null>(null);
 
-  async function loadItems() {
+  const [foodMovementItem, setFoodMovementItem] =
+    useState<FoodMovementItem | null>(null);
+
+  const [stockMovementType, setStockMovementType] =
+    useState<"IN" | "OUT">("IN");
+
+  const [foodMovementType, setFoodMovementType] =
+    useState<"IN" | "OUT">("IN");
+
+  const [stockMovementQuantity, setStockMovementQuantity] =
+    useState("");
+
+  const [foodMovementQuantity, setFoodMovementQuantity] =
+    useState("");
+
+  const [stockMovementDescription, setStockMovementDescription] =
+    useState("");
+
+  const [foodMovementDescription, setFoodMovementDescription] =
+    useState("");
+
+  const [inventoryItemToDelete, setInventoryItemToDelete] =
+    useState<InventoryItem | null>(null);
+
+  const [foodStockToDelete, setFoodStockToDelete] =
+    useState<FoodStock | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    loadInventory();
+    loadFoodItems();
+    loadFoodStocks();
+    loadFoods();
+  }, []);async function loadInventory() {
     try {
-      setLoading(true);
-      setError("");
-
       const data = await apiFetch("/inventory-items/");
-
-      setItems(data.results ?? data);
+      setInventoryItems(data.results ?? data);
     } catch (error) {
       console.error(error);
-      setError("Failed to load inventory items.");
     } finally {
       setLoading(false);
     }
   }
 
-  async function loadFoodItems() {
+  async function loadFoods() {
     try {
-      setFoodLoading(true);
-      setFoodError("");
+      setFoodsLoading(true);
 
-      const data = await apiFetch("/food-items/");
-
-      const foodData = data.results ?? data;
-
-      setFoodItems(
-        [...foodData].sort(
-          (a, b) =>
-            new Date(b.created_at).getTime() -
-            new Date(a.created_at).getTime()
-        )
-      );
+      const data = await apiFetch("/foods/");
+      setFoods(data.results ?? data);
     } catch (error) {
       console.error(error);
-      setFoodError("Failed to load food items.");
     } finally {
-      setFoodLoading(false);
+      setFoodsLoading(false);
     }
   }
 
-  async function saveMovement() {
+  async function loadFoodItems() {
     try {
-      setError("");
+      const data = await apiFetch("/food-items/");
+      setFoodItems(data.results ?? data);
+    } catch (error) {
+      console.error(error);
+    }
+  }
 
-      if (!movementItem) {
-        setError("Please select an item.");
+  async function loadFoodStocks() {
+    try {
+      const data = await apiFetch("/food-stocks/");
+      setFoodStocks(data.results ?? data);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  function resetInventoryForm() {
+    setInventoryForm({
+      name: "",
+      category: "",
+      quantity: "",
+      unit: "PIECE",
+      minimum_quantity: "",
+      description: "",
+    });
+
+    setEditingInventory(null);
+  }
+
+  function resetFoodForm() {
+    setFoodForm({
+      item: "",
+      quantity: "",
+      expiration_date: "",
+      description: "",
+    });
+
+    setEditingFoodStock(null);
+  }
+
+  function openAddInventoryForm() {
+    resetInventoryForm();
+    setShowInventoryForm(true);
+  }
+
+  function openAddFoodForm() {
+    resetFoodForm();
+    setShowFoodForm(true);
+  }
+
+  function openEditInventoryForm(item: InventoryItem) {
+    setEditingInventory(item);
+
+    setInventoryForm({
+      name: item.name,
+      category: item.category,
+      quantity: "",
+      unit: item.unit,
+      minimum_quantity: String(item.minimum_quantity),
+      description: item.description || "",
+    });
+
+    setShowInventoryForm(true);
+  }
+
+  function openEditFoodStockForm(stock: FoodStock) {
+    setEditingFoodStock(stock);
+
+    setFoodForm({
+      item: String(stock.item),
+      quantity: "",
+      expiration_date: stock.expiration_date,
+      description: stock.description || "",
+    });
+
+    setShowFoodForm(true);
+  }
+
+  function getSelectedFoodItem() {
+    return foodItems.find(
+      (item) => item.id === Number(foodForm.item)
+    );
+  }
+
+  async function saveInventoryItem() {
+    try {
+      if (!inventoryForm.name.trim()) {
+        alert("Name is required.");
         return;
       }
 
-      if (
-        !movementQuantity ||
-        Number(movementQuantity) <= 0
+      if (!inventoryForm.category.trim()) {
+        alert("Category is required.");
+        return;
+      }
+
+      if (!inventoryForm.minimum_quantity) {
+        alert("Minimum quantity is required.");
+        return;
+      }
+
+      const payload = {
+        name: inventoryForm.name.trim(),
+        category: inventoryForm.category.trim(),
+        unit: inventoryForm.unit,
+        minimum_quantity: Number(
+          inventoryForm.minimum_quantity
+        ),
+        description: inventoryForm.description.trim(),
+      };
+
+      if (editingInventory) {
+        await apiFetch(
+          `/inventory-items/${editingInventory.id}/`,
+          {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          }
+        );
+      } else {
+        if (!inventoryForm.quantity) {
+          alert("Quantity is required.");
+          return;
+        }
+
+        await apiFetch("/inventory-items/", {
+          method: "POST",
+          body: JSON.stringify({
+            ...payload,
+            quantity: Number(inventoryForm.quantity),
+          }),
+        });
+      }
+
+      await loadInventory();
+
+      setShowInventoryForm(false);
+      resetInventoryForm();
+    } catch (error) {
+      console.error(error);
+      alert("Could not save inventory item.");
+    }
+  }
+
+  async function saveFoodStock() {
+    try {
+      if (!foodForm.item) {
+        alert("Please select a food.");
+        return;
+      }
+
+      if (!foodForm.expiration_date) {
+        alert("Expiration date is required.");
+        return;
+      }
+
+      if (!editingFoodStock && foodForm.quantity === "") {
+        alert("Quantity is required.");
+        return;
+      }if (
+        !editingFoodStock &&
+        Number(foodForm.quantity) <= 0
       ) {
-        setError("Please enter a valid quantity.");
+        alert("Quantity must be greater than zero.");
+        return;
+      }
+
+      if (editingFoodStock) {
+        await apiFetch(
+          `/food-stocks/${editingFoodStock.id}/`,
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              expiration_date: foodForm.expiration_date,
+              description: foodForm.description.trim(),
+            }),
+          }
+        );
+      } else {
+        await apiFetch("/food-stocks/", {
+          method: "POST",
+          body: JSON.stringify({
+            item: Number(foodForm.item),
+            quantity: Number(foodForm.quantity),
+            expiration_date: foodForm.expiration_date,
+            description: foodForm.description.trim(),
+          }),
+        });
+      }
+
+      await loadFoodStocks();
+      await loadFoodItems();
+
+      setShowFoodForm(false);
+      resetFoodForm();
+    } catch (error) {
+      console.error(error);
+      alert("Could not save food stock.");
+    }
+  }
+
+  async function saveStockMovement() {
+    try {
+      if (!stockMovementItem) return;
+
+      if (!stockMovementQuantity) {
+        alert("Quantity is required.");
         return;
       }
 
       await apiFetch("/stock-movements/", {
         method: "POST",
         body: JSON.stringify({
-          item: Number(movementItem),
-          movement_type: movementType,
-          quantity: Number(movementQuantity),
-          description: movementDescription,
+          item: stockMovementItem.id,
+          movement_type: stockMovementType,
+          quantity: Number(stockMovementQuantity),
+          description:
+            stockMovementDescription.trim(),
         }),
       });
 
-      setMovementItem("");
-      setMovementType("IN");
-      setMovementQuantity("");
-      setMovementDescription("");
-      setShowMovementForm(false);
+      await loadInventory();
 
-      await loadItems();
+      setStockMovementItem(null);
+      setStockMovementQuantity("");
+      setStockMovementDescription("");
     } catch (error) {
       console.error(error);
-
-      if (error instanceof Error) {
-        setError(error.message);
-      } else {
-        setError("Failed to save stock movement.");
-      }
+      alert("Could not create stock movement.");
     }
   }
 
-  function resetFoodForm() {
-    setFoodForm({
-      name: "",
-      category: "",
-      quantity: "",
-      unit: "PIECE",
-      expiration_date: "",
-      description: "",
-    });
+ async function saveFoodMovement() {
+  try {
+    if (!foodMovementItem) return;
 
-    setEditingFoodId(null);
-  }function openAddFoodForm() {
-    resetFoodForm();
-    setShowFoodForm(true);
-  }
-
-  function openEditFoodForm(food: FoodItem) {
-    setFoodForm({
-      name: food.name,
-      category: food.category,
-      quantity: String(food.quantity),
-      unit: food.unit,
-      expiration_date: food.expiration_date,
-      description: food.description || "",
-    });
-
-    setEditingFoodId(food.id);
-    setShowFoodForm(true);
-  }
-
-  async function saveFoodItem() {
-    try {
-      setFoodError("");
-
-      if (!foodForm.name.trim()) {
-        setFoodError("Food name is required.");
-        return;
-      }
-
-      if (!foodForm.category.trim()) {
-        setFoodError("Category is required.");
-        return;
-      }
-
-      if (
-        !foodForm.quantity ||
-        Number(foodForm.quantity) < 0
-      ) {
-        setFoodError("Please enter a valid quantity.");
-        return;
-      }
-
-      if (!foodForm.expiration_date) {
-        setFoodError("Expiration date is required.");
-        return;
-      }
-
-      const payload = {
-        name: foodForm.name.trim(),
-        category: foodForm.category.trim(),
-        quantity: Number(foodForm.quantity),
-        unit: foodForm.unit,
-        expiration_date: foodForm.expiration_date,
-        description: foodForm.description.trim(),
-      };
-
-      if (editingFoodId) {
-        await apiFetch(`/food-items/${editingFoodId}/`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-      } else {
-        await apiFetch("/food-items/", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-      }
-
-      resetFoodForm();
-      setShowFoodForm(false);
-
-      await loadFoodItems();
-    } catch (error) {
-      console.error(error);
-
-      if (error instanceof Error) {
-        setFoodError(error.message);
-      } else {
-        setFoodError("Failed to save food item.");
-      }
-    }
-  }
-
-  async function confirmDeleteFoodItem() {
-    if (!foodItemToDelete) {
+    if (!foodMovementQuantity) {
+      setErrorMessage("Quantity is required.");
       return;
     }
 
-    try {
-      setFoodError("");
+    await apiFetch("/food-stock-movements/", {
+      method: "POST",
+      body: JSON.stringify({
+        stock: foodMovementItem.stockId,
+        movement_type: foodMovementType,
+        quantity: Number(foodMovementQuantity),
+        description:
+          foodMovementDescription.trim(),
+      }),
+    });
 
+    await loadFoodStocks();
+    await loadFoodItems();
+
+    setFoodMovementItem(null);
+    setFoodMovementQuantity("");
+    setFoodMovementDescription("");
+  } catch (error) {
+    console.error(error);
+
+    setErrorMessage(
+      error instanceof Error
+        ? error.message
+        : "Could not create food stock movement."
+    );
+  }
+}
+  async function deleteInventoryItem() {
+    if (!inventoryItemToDelete) return;
+
+    try {
       await apiFetch(
-        `/food-items/${foodItemToDelete.id}/`,
+        `/inventory-items/${inventoryItemToDelete.id}/`,
         {
           method: "DELETE",
         }
       );
 
-      setShowDeleteFoodModal(false);
-      setFoodItemToDelete(null);
-
-      await loadFoodItems();
+      await loadInventory();
+      setInventoryItemToDelete(null);
     } catch (error) {
       console.error(error);
-
-      if (error instanceof Error) {
-        setFoodError(error.message);
-      } else {
-        setFoodError("Failed to delete food item.");
-      }
+      alert("Could not delete inventory item.");
     }
   }
 
-  function getExpiryStatus(expirationDate: string) {
-    const today = new Date();
-    const expiration = new Date(expirationDate);
+  async function deleteFoodStock() {
+    if (!foodStockToDelete) return;
 
-    today.setHours(0, 0, 0, 0);
-    expiration.setHours(0, 0, 0, 0);
+    try {
+      await apiFetch(
+        `/food-stocks/${foodStockToDelete.id}/`,
+        {
+          method: "DELETE",
+        }
+      );
 
-    const difference = Math.ceil(
-      (expiration.getTime() - today.getTime()) /
-        (1000 * 60 * 60 * 24)
-    );
+      await loadFoodStocks();
+      await loadFoodItems();
 
-    if (difference < 0) {
-      return {
-        label: "Expired",
-        className: "bg-red-100 text-red-700",
-      };
+      setFoodStockToDelete(null);
+    } catch (error) {
+      console.error(error);
+      alert("Could not delete food stock.");
     }
-
-    if (difference <= 3) {
-      return {
-        label: "Expiring Soon",
-        className: "bg-amber-100 text-amber-700",
-      };
-    }
-
-    return {
-      label: "Valid",
-      className: "bg-green-100 text-green-700",
-    };
   }
 
-  function getStockStatus(item: InventoryItem) {
-    const quantity = Number(item.quantity);
-    const minimum = Number(item.minimum_quantity);
-
-    if (quantity <= 0) {
+  function getStockStatus(
+    quantity: number,
+    minimumQuantity: number
+  ): StockStatus {
+    if (Number(quantity) <= 0) {
       return "OUT_OF_STOCK";
     }
 
-    if (quantity <= minimum) {
+    if (Number(quantity) <= Number(minimumQuantity)) {
       return "LOW_STOCK";
     }
 
     return "IN_STOCK";
   }
 
-  const categoryOptions = useMemo(() => {
-    return Array.from(
-      new Set(
-        items
-          .map((item) => item.category)
-          .filter(Boolean)
-      )
-    ).sort();
-  }, [items]);
+  function getExpiryStatus(
+    expirationDate: string
+  ): ExpiryStatus {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
-  const filteredItems = useMemo(() => {
-    const normalizedSearch = search
-      .trim()
-      .toLowerCase();
+    const expiration = new Date(
+      `${expirationDate}T00:00:00`
+    );
 
-    return items.filter((item) => {
+    if (expiration < today) {
+      return "EXPIRED";
+    }const diff = Math.ceil(
+      (expiration.getTime() - today.getTime()) /
+        (1000 * 60 * 60 * 24)
+    );
+
+    if (diff <= 3) {
+      return "EXPIRING_SOON";
+    }
+
+    return "VALID";
+  }
+
+  function getStockStatusLabel(
+    status: StockStatus
+  ) {
+    switch (status) {
+      case "OUT_OF_STOCK":
+        return "Out of Stock";
+      case "LOW_STOCK":
+        return "Low Stock";
+      default:
+        return "In Stock";
+    }
+  }
+
+  function getExpiryStatusLabel(
+    status: ExpiryStatus
+  ) {
+    switch (status) {
+      case "EXPIRED":
+        return "Expired";
+      case "EXPIRING_SOON":
+        return "Expiring Soon";
+      default:
+        return "Valid";
+    }
+  }
+
+  function getStockStatusStyle(
+    status: StockStatus
+  ) {
+    switch (status) {
+      case "OUT_OF_STOCK":
+        return "bg-red-100 text-red-700";
+      case "LOW_STOCK":
+        return "bg-yellow-100 text-yellow-700";
+      default:
+        return "bg-green-100 text-green-700";
+    }
+  }
+
+  function getExpiryStatusStyle(
+    status: ExpiryStatus
+  ) {
+    switch (status) {
+      case "EXPIRED":
+        return "bg-red-100 text-red-700";
+      case "EXPIRING_SOON":
+        return "bg-yellow-100 text-yellow-700";
+      default:
+        return "bg-green-100 text-green-700";
+    }
+  }
+
+  const inventoryCategories = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          inventoryItems.map(
+            (item) => item.category
+          )
+        )
+      ).sort(),
+    [inventoryItems]
+  );
+
+  const foodCategories = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          foodStocks.map(
+            (stock) => stock.food_category
+          )
+        )
+      ).sort(),
+    [foodStocks]
+  );
+
+  const filteredInventory = useMemo(() => {
+    const search =
+      inventorySearch.trim().toLowerCase();
+
+    return inventoryItems.filter((item) => {
       const matchesSearch =
-        !normalizedSearch ||
-        item.name
-          .toLowerCase()
-          .includes(normalizedSearch);
+        !search ||
+        item.name.toLowerCase().includes(search) ||
+        item.category.toLowerCase().includes(search);
 
       const matchesCategory =
-        !categoryFilter ||
-        item.category === categoryFilter;const matchesStockStatus =
-        !stockStatusFilter ||
-        getStockStatus(item) === stockStatusFilter;
+        !inventoryCategory ||
+        item.category === inventoryCategory;
+
+      const matchesStatus =
+        !inventoryStatus ||
+        getStockStatus(
+          item.quantity,
+          item.minimum_quantity
+        ) === inventoryStatus;
 
       return (
         matchesSearch &&
         matchesCategory &&
-        matchesStockStatus
+        matchesStatus
       );
     });
   }, [
-    items,
-    search,
-    categoryFilter,
-    stockStatusFilter,
+    inventoryItems,
+    inventorySearch,
+    inventoryCategory,
+    inventoryStatus,
   ]);
 
-  const hasFilters =
-    search ||
-    categoryFilter ||
-    stockStatusFilter;
+  const filteredFoodStocks = useMemo(() => {
+    const search =
+      foodSearch.trim().toLowerCase();
 
-  function clearFilters() {
-    setSearch("");
-    setCategoryFilter("");
-    setStockStatusFilter("");
+    return foodStocks.filter((stock) => {
+      const matchesSearch =
+        !search ||
+        stock.food_name
+          .toLowerCase()
+          .includes(search) ||
+        stock.food_category
+          .toLowerCase()
+          .includes(search);
+
+      const matchesCategory =
+        !foodCategory ||
+        stock.food_category === foodCategory;
+
+      const matchesStockStatus =
+        !foodStockStatus ||
+        getStockStatus(
+          getFoodTotalQuantity(stock.item),
+          stock.minimum_quantity
+        ) === foodStockStatus;
+
+      const matchesExpiryStatus =
+        !foodExpiryStatus ||
+        getExpiryStatus(
+          stock.expiration_date
+        ) === foodExpiryStatus;
+
+      return (
+        matchesSearch &&
+        matchesCategory &&
+        matchesStockStatus &&
+        matchesExpiryStatus
+      );
+    });
+  }, [
+    foodStocks,
+    foodSearch,
+    foodCategory,
+    foodStockStatus,
+    foodExpiryStatus,
+    foodItems,
+  ]);
+
+  function getFoodTotalQuantity(itemId: number) {
+    const item = foodItems.find(
+      (foodItem) => foodItem.id === itemId
+    );
+
+    return item
+      ? Number(item.total_quantity)
+      : 0;
   }
 
-  useEffect(() => {
-    loadItems();
-    loadFoodItems();
-  }, []);
+  const inventoryHasFilters =
+    Boolean(inventorySearch) ||
+    Boolean(inventoryCategory) ||
+    Boolean(inventoryStatus);
+
+  const foodHasFilters =
+    Boolean(foodSearch) ||
+    Boolean(foodCategory) ||
+    Boolean(foodStockStatus) ||
+    Boolean(foodExpiryStatus);function clearInventoryFilters() {
+    setInventorySearch("");
+    setInventoryCategory("");
+    setInventoryStatus("");
+  }
+
+  function clearFoodFilters() {
+    setFoodSearch("");
+    setFoodCategory("");
+    setFoodStockStatus("");
+    setFoodExpiryStatus("");
+  }
+
+  if (loading) {
+    return (
+      <main className="p-6 lg:p-8">
+        <div className="mx-auto max-w-6xl">
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-slate-500">
+            Loading inventory...
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
-    <main className="space-y-10 p-6">
+    <main className="p-6 lg:p-8">
+      <div className="mx-auto max-w-6xl">
 
-      {/* General Inventory */}
-      <section>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-slate-900">
-              Inventory
-            </h1>
+        <div className="mb-8">
+          <p className="mb-1 text-sm text-slate-500">
+            Hotel Operations
+          </p>
 
-            <p className="mt-1 text-sm text-slate-500">
-              Manage hotel inventory and stock levels.
-            </p>
-          </div>
+          <h1 className="text-3xl font-bold text-slate-800">
+            Inventory
+          </h1>
 
-          <button
-            type="button"
-            onClick={() => setShowMovementForm(true)}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            Add Stock Movement
-          </button>
+          <p className="mt-2 text-slate-500">
+            Manage hotel inventory, food stock and
+            stock movements.
+          </p>
         </div>
 
-        {/* Search & Filter */}
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-white">
-          <button
-            type="button"
-            onClick={() =>
-              setShowFilters(!showFilters)
-            }
-            className="flex w-full items-center justify-between px-5 py-4 text-left"
-          >
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-slate-700">
-                🔍 Search & Filter
-              </span>
+        {/* ================= GENERAL INVENTORY ================= */}
 
-              {hasFilters && (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                  Active
-                </span>
-              )}
-            </div>
+        <section className="mb-10">
 
-            <span className="text-sm text-slate-400">
-              {showFilters ? "⌃" : "⌄"}
-            </span>
-          </button>
-
-          {showFilters && (
-            <div className="border-t border-slate-100 px-5 py-5">
-              <div className="grid gap-4 md:grid-cols-3">
-
-                {/* Search */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Search Item
-                  </label>
-
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(event) =>
-                      setSearch(event.target.value)
-                    }
-                    placeholder="Item name..."
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                  />
-                </div>
-
-                {/* Category */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Category
-                  </label>
-
-                  <select
-                    value={categoryFilter}
-                    onChange={(event) =>
-                      setCategoryFilter(
-                        event.target.value
-                      )
-                    }
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                  >
-                    <option value="">
-                      All Categories
-                    </option>
-
-                    {categoryOptions.map(
-                      (category) => (
-                        <option
-                          key={category}
-                          value={category}
-                        >
-                          {category}
-                        </option>
-                      )
-                    )}
-                  </select>
-                </div>{/* Stock Status */}
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Stock Status
-                  </label>
-
-                  <select
-                    value={stockStatusFilter}
-                    onChange={(event) =>
-                      setStockStatusFilter(
-                        event.target.value
-                      )
-                    }
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                  >
-                    <option value="">
-                      All Stock Statuses
-                    </option>
-
-                    <option value="IN_STOCK">
-                      In Stock
-                    </option>
-
-                    <option value="LOW_STOCK">
-                      Low Stock
-                    </option>
-
-                    <option value="OUT_OF_STOCK">
-                      Out of Stock
-                    </option>
-                  </select>
-                </div>
-              </div>
-
-              {hasFilters && (
-                <div className="mt-4 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
-                  >
-                    Clear Filters
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Movement Form */}
-        {showMovementForm && (
-          <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-            <h2 className="text-lg font-semibold text-slate-900">
-              Add Stock Movement
-            </h2>
-
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-
-              <div>
-                <label className="text-sm font-medium text-slate-700">
-                  Item
-                </label>
-
-                <select
-                  value={movementItem}
-                  onChange={(e) =>
-                    setMovementItem(e.target.value)
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="">
-                    Select an item
-                  </option>
-
-                  {items.map((item) => (
-                    <option
-                      key={item.id}
-                      value={item.id}
-                    >
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-slate-700">
-                  Movement Type
-                </label>
-
-                <select
-                  value={movementType}
-                  onChange={(e) =>
-                    setMovementType(e.target.value)
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="IN">
-                    Stock In
-                  </option>
-
-                  <option value="OUT">
-                    Stock Out
-                  </option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-slate-700">
-                  Quantity
-                </label>
-
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={movementQuantity}
-                  onChange={(e) =>
-                    setMovementQuantity(
-                      e.target.value
-                    )
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="Enter quantity"
-                />
-              </div><div>
-                <label className="text-sm font-medium text-slate-700">
-                  Description
-                </label>
-
-                <input
-                  type="text"
-                  value={movementDescription}
-                  onChange={(e) =>
-                    setMovementDescription(
-                      e.target.value
-                    )
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="Optional description"
-                />
-              </div>
-            </div>
-
-            {error && (
-              <p className="mt-4 text-sm text-red-600">
-                {error}
-              </p>
-            )}
-
-            <div className="mt-6 flex gap-3">
-              <button
-                type="button"
-                onClick={saveMovement}
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-              >
-                Save Movement
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setShowMovementForm(false)
-                }
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {loading && (
-          <p className="mt-6 text-sm text-slate-500">
-            Loading...
-          </p>
-        )}
-
-        {!loading && error && !showMovementForm && (
-          <p className="mt-6 text-sm text-red-600">
-            {error}
-          </p>
-        )}
-
-        {/* No Filter Results */}
-        {!loading &&
-          !error &&
-          items.length > 0 &&
-          filteredItems.length === 0 && (
-            <div className="mt-6 rounded-xl border border-slate-200 bg-white px-6 py-10 text-center">
-              <div className="mb-3 text-4xl">
-                🔍
-              </div>
-
-              <h2 className="text-lg font-semibold text-slate-800">
-                No inventory items match your filters
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-bold text-slate-800">
+                General Inventory
               </h2>
 
-              <p className="mt-2 text-sm text-slate-500">
-                Try changing or clearing the selected filters.
+              <p className="mt-1 text-sm text-slate-500">
+                Manage hotel supplies and monitor
+                stock levels.
               </p>
             </div>
-          )}
 
-        {!loading &&
-          !error &&
-          filteredItems.length > 0 && (
+            <button
+              type="button"
+              onClick={openAddInventoryForm}
+              className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
+            >
+              + Add Inventory Item
+            </button>
+          </div>
+
+          <div className="mb-6 rounded-2xl border border-slate-200 bg-white">
+
+            <button
+              type="button"
+              onClick={() =>
+                setInventoryFiltersOpen(
+                  !inventoryFiltersOpen
+                )
+              }
+              className="flex w-full items-center justify-between px-5 py-4 text-left"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-slate-700">
+                  🔍 Search & Filter
+                </span>
+
+                {inventoryHasFilters && (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                    Active
+                  </span>
+                )}
+              </div>
+
+              <span className="text-sm text-slate-400">
+                {inventoryFiltersOpen ? "⌃" : "⌄"}
+              </span>
+            </button>
+
+            {inventoryFiltersOpen && (
+              <div className="border-t border-slate-100 px-5 py-5">
+
+                <div className="grid gap-4 md:grid-cols-3">
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Search
+                    </label>
+
+                    <input
+                      value={inventorySearch}
+                      onChange={(e) =>
+                        setInventorySearch(
+                          e.target.value
+                        )
+                      }
+                      placeholder="Search inventory..."
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Category
+                    </label><select
+                      value={inventoryCategory}
+                      onChange={(e) =>
+                        setInventoryCategory(
+                          e.target.value
+                        )
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
+                    >
+                      <option value="">
+                        All Categories
+                      </option>
+
+                      {inventoryCategories.map(
+                        (category) => (
+                          <option
+                            key={category}
+                            value={category}
+                          >
+                            {category}
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Stock Status
+                    </label>
+
+                    <select
+                      value={inventoryStatus}
+                      onChange={(e) =>
+                        setInventoryStatus(
+                          e.target.value
+                        )
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
+                    >
+                      <option value="">
+                        All Stock Status
+                      </option>
+
+                      <option value="IN_STOCK">
+                        In Stock
+                      </option>
+
+                      <option value="LOW_STOCK">
+                        Low Stock
+                      </option>
+
+                      <option value="OUT_OF_STOCK">
+                        Out of Stock
+                      </option>
+                    </select>
+                  </div>
+
+                </div>
+
+                {inventoryHasFilters && (
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={clearInventoryFilters}
+                      className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      Clear Filters
+                    </button>
+                  </div>
+                )}
+
+              </div>
+            )}
+
+          </div>
+
+          {!filteredInventory.length ? (
+            <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
+              <div className="mb-3 text-4xl">
+                {inventoryItems.length === 0
+                  ? "📦"
+                  : "🔍"}
+              </div>
+
+              <h3 className="text-lg font-semibold text-slate-800">
+                {inventoryItems.length === 0
+                  ? "No inventory items found"
+                  : "No inventory items match your filters"}
+              </h3>
+            </div>
+          ) : (
             <>
-              <div className="mt-6 mb-4 text-sm text-slate-500">
+              <div className="mb-4 text-sm text-slate-500">
                 Showing{" "}
                 <span className="font-medium text-slate-700">
-                  {filteredItems.length}
+                  {filteredInventory.length}
                 </span>{" "}
                 item
-                {filteredItems.length !== 1
+                {filteredInventory.length !== 1
                   ? "s"
                   : ""}
               </div>
 
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
+              <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm">
 
-                    <thead className="border-b border-slate-200 bg-slate-50">
-                      <tr>
-                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                          Name
+                <table className="min-w-full text-sm">
+
+                  <thead className="border-b border-slate-100 bg-slate-50">
+                    <tr>
+                      {["Name",
+                        "Category",
+                        "Quantity",
+                        "Minimum",
+                        "Unit",
+                        "Status",
+                        "Actions",
+                      ].map((header) => (
+                        <th
+                          key={header}
+                          className="px-5 py-3 text-left font-medium text-slate-500"
+                        >
+                          {header}
                         </th>
+                      ))}
+                    </tr>
+                  </thead>
 
-                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                          Category
-                        </th>
-
-                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                          Quantity
-                        </th>
-
-                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                          Minimum
-                        </th>
-
-                        <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                          Unit
-                        </th><th className="px-4 py-3 text-sm font-medium text-slate-600">
-                          Unit Price
-                        </th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {filteredItems.map((item) => {
-                        const stockStatus =
-                          getStockStatus(item);
-
-                        return (
-                          <tr
-                            key={item.id}
-                            className="border-b border-slate-100 last:border-b-0"
-                          >
-                            <td className="px-4 py-4 text-sm font-medium text-slate-900">
-                              {item.name}
-                            </td>
-
-                            <td className="px-4 py-4 text-sm text-slate-600">
-                              {item.category}
-                            </td>
-
-                            <td className="px-4 py-4 text-sm">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className={
-                                    stockStatus ===
-                                    "OUT_OF_STOCK"
-                                      ? "font-medium text-red-600"
-                                      : stockStatus ===
-                                        "LOW_STOCK"
-                                      ? "font-medium text-amber-600"
-                                      : "text-slate-900"
-                                  }
-                                >
-                                  {item.quantity}
-                                </span>
-
-                                {stockStatus ===
-                                  "OUT_OF_STOCK" && (
-                                  <span className="rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-700">
-                                    Out of Stock
-                                  </span>
-                                )}
-
-                                {stockStatus ===
-                                  "LOW_STOCK" && (
-                                  <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-700">
-                                    Low Stock
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-
-                            <td className="px-4 py-4 text-sm text-slate-600">
-                              {item.minimum_quantity}
-                            </td>
-
-                            <td className="px-4 py-4 text-sm text-slate-600">
-                              {item.unit}
-                            </td>
-
-                            <td className="px-4 py-4 text-sm text-slate-600">
-                              {Number(
-                                item.unit_price
-                              ).toLocaleString()}
-                            </td>
-                          </tr>
+                  <tbody>
+                    {filteredInventory.map((item) => {
+                      const status =
+                        getStockStatus(
+                          item.quantity,
+                          item.minimum_quantity
                         );
-                      })}
-                    </tbody>
 
-                  </table>
-                </div>
+                      return (
+                        <tr
+                          key={item.id}
+                          className="border-b border-slate-100 last:border-0"
+                        >
+                          <td className="px-5 py-4 font-medium text-slate-800">
+                            {item.name}
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-600">
+                            {item.category}
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-700">
+                            {Number(
+                              item.quantity
+                            ).toLocaleString()}
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-700">
+                            {Number(
+                              item.minimum_quantity
+                            ).toLocaleString()}
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-600">
+                            {item.unit}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span
+                              className={`rounded-full px-3 py-1 text-xs font-medium ${getStockStatusStyle(
+                                status
+                              )}`}
+                            >
+                              {getStockStatusLabel(
+                                status
+                              )}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <div className="flex flex-wrap gap-2">
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openEditInventoryForm(
+                                    item
+                                  )
+                                }
+                                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                              >
+                                Edit
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStockMovementItem({
+                                    id: item.id,
+                                    name: item.name,
+                                    quantity:
+                                      Number(
+                                        item.quantity
+                                      ),
+                                    unit: item.unit,
+                                  })
+                                }
+                                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                              >
+                                Movement
+                              </button><button
+                                type="button"
+                                onClick={() =>
+                                  setInventoryItemToDelete(
+                                    item
+                                  )
+                                }
+                                className="rounded-lg border border-red-100 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                              >
+                                Delete
+                              </button>
+
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+
+                </table>
+
               </div>
             </>
           )}
 
-        {!loading &&
-          !error &&
-          items.length === 0 && (
-            <div className="mt-6 rounded-xl border border-slate-200 bg-white px-6 py-10 text-center text-sm text-slate-500">
-              No inventory items found.
-            </div>
-          )}
-      </section>
+        </section>
 
-      {/* Food Inventory */}
-      <section>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold text-slate-900">
-              Food Inventory
+        {/* ================= FOOD INVENTORY ================= */}
+
+        <section>
+
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+
+            <div>
+              <h2 className="text-xl font-bold text-slate-800">
+                Food Inventory
+              </h2>
+
+              <p className="mt-1 text-sm text-slate-500">
+                Manage food stock, expiry dates and
+                stock movements.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={openAddFoodForm}
+              className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              + Add Food Stock
+            </button>
+
+          </div>
+
+          <div className="mb-6 rounded-2xl border border-slate-200 bg-white">
+
+            <button
+              type="button"
+              onClick={() =>
+                setFoodFiltersOpen(!foodFiltersOpen)
+              }
+              className="flex w-full items-center justify-between px-5 py-4 text-left"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-slate-700">
+                  🔍 Search & Filter
+                </span>
+
+                {foodHasFilters && (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                    Active
+                  </span>
+                )}
+              </div>
+
+              <span className="text-sm text-slate-400">
+                {foodFiltersOpen ? "⌃" : "⌄"}
+              </span>
+            </button>
+
+            {foodFiltersOpen && (
+              <div className="border-t border-slate-100 px-5 py-5">
+
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Search
+                    </label>
+
+                    <input
+                      value={foodSearch}
+                      onChange={(e) =>
+                        setFoodSearch(e.target.value)
+                      }
+                      placeholder="Search food..."
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Category
+                    </label>
+
+                    <select
+                      value={foodCategory}
+                      onChange={(e) =>
+                        setFoodCategory(e.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
+                    >
+                      <option value="">
+                        All Categories
+                      </option>{foodCategories.map(
+                        (category) => (
+                          <option
+                            key={category}
+                            value={category}
+                          >
+                            {category}
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Stock Status
+                    </label>
+
+                    <select
+                      value={foodStockStatus}
+                      onChange={(e) =>
+                        setFoodStockStatus(
+                          e.target.value
+                        )
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
+                    >
+                      <option value="">
+                        All Stock Status
+                      </option>
+
+                      <option value="IN_STOCK">
+                        In Stock
+                      </option>
+
+                      <option value="LOW_STOCK">
+                        Low Stock
+                      </option>
+
+                      <option value="OUT_OF_STOCK">
+                        Out of Stock
+                      </option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Expiry Status
+                    </label>
+
+                    <select
+                      value={foodExpiryStatus}
+                      onChange={(e) =>
+                        setFoodExpiryStatus(
+                          e.target.value
+                        )
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
+                    >
+                      <option value="">
+                        All Expiry Status
+                      </option>
+
+                      <option value="VALID">
+                        Valid
+                      </option>
+
+                      <option value="EXPIRING_SOON">
+                        Expiring Soon
+                      </option>
+
+                      <option value="EXPIRED">
+                        Expired
+                      </option>
+                    </select>
+                  </div>
+
+                </div>
+
+                {foodHasFilters && (
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={clearFoodFilters}
+                      className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      Clear Filters
+                    </button>
+                  </div>
+                )}
+
+              </div>
+            )}
+
+          </div>
+
+          {!filteredFoodStocks.length ? (
+            <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
+
+              <div className="mb-3 text-4xl">
+                {foodStocks.length === 0
+                  ? "🍽️"
+                  : "🔍"}
+              </div>
+
+              <h3 className="text-lg font-semibold text-slate-800">
+                {foodStocks.length === 0
+                  ? "No food stock found"
+                  : "No food stock matches your filters"}
+              </h3>
+
+              <p className="mt-2 text-sm text-slate-500">
+                {foodStocks.length === 0
+                  ? "Add food stock after configuring Food Items in Admin."
+                  : "Try changing or clearing the selected filters."}
+              </p></div>
+          ) : (
+            <>
+              <div className="mb-4 text-sm text-slate-500">
+                Showing{" "}
+                <span className="font-medium text-slate-700">
+                  {filteredFoodStocks.length}
+                </span>{" "}
+                stock record
+                {filteredFoodStocks.length !== 1
+                  ? "s"
+                  : ""}
+              </div>
+
+              <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm">
+
+                <table className="min-w-full text-sm">
+
+                  <thead className="border-b border-slate-100 bg-slate-50">
+                    <tr>
+                      {[
+                        "Food",
+                        "Category",
+                        "Quantity",
+                        "Minimum",
+                        "Unit",
+                        "Expiration",
+                        "Stock",
+                        "Expiry",
+                        "Actions",
+                      ].map((header) => (
+                        <th
+                          key={header}
+                          className="px-5 py-3 text-left font-medium text-slate-500"
+                        >
+                          {header}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredFoodStocks.map(
+                      (stock) => {
+                        const totalQuantity =
+                          getFoodTotalQuantity(
+                            stock.item
+                          );
+
+                        const stockStatus =
+                          getStockStatus(
+                            totalQuantity,
+                            stock.minimum_quantity
+                          );
+
+                        const expiryStatus =
+                          getExpiryStatus(
+                            stock.expiration_date
+                          );
+
+                        return (
+                          <tr
+                            key={stock.id}
+                            className="border-b border-slate-100 last:border-0"
+                          >
+                            <td className="px-5 py-4 font-medium text-slate-800">
+                              {stock.food_name}
+                            </td>
+
+                            <td className="px-5 py-4 text-slate-600">
+                              {stock.food_category}
+                            </td>
+
+                            <td className="px-5 py-4 text-slate-700">
+                              {Number(
+                                stock.quantity
+                              ).toLocaleString()}
+                            </td>
+
+                            <td className="px-5 py-4 text-slate-700">
+                              {Number(
+                                stock.minimum_quantity
+                              ).toLocaleString()}
+                            </td>
+
+                            <td className="px-5 py-4 text-slate-600">
+                              {stock.food_unit}
+                            </td>
+
+                            <td className="px-5 py-4 text-slate-600">
+                              {stock.expiration_date}
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <span
+                                className={`rounded-full px-3 py-1 text-xs font-medium ${getStockStatusStyle(
+                                  stockStatus
+                                )}`}
+                              >
+                                {getStockStatusLabel(
+                                  stockStatus
+                                )}
+                              </span>
+                            </td><td className="px-5 py-4">
+                              <span
+                                className={`rounded-full px-3 py-1 text-xs font-medium ${getExpiryStatusStyle(
+                                  expiryStatus
+                                )}`}
+                              >
+                                {getExpiryStatusLabel(
+                                  expiryStatus
+                                )}
+                              </span>
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <div className="flex flex-wrap gap-2">
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openEditFoodStockForm(
+                                      stock
+                                    )
+                                  }
+                                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                                >
+                                  Edit
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFoodMovementItem({
+                                      id: stock.id,
+                                      stockId: stock.id,
+                                      food_name:
+                                        stock.food_name,
+                                      quantity:
+                                        Number(
+                                          stock.quantity
+                                        ),
+                                      food_unit:
+                                        stock.food_unit,
+                                    })
+                                  }
+                                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                                >
+                                  Movement
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFoodStockToDelete(
+                                      stock
+                                    )
+                                  }
+                                  className="rounded-lg border border-red-100 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                                >
+                                  Delete
+                                </button>
+
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      }
+                    )}
+                  </tbody>
+
+                </table>
+
+              </div>
+            </>
+          )}
+
+        </section>
+      </div>
+
+      {/* ================= GENERAL INVENTORY FORM ================= */}
+
+      {showInventoryForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+
+            <h2 className="mb-1 text-xl font-bold text-slate-800">
+              {editingInventory
+                ? "Edit Inventory Item"
+                : "Add Inventory Item"}
             </h2>
 
-            <p className="mt-1 text-sm text-slate-500">
-              Manage food items and expiration dates.
+            <p className="mb-6 text-sm text-slate-500">
+              Manage hotel inventory settings.
             </p>
-          </div><button
-            type="button"
-            onClick={openAddFoodForm}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            Add Food Item
-          </button>
-        </div>
 
-        {showFoodForm && (
-          <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-            <h3 className="text-lg font-semibold text-slate-900">
-              {editingFoodId
-                ? "Edit Food Item"
-                : "Add Food Item"}
-            </h3>
+            <div className="space-y-4"><input
+                value={inventoryForm.name}
+                onChange={(e) =>
+                  setInventoryForm({
+                    ...inventoryForm,
+                    name: e.target.value,
+                  })
+                }
+                placeholder="Item name"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+              />
 
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <input
+                value={inventoryForm.category}
+                onChange={(e) =>
+                  setInventoryForm({
+                    ...inventoryForm,
+                    category: e.target.value,
+                  })
+                }
+                placeholder="Category"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+              />
 
-              <div>
-                <label className="text-sm font-medium text-slate-700">
-                  Food Name
-                </label>
+              <select
+                value={inventoryForm.unit}
+                onChange={(e) =>
+                  setInventoryForm({
+                    ...inventoryForm,
+                    unit: e.target.value,
+                  })
+                }
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
+              >
+                <option value="PIECE">Piece</option>
+                <option value="KG">Kilogram</option>
+                <option value="LITER">Liter</option>
+                <option value="BOX">Box</option>
+              </select>
 
-                <input
-                  type="text"
-                  value={foodForm.name}
-                  onChange={(e) =>
-                    setFoodForm({
-                      ...foodForm,
-                      name: e.target.value,
-                    })
-                  }
-                  placeholder="e.g. Milk"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-slate-700">
-                  Category
-                </label>
-
-                <input
-                  type="text"
-                  value={foodForm.category}
-                  onChange={(e) =>
-                    setFoodForm({
-                      ...foodForm,
-                      category: e.target.value,
-                    })
-                  }
-                  placeholder="e.g. Dairy"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-slate-700">
-                  Quantity
-                </label>
-
+              {!editingInventory && (
                 <input
                   type="number"
                   min="0"
-                  step="0.01"
-                  value={foodForm.quantity}
+                  value={inventoryForm.quantity}
                   onChange={(e) =>
-                    setFoodForm({
-                      ...foodForm,
+                    setInventoryForm({
+                      ...inventoryForm,
                       quantity: e.target.value,
                     })
                   }
-                  placeholder="Enter quantity"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="Initial Quantity"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
                 />
+              )}
+
+              <input
+                type="number"
+                min="0"
+                value={
+                  inventoryForm.minimum_quantity
+                }
+                onChange={(e) =>
+                  setInventoryForm({
+                    ...inventoryForm,
+                    minimum_quantity:
+                      e.target.value,
+                  })
+                }
+                placeholder="Minimum Quantity"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+              />
+
+              <textarea
+                value={inventoryForm.description}
+                onChange={(e) =>
+                  setInventoryForm({
+                    ...inventoryForm,
+                    description: e.target.value,
+                  })
+                }
+                placeholder="Description"
+                rows={3}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+              />
+
+              <div className="flex justify-end gap-2">
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowInventoryForm(false);
+                    resetInventoryForm();
+                  }}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={saveInventoryItem}
+                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white"
+                >
+                  Save
+                </button>
+
               </div>
 
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= FOOD STOCK FORM ================= */}
+
+      {showFoodForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"><h2 className="mb-1 text-xl font-bold text-slate-800">
+              {editingFoodStock
+                ? "Edit Food Stock"
+                : "Add Food Stock"}
+            </h2>
+
+            <p className="mb-6 text-sm text-slate-500">
+              Add stock for a food item configured by Admin.
+            </p>
+
+            <div className="space-y-4">
+
               <div>
-                <label className="text-sm font-medium text-slate-700">
-                  Unit
+                <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                  Food
                 </label>
 
                 <select
-                  value={foodForm.unit}
+                  value={foodForm.item}
+                  disabled={!!editingFoodStock}
                   onChange={(e) =>
                     setFoodForm({
                       ...foodForm,
-                      unit: e.target.value,
+                      item: e.target.value,
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm disabled:bg-slate-50"
                 >
-                  <option value="PIECE">
-                    Piece
+                  <option value="">
+                    Select a food
                   </option>
 
-                  <option value="KG">
-                    Kilogram
-                  </option>
-
-                  <option value="LITER">
-                    Liter
-                  </option>
-
-                  <option value="BOX">
-                    Box
-                  </option>
+                  {foodItems.map((item) => (
+                    <option
+                      key={item.id}
+                      value={item.id}
+                    >
+                      {item.food_name}
+                    </option>
+                  ))}
                 </select>
+
+                {!foodsLoading &&
+                  foodItems.length === 0 && (
+                    <p className="mt-1.5 text-xs text-red-500">
+                      No Food Items configured by Admin.
+                    </p>
+                  )}
               </div>
 
+              {getSelectedFoodItem() && (
+                <>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Category
+                    </label>
+
+                    <input
+                      value={
+                        getSelectedFoodItem()
+                          ?.food_category ?? ""
+                      }
+                      readOnly
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Unit
+                    </label>
+
+                    <input
+                      value={
+                        getSelectedFoodItem()
+                          ?.food_unit ?? ""
+                      }
+                      readOnly
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Minimum Quantity
+                    </label>
+
+                    <input
+                      value={Number(
+                        getSelectedFoodItem()
+                          ?.minimum_quantity ?? 0
+                      ).toLocaleString()}
+                      readOnly
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-600"
+                    />
+                  </div>
+                </>
+              )}
+
+              {!editingFoodStock && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Quantity
+                  </label>
+
+                  <input
+                    type="number"
+                    min="0.01"
+                    value={foodForm.quantity}
+                    onChange={(e) =>
+                      setFoodForm({
+                        ...foodForm,quantity: e.target.value,
+                      })
+                    }
+                    placeholder="Quantity"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+                  />
+                </div>
+              )}
+
               <div>
-                <label className="text-sm font-medium text-slate-700">
+                <label className="mb-1.5 block text-xs font-medium text-slate-600">
                   Expiration Date
                 </label>
 
@@ -950,239 +1713,351 @@ export default function InventoryPage() {
                         e.target.value,
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div><div>
-                <label className="text-sm font-medium text-slate-700">
-                  Description
-                </label>
-
-                <input
-                  type="text"
-                  value={foodForm.description}
-                  onChange={(e) =>
-                    setFoodForm({
-                      ...foodForm,
-                      description: e.target.value,
-                    })
-                  }
-                  placeholder="Optional description"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
                 />
               </div>
-            </div>
 
-            {foodError && (
-              <p className="mt-4 text-sm text-red-600">
-                {foodError}
-              </p>
-            )}
+              <textarea
+                value={foodForm.description}
+                onChange={(e) =>
+                  setFoodForm({
+                    ...foodForm,
+                    description: e.target.value,
+                  })
+                }
+                placeholder="Description"
+                rows={3}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+              />
 
-            <div className="mt-6 flex gap-3">
-              <button
-                type="button"
-                onClick={saveFoodItem}
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-              >
-                {editingFoodId
-                  ? "Save Changes"
-                  : "Add Food Item"}
-              </button>
+              <div className="flex justify-end gap-2">
 
-              <button
-                type="button"
-                onClick={() => {
-                  resetFoodForm();
-                  setShowFoodForm(false);
-                }}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {foodLoading && (
-          <p className="mt-6 text-sm text-slate-500">
-            Loading food inventory...
-          </p>
-        )}
-
-        {!foodLoading && (
-          <div className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-
-                <thead className="border-b border-slate-200 bg-slate-50">
-                  <tr>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Name
-                    </th>
-
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Category
-                    </th>
-
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Quantity
-                    </th>
-
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Unit
-                    </th>
-
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Expiration Date
-                    </th>
-
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Status
-                    </th>
-
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {foodItems.map((food) => {
-                    const expiryStatus =
-                      getExpiryStatus(
-                        food.expiration_date
-                      );
-
-                    return (
-                      <tr
-                        key={food.id}
-                        className="border-b border-slate-100 last:border-b-0"
-                      >
-                        <td className="px-4 py-4 text-sm font-medium text-slate-900">
-                          {food.name}
-                        </td>
-
-                        <td className="px-4 py-4 text-sm text-slate-600">
-                          {food.category}
-                        </td>
-
-                        <td className="px-4 py-4 text-sm text-slate-600">
-                          {food.quantity}
-                        </td><td className="px-4 py-4 text-sm text-slate-600">
-                          {food.unit}
-                        </td>
-
-                        <td className="px-4 py-4 text-sm text-slate-600">
-                          {food.expiration_date}
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <span
-                            className={`rounded-full px-2.5 py-1 text-xs font-medium ${expiryStatus.className}`}
-                          >
-                            {expiryStatus.label}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <div className="flex flex-wrap gap-2">
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openEditFoodForm(food)
-                              }
-                              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                              Edit
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFoodItemToDelete(
-                                  food
-                                );
-                                setShowDeleteFoodModal(
-                                  true
-                                );
-                              }}
-                              className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
-                            >
-                              Delete
-                            </button>
-
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-
-              </table>
-            </div>
-
-            {foodItems.length === 0 && (
-              <div className="px-6 py-10 text-center text-sm text-slate-500">
-                No food items found.
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* Delete Food Modal */}
-      {showDeleteFoodModal &&
-        foodItemToDelete && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-            <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-
-              <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-red-100 text-xl">
-                  🗑
-                </div>
-
-                <div>
-                  <h2 className="text-lg font-semibold text-slate-900">
-                    Delete Food Item
-                  </h2>
-
-                  <p className="mt-2 text-sm leading-6 text-slate-500">
-                    Are you sure you want to delete{" "}
-                    <span className="font-semibold text-slate-700">
-                      {foodItemToDelete.name}
-                    </span>
-                    ?
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-400">
-                    This action cannot be undone.
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-6 flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => {
-                    setShowDeleteFoodModal(false);
-                    setFoodItemToDelete(null);
+                    setShowFoodForm(false);
+                    resetFoodForm();
                   }}
-                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
                 >
                   Cancel
-                </button><button
-                  type="button"
-                  onClick={confirmDeleteFoodItem}
-                  className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700"
-                >
-                  Delete
                 </button>
+
+                <button
+                  type="button"
+                  onClick={saveFoodStock}
+                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white"
+                >
+                  Save
+                </button>
+
               </div>
 
             </div>
           </div>
-        )}
+        </div>
+      )}
+
+      {/* ================= GENERAL MOVEMENT ================= */}
+
+      {stockMovementItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+
+            <h2 className="mb-1 text-xl font-bold text-slate-800">
+              Stock Movement
+            </h2>
+
+            <p className="mb-6 text-sm text-slate-500">
+              {stockMovementItem.name} — Current stock:{" "}
+              {stockMovementItem.quantity}{" "}
+              {stockMovementItem.unit}
+            </p>
+
+            <div className="space-y-4">
+
+              <select
+                value={stockMovementType}
+                onChange={(e) =>
+                  setStockMovementType(
+                    e.target.value as "IN" | "OUT"
+                  )
+                }
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
+              >
+                <option value="IN">
+                  Stock In
+                </option>
+
+                <option value="OUT">
+                  Stock Out
+                </option>
+              </select>
+
+              <input
+                type="number"
+                min="0.01"
+                value={stockMovementQuantity}
+                onChange={(e) =>
+                  setStockMovementQuantity(
+                    e.target.value
+                  )
+                }
+                placeholder="Quantity"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+              />
+
+              <textarea
+                value={stockMovementDescription}
+                onChange={(e) =>setStockMovementDescription(
+                    e.target.value
+                  )
+                }
+                placeholder="Description"
+                rows={3}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+              />
+
+              <div className="flex justify-end gap-2">
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStockMovementItem(null)
+                  }
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={saveStockMovement}
+                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white"
+                >
+                  Save
+                </button>
+
+              </div>
+
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= FOOD MOVEMENT ================= */}
+
+      {foodMovementItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+
+            <h2 className="mb-1 text-xl font-bold text-slate-800">
+              Food Stock Movement
+            </h2>
+
+            <p className="mb-6 text-sm text-slate-500">
+              {foodMovementItem.food_name} —
+              Current stock:{" "}
+              {foodMovementItem.quantity}{" "}
+              {foodMovementItem.food_unit}
+            </p>
+
+            <div className="space-y-4">
+
+              <select
+                value={foodMovementType}
+                onChange={(e) =>
+                  setFoodMovementType(
+                    e.target.value as "IN" | "OUT"
+                  )
+                }
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
+              >
+                <option value="IN">
+                  Stock In
+                </option>
+
+                <option value="OUT">
+                  Stock Out
+                </option>
+              </select>
+
+              <input
+                type="number"
+                min="0.01"
+                value={foodMovementQuantity}
+                onChange={(e) =>
+                  setFoodMovementQuantity(
+                    e.target.value
+                  )
+                }
+                placeholder="Quantity"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+              />
+
+              <textarea
+                value={foodMovementDescription}
+                onChange={(e) =>
+                  setFoodMovementDescription(
+                    e.target.value
+                  )
+                }
+                placeholder="Description"
+                rows={3}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+              />
+
+              <div className="flex justify-end gap-2">
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFoodMovementItem(null)
+                  }
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={saveFoodMovement}
+                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white"
+                >
+                  Save
+                </button>
+
+              </div>
+
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= DELETE GENERAL ================= */}
+
+      {inventoryItemToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"><h2 className="mb-3 text-xl font-bold text-slate-800">
+              Delete Inventory Item
+            </h2>
+
+            <p className="mb-6 text-sm text-slate-600">
+              Are you sure you want to delete{" "}
+              <strong>
+                {inventoryItemToDelete.name}
+              </strong>
+              ?
+            </p>
+
+            <div className="flex justify-end gap-2">
+
+              <button
+                type="button"
+                onClick={() =>
+                  setInventoryItemToDelete(null)
+                }
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={deleteInventoryItem}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm text-white"
+              >
+                Delete
+              </button>
+
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= DELETE FOOD STOCK ================= */}
+
+      {foodStockToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+
+            <h2 className="mb-3 text-xl font-bold text-slate-800">
+              Delete Food Stock
+            </h2>
+
+            <p className="mb-6 text-sm text-slate-600">
+              Are you sure you want to delete this{" "}
+              <strong>
+                {foodStockToDelete.food_name}
+              </strong>{" "}
+              stock record?
+            </p>
+
+            <div className="flex justify-end gap-2">
+
+              <button
+                type="button"
+                onClick={() =>
+                  setFoodStockToDelete(null)
+                }
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={deleteFoodStock}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm text-white"
+              >
+                Delete
+              </button>
+
+            </div>
+          </div>
+        </div>
+      )}
+{/* ================= ERROR MODAL ================= */}
+
+{errorMessage && (
+  <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <h2 className="text-xl font-bold text-slate-800">
+          Error
+        </h2>
+
+        <button
+          type="button"
+          onClick={() => setErrorMessage("")}
+          className="text-xl text-slate-400 hover:text-slate-600"
+        >
+          ×
+        </button>
+      </div>
+
+      <p className="mb-6 text-sm leading-6 text-slate-600">
+        {errorMessage}
+      </p>
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setErrorMessage("")}
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white hover:bg-slate-800"
+        >
+          OK
+        </button>
+      </div>
+
+    </div>
+  </div>
+)}
     </main>
   );
 }

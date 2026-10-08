@@ -1,29 +1,74 @@
 from django.contrib import admin
 
-# Register your models here.
-from django.contrib import admin
-from .models import FoodItem
+from .models import Food, FoodItem, FoodStock, FoodStockMovement
+
+
+@admin.register(Food)
+class FoodAdmin(admin.ModelAdmin):
+    list_display = (
+        "name",
+        "category",
+        "unit",
+    )
+    list_filter = (
+        "category",
+        "unit",
+    )
+    search_fields = (
+        "name",
+        "category",
+    )
 
 
 @admin.register(FoodItem)
 class FoodItemAdmin(admin.ModelAdmin):
-
     list_display = (
-        "name",
-        "category",
+        "food",
+        "minimum_quantity",
+        "created_at",
+    )
+    list_filter = (
+        "food__category",
+        "food__unit",
+    )
+    search_fields = (
+        "food__name",
+        "food__category",
+    )
+
+
+@admin.register(FoodStock)
+class FoodStockAdmin(admin.ModelAdmin):
+    list_display = (
+        "item",
         "quantity",
-        "unit",
         "expiration_date",
         "created_at",
     )
-
     list_filter = (
-        "category",
-        "unit",
         "expiration_date",
+        "item__food__category",
+        "item__food__unit",
+    )
+    search_fields = (
+        "itemfoodname",
+        "description",
     )
 
+
+@admin.register(FoodStockMovement)
+class FoodStockMovementAdmin(admin.ModelAdmin):
+    list_display = (
+        "stock",
+        "movement_type",
+        "quantity",
+        "created_at",
+    )
+    list_filter = (
+        "movement_type",
+        "created_at",
+    )
     search_fields = (
-        "name",
-        "category",
+        "stockitemfood__name",
+        "description",
     )
