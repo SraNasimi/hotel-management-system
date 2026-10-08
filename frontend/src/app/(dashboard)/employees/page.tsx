@@ -25,18 +25,32 @@ interface User {
   email: string;
 }
 
+const inputClass =
+  "w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500";
+
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [search, setSearch] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+
   const [showModal, setShowModal] = useState(false);
-  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
+  const [editingEmployee, setEditingEmployee] =
+    useState<Employee | null>(null);
+
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
+  const [employeeToDelete, setEmployeeToDelete] =
+    useState<Employee | null>(null);
+
   const [showStatusModal, setShowStatusModal] = useState(false);
-  const [employeeForStatus, setEmployeeForStatus] = useState<Employee | null>(null);
+  const [employeeForStatus, setEmployeeForStatus] =
+    useState<Employee | null>(null);
+
+  const [actionLoading, setActionLoading] = useState(false);
 
   const [form, setForm] = useState({
     user: "",
@@ -60,11 +74,13 @@ export default function EmployeesPage() {
         apiFetch("/users/"),
       ]);
 
-      setEmployees(employeesData);
-      setUsers(usersData);
+      setEmployees(employeesData.results ?? employeesData);
+      setUsers(usersData.results ?? usersData);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to load employees"
+        err instanceof Error
+          ? err.message
+          : "Failed to load employees."
       );
     } finally {
       setLoading(false);
@@ -117,34 +133,49 @@ export default function EmployeesPage() {
   }
 
   function handleChange(
-    e: React.ChangeEvent<
+    event: React.ChangeEvent<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >
   ) {
-    const { name, value } = e.target;
+    const { name, value } = event.target;
 
-    setForm((prev) => ({
-      ...prev,
+    setForm((previous) => ({
+      ...previous,
       [name]: value,
     }));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
 
     try {
       setError("");
 
-      const payload = {
+      if (!editingEmployee && !form.user) {
+        setError("Please select a user.");
+        return;
+      }
+
+      if (!form.position.trim()) {
+        setError("Please enter the employee's position.");
+        return;
+      }
+
+      if (form.salary && Number(form.salary) < 0) {
+        setError("Salary cannot be negative.");
+        return;
+      }
+
+      setActionLoading(true);const payload = {
         user: Number(form.user),
-        phone: form.phone,
-        national_id: form.national_id,
-        department: form.department,
-        position: form.position,
+        phone: form.phone.trim(),
+        national_id: form.national_id.trim(),
+        department: form.department.trim(),
+        position: form.position.trim(),
         hire_date: form.hire_date || null,
         salary: form.salary || null,
         is_active: form.is_active,
-        notes: form.notes,
+        notes: form.notes.trim(),
       };
 
       if (editingEmployee) {
@@ -163,50 +194,62 @@ export default function EmployeesPage() {
       await loadData();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to save employee"
+        err instanceof Error
+          ? err.message
+          : "Failed to save employee."
       );
+    } finally {
+      setActionLoading(false);
     }
   }
 
   async function toggleEmployeeStatus(id: number) {
-  try {
-    setError("");
+    try {
+      setError("");
+      setActionLoading(true);
 
-    const result = await apiFetch(`/employees/${id}/toggle_status/`, {
-  method: "POST",
-});
+      await apiFetch(`/employees/${id}/toggle_status/`, {
+        method: "POST",
+      });
 
-console.log("TOGGLE RESULT:", result);
-    console.log("TOGGLE RESULT:", result);
+      setShowStatusModal(false);
+      setEmployeeForStatus(null);
 
-    await loadData();
-  } catch (err) {
-    setError(
-      err instanceof Error
-        ? err.message
-        : "Failed to update employee status"
-    );
+      await loadData();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update employee status."
+      );
+    } finally {
+      setActionLoading(false);
+    }
   }
-}
 
   async function handleDelete(id: number) {
-  try {
-    setError("");
+    try {
+      setError("");
+      setActionLoading(true);
 
-    await apiFetch(`/employees/${id}/`, {
-      method: "DELETE",
-    });
+      await apiFetch(`/employees/${id}/`, {
+        method: "DELETE",
+      });
 
-    setShowDeleteModal(false);
-    setEmployeeToDelete(null);
+      setShowDeleteModal(false);
+      setEmployeeToDelete(null);
 
-    await loadData();
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "Failed to delete employee"
-    );
+      await loadData();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to delete employee."
+      );
+    } finally {
+      setActionLoading(false);
+    }
   }
-}
 
   function getUserName(userId: number) {
     const user = users.find((item) => item.id === userId);
@@ -215,47 +258,148 @@ console.log("TOGGLE RESULT:", result);
       return `User #${userId}`;
     }
 
-    const fullName = `${user.first_name || ""} ${
-      user.last_name || ""
-    }`.trim();
+    const fullName =
+      `${user.first_name || ""} ${user.last_name || ""}`.trim();
 
     return fullName || user.username;
   }
 
+  const departments = Array.from(
+    new Set(
+      employees
+        .map((employee) => employee.department?.trim())
+        .filter((department): department is string => Boolean(department))
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  const searchText = search.trim().toLowerCase();
+
+  const filteredEmployees = employees.filter((employee) => {
+    const user = users.find((item) => item.id === employee.user);
+
+    const searchableValues = [
+      getUserName(employee.user),
+      user?.username || "",
+      user?.email || "",
+      employee.phone || "",
+      employee.national_id || "",
+      employee.department || "",
+      employee.position || "",
+    ];
+
+    const matchesSearch = searchableValues.some((value) =>
+      value.toLowerCase().includes(searchText)
+    );
+
+    const matchesDepartment =
+      departmentFilter === "ALL" ||
+      employee.department === departmentFilter;
+
+    const matchesStatus =
+      statusFilter === "ALL" ||
+      (statusFilter === "ACTIVE" && employee.is_active) ||
+      (statusFilter === "INACTIVE" && !employee.is_active);
+
+    return matchesSearch && matchesDepartment && matchesStatus;
+  });
+
   return (
-    <div className="p-6">
-      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div className="space-y-6 p-6">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">
             Employees
           </h1>
 
           <p className="mt-1 text-sm text-slate-500">
-            Manage hotel employees and their information
+            Manage hotel employees and their information.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={openAddModal}
-          className="rounded-lg bg-blue-600 px-5 py-2.5 font-medium text-white transition hover:bg-blue-700"
+          className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
         >
           + Add Employee
         </button>
-      </div>
-
-      {error && (
-        <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+      </div>{error && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
+
+      <div className="rounded-xl bg-white p-4 shadow-sm">
+        <div className="grid gap-3 md:grid-cols-3">
+          <input
+            type="text"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search employees..."
+            aria-label="Search employees"
+            className={inputClass}
+          />
+
+          <select
+            value={departmentFilter}
+            onChange={(event) =>
+              setDepartmentFilter(event.target.value)
+            }
+            aria-label="Filter by department"
+            className={inputClass}
+          >
+            <option value="ALL">All Departments</option>
+
+            {departments.map((department) => (
+              <option key={department} value={department}>
+                {department}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter by status"
+            className={inputClass}
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">Inactive</option>
+          </select>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-slate-500">
+            Showing {filteredEmployees.length} of {employees.length} employees
+          </p>
+
+          {(search  ||departmentFilter !== "ALL" || statusFilter !== "ALL") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setDepartmentFilter("ALL");
+                setStatusFilter("ALL");
+              }}
+              className="text-sm font-medium text-slate-600 hover:text-slate-900"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      </div>
 
       {loading ? (
         <div className="rounded-xl bg-white p-8 text-center text-slate-500 shadow-sm">
           Loading employees...
         </div>
-      ) : employees.length === 0 ? (
+      ) : filteredEmployees.length === 0 ? (
         <div className="rounded-xl bg-white p-8 text-center text-slate-500 shadow-sm">
-          No employees found.
+          No employees match your search or filters.
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl bg-white shadow-sm">
@@ -266,68 +410,61 @@ console.log("TOGGLE RESULT:", result);
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Employee
                   </th>
-
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Phone
                   </th>
-
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Department
                   </th>
-
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Position
                   </th>
-
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Hire Date
                   </th>
-
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Salary
                   </th>
-
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Status
                   </th>
-
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Actions
                   </th>
                 </tr>
-              </thead>
-
-              <tbody>
-                {employees.map((employee) => (
+              </thead><tbody className="divide-y divide-slate-100">
+                {filteredEmployees.map((employee) => (
                   <tr
                     key={employee.id}
-                    className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
+                    className="hover:bg-slate-50"
                   >
                     <td className="px-4 py-4 font-medium text-slate-800">
                       {getUserName(employee.user)}
                     </td>
 
-                    <td className="px-4 py-4 text-slate-600">
+                    <td className="px-4 py-4 text-sm text-slate-600">
                       {employee.phone || "-"}
                     </td>
 
-                    <td className="px-4 py-4 text-slate-600">
+                    <td className="px-4 py-4 text-sm text-slate-600">
                       {employee.department || "-"}
                     </td>
 
-                    <td className="px-4 py-4 text-slate-600">
+                    <td className="px-4 py-4 text-sm text-slate-600">
                       {employee.position || "-"}
                     </td>
 
-                    <td className="px-4 py-4 text-slate-600">
+                    <td className="px-4 py-4 text-sm text-slate-600">
                       {employee.hire_date || "-"}
                     </td>
 
-                    <td className="px-4 py-4 text-slate-600">
+                    <td className="px-4 py-4 text-sm text-slate-600">
                       {employee.salary
                         ? Number(employee.salary).toLocaleString()
                         : "-"}
-                    </td><td className="px-4 py-4">
+                    </td>
+
+                    <td className="px-4 py-4">
                       <span
                         className={`rounded-full px-3 py-1 text-xs font-medium ${
                           employee.is_active
@@ -340,34 +477,40 @@ console.log("TOGGLE RESULT:", result);
                     </td>
 
                     <td className="px-4 py-4">
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <button
-                        type="button"
-                        onClick={() => {
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => {
                             setEmployeeForStatus(employee);
-                            setShowStatusModal(true)
-                        }}
-                        className={`rounded-lg px-3 py-2 text-sm font-medium ${
+                            setShowStatusModal(true);
+                          }}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50 ${
                             employee.is_active
-                            ? "bg-amber-100 text-amber-700 hover:bg-amber-200"
-                            : "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
-                        }`}
+                              ? "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                              : "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                          }`}
                         >
-                        {employee.is_active ? "Deactivate" : "Rehire"}
+                          {employee.is_active ? "Deactivate" : "Rehire"}
                         </button>
+
                         <button
+                          type="button"
+                          disabled={actionLoading}
                           onClick={() => openEditModal(employee)}
-                          className="rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-medium text-amber-700 hover:bg-amber-200"
+                          className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-300 disabled:opacity-50"
                         >
                           Edit
                         </button>
 
                         <button
+                          type="button"
+                          disabled={actionLoading}
                           onClick={() => {
                             setEmployeeToDelete(employee);
-                            setShowDeleteModal(true)
+                            setShowDeleteModal(true);
                           }}
-                          className="rounded-lg bg-red-100 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-200"
+                          className="rounded-lg bg-red-100 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-200 disabled:opacity-50"
                         >
                           Delete
                         </button>
@@ -382,8 +525,7 @@ console.log("TOGGLE RESULT:", result);
       )}
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-6 flex items-center justify-between">
               <h2 className="text-xl font-bold text-slate-800">
                 {editingEmployee ? "Edit Employee" : "Add Employee"}
@@ -393,6 +535,7 @@ console.log("TOGGLE RESULT:", result);
                 type="button"
                 onClick={closeModal}
                 className="text-2xl text-slate-400 hover:text-slate-700"
+                aria-label="Close form"
               >
                 ×
               </button>
@@ -410,7 +553,7 @@ console.log("TOGGLE RESULT:", result);
                   onChange={handleChange}
                   required
                   disabled={!!editingEmployee}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-500 disabled:bg-slate-100"
+                  className={`${inputClass} disabled:bg-slate-100`}
                 >
                   <option value="">Select a user</option>
 
@@ -422,32 +565,36 @@ console.log("TOGGLE RESULT:", result);
                 </select>
               </div>
 
-              <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">
-                  Phone
-                </label>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">
+                    Phone
+                  </label>
 
-                <input
-                  name="phone"
-                  value={form.phone}
-                  onChange={handleChange}
-                  required
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-500"
-                />
+                  <input
+                    name="phone"
+                    value={form.phone}
+                    onChange={handleChange}
+                    required
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">
+                    National ID
+                  </label>
+
+                  <input
+                    name="national_id"
+                    value={form.national_id}
+                    onChange={handleChange}
+                    className={inputClass}
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">
-                  National ID
-                </label>
-
-                <input
-                  name="national_id"
-                  value={form.national_id}
-                  onChange={handleChange}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-500"
-                />
-              </div><div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">
                     Department
@@ -458,7 +605,7 @@ console.log("TOGGLE RESULT:", result);
                     value={form.department}
                     onChange={handleChange}
                     placeholder="e.g. Reception"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-500"
+                    className={inputClass}
                   />
                 </div>
 
@@ -473,7 +620,7 @@ console.log("TOGGLE RESULT:", result);
                     onChange={handleChange}
                     required
                     placeholder="e.g. Reception Manager"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-500"
+                    className={inputClass}
                   />
                 </div>
               </div>
@@ -489,23 +636,21 @@ console.log("TOGGLE RESULT:", result);
                     name="hire_date"
                     value={form.hire_date}
                     onChange={handleChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-500"
+                    className={inputClass}
                   />
                 </div>
 
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">
                     Salary
-                  </label>
-
-                  <input
+                  </label><input
                     type="number"
                     name="salary"
                     value={form.salary}
                     onChange={handleChange}
                     min="0"
                     step="0.01"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-500"
+                    className={inputClass}
                   />
                 </div>
               </div>
@@ -514,10 +659,10 @@ console.log("TOGGLE RESULT:", result);
                 <input
                   type="checkbox"
                   checked={form.is_active}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      is_active: e.target.checked,
+                  onChange={(event) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      is_active: event.target.checked,
                     }))
                   }
                   className="h-4 w-4"
@@ -538,7 +683,7 @@ console.log("TOGGLE RESULT:", result);
                   value={form.notes}
                   onChange={handleChange}
                   rows={3}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-blue-500"
+                  className={inputClass}
                 />
               </div>
 
@@ -546,15 +691,22 @@ console.log("TOGGLE RESULT:", result);
                 <button
                   type="button"
                   onClick={closeModal}
-                  className="rounded-lg bg-slate-100 px-5 py-2.5 font-medium text-slate-700 hover:bg-slate-200"
+                  disabled={actionLoading}
+                  className="rounded-lg bg-slate-100 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-200 disabled:opacity-50"
                 >
                   Cancel
                 </button>
 
                 <button
-                  type="submit"className="rounded-lg bg-blue-600 px-5 py-2.5 font-medium text-white hover:bg-blue-700"
+                  type="submit"
+                  disabled={actionLoading}
+                  className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {editingEmployee ? "Save Changes" : "Add Employee"}
+                  {actionLoading
+                    ? "Saving..."
+                    : editingEmployee
+                      ? "Save Changes"
+                      : "Add Employee"}
                 </button>
               </div>
             </form>
@@ -563,101 +715,104 @@ console.log("TOGGLE RESULT:", result);
       )}
 
       {showDeleteModal && employeeToDelete && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-      <h2 className="text-xl font-semibold text-slate-800">
-        Delete Employee
-      </h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 className="text-xl font-semibold text-slate-800">
+              Delete Employee
+            </h2>
 
-      <p className="mt-3 text-sm text-slate-600">
-        Are you sure you want to delete{" "}
-        <span className="font-semibold text-slate-800">
-          {getUserName(employeeToDelete.user)}
-        </span>
-        ?
-      </p>
+            <p className="mt-3 text-sm text-slate-600">
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-slate-800">
+                {getUserName(employeeToDelete.user)}
+              </span>
+              ?
+            </p>
 
-      <div className="mt-6 flex justify-end gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setShowDeleteModal(false);
-            setEmployeeToDelete(null);
-          }}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Cancel
-        </button>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setEmployeeToDelete(null);
+                }}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
 
-        <button
-          type="button"
-          onClick={() => handleDelete(employeeToDelete.id)}
-          className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-        >
-          Delete
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => handleDelete(employeeToDelete.id)}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {actionLoading ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}{showStatusModal && employeeForStatus && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 className="text-xl font-semibold text-slate-800">
+              {employeeForStatus.is_active
+                ? "Deactivate Employee"
+                : "Rehire Employee"}
+            </h2>
 
-{showStatusModal && employeeForStatus && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-      <h2 className="text-xl font-semibold text-slate-800">
-        {employeeForStatus.is_active
-          ? "Deactivate Employee"
-          : "Rehire Employee"}
-      </h2>
+            <p className="mt-3 text-sm text-slate-600">
+              Are you sure you want to{" "}
+              <span className="font-semibold">
+                {employeeForStatus.is_active
+                  ? "deactivate"
+                  : "rehire"}
+              </span>{" "}
+              <span className="font-semibold text-slate-800">
+                {getUserName(employeeForStatus.user)}
+              </span>
+              ?
+              {employeeForStatus.is_active && (
+                <> This employee will no longer be considered active.</>
+              )}
+            </p>
 
-      <p className="mt-3 text-sm text-slate-600">
-        Are you sure you want to{" "}
-        <span className="font-semibold">
-          {employeeForStatus.is_active ? "deactivate" : "rehire"}
-        </span>{" "}
-        <span className="font-semibold text-slate-800">
-          {getUserName(employeeForStatus.user)}
-        </span>
-        ?
-        {employeeForStatus.is_active && (
-          <>
-            {" "}
-            This employee will no longer be considered an active employee.
-          </>
-        )}
-      </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => {
+                  setShowStatusModal(false);
+                  setEmployeeForStatus(null);
+                }}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
 
-      <div className="mt-6 flex justify-end gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setShowStatusModal(false);
-            setEmployeeForStatus(null);
-          }}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Cancel
-        </button>
-
-        <button
-          type="button"
-          onClick={async () => {
-            await toggleEmployeeStatus(employeeForStatus.id);
-            setShowStatusModal(false);
-            setEmployeeForStatus(null);
-          }}
-          className={`rounded-lg px-4 py-2 text-sm font-medium text-white ${
-            employeeForStatus.is_active
-              ? "bg-amber-600 hover:bg-amber-700"
-              : "bg-emerald-600 hover:bg-emerald-700"
-          }`}
-        >
-          {employeeForStatus.is_active ? "Deactivate" : "Rehire"}
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() =>
+                  toggleEmployeeStatus(employeeForStatus.id)
+                }
+                className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
+                  employeeForStatus.is_active
+                    ? "bg-amber-600 hover:bg-amber-700"
+                    : "bg-emerald-600 hover:bg-emerald-700"
+                }`}
+              >
+                {actionLoading
+                  ? "Please wait..."
+                  : employeeForStatus.is_active
+                    ? "Deactivate"
+                    : "Rehire"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

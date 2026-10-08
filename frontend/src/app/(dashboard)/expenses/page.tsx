@@ -47,8 +47,12 @@ export default function ExpensesPage() {
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
-
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+
+  // Search & Filter
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [paymentFilter, setPaymentFilter] = useState("ALL");
 
   async function loadExpenses() {
     try {
@@ -160,11 +164,11 @@ export default function ExpensesPage() {
         method: "DELETE",
       });
 
-      setDeleteId(null);
-
-      await loadExpenses();
+      setDeleteId(null);await loadExpenses();
     } catch (error) {
-      console.error(error);if (error instanceof Error) {
+      console.error(error);
+
+      if (error instanceof Error) {
         setError(error.message);
       } else {
         setError("Failed to delete expense.");
@@ -175,7 +179,10 @@ export default function ExpensesPage() {
   }
 
   function formatCategory(value: string) {
-    const item = categories.find((category) => category.value === value);
+    const item = categories.find(
+      (category) => category.value === value
+    );
+
     return item ? item.label : value;
   }
 
@@ -186,6 +193,28 @@ export default function ExpensesPage() {
 
     return item ? item.label : value;
   }
+
+  const filteredExpenses = expenses.filter((expense) => {
+    const searchText = search.toLowerCase();
+
+    const matchesSearch =
+      expense.title.toLowerCase().includes(searchText) ||
+      expense.description?.toLowerCase().includes(searchText);
+
+    const matchesCategory =
+      categoryFilter === "ALL" ||
+      expense.category === categoryFilter;
+
+    const matchesPayment =
+      paymentFilter === "ALL" ||
+      expense.payment_method === paymentFilter;
+
+    return (
+      matchesSearch &&
+      matchesCategory &&
+      matchesPayment
+    );
+  });
 
   const totalExpenses = expenses.reduce(
     (total, expense) => total + Number(expense.amount),
@@ -218,10 +247,12 @@ export default function ExpensesPage() {
       </div>
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
-        <p className="text-sm text-slate-500">Total Expenses</p>
+        <p className="text-sm text-slate-500">
+          Total Expenses
+        </p>
 
         <p className="mt-2 text-2xl font-bold text-slate-800">
-          {totalExpenses.toLocaleString()} 
+          {totalExpenses.toLocaleString()}
         </p>
       </div>
 
@@ -272,8 +303,7 @@ export default function ExpensesPage() {
 
               <input
                 type="number"
-                min="0"
-                step="0.01"
+                min="0"step="0.01"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
@@ -289,7 +319,8 @@ export default function ExpensesPage() {
               <select
                 value={category}
                 onChange={(event) => setCategory(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500">
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
+              >
                 {categories.map((item) => (
                   <option key={item.value} value={item.value}>
                     {item.label}
@@ -367,96 +398,153 @@ export default function ExpensesPage() {
           <div className="p-6 text-sm text-slate-500">
             Loading expenses...
           </div>
-        ) : expenses.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">
-            No expenses found.
-          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
-              <thead className="border-b border-slate-200 bg-slate-50">
-                <tr>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
-                    Title
-                  </th>
+          <>
+            <div className="border-b border-slate-200 p-4">
+              <div className="grid gap-3 md:grid-cols-3">
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search by title or description..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+                /><select
+                  value={categoryFilter}
+                  onChange={(event) =>
+                    setCategoryFilter(event.target.value)
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+                >
+                  <option value="ALL">All Categories</option>
 
-                  <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
-                    Category
-                  </th>
+                  {categories.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
 
-                  <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
-                    Amount
-                  </th>
+                <select
+                  value={paymentFilter}
+                  onChange={(event) =>
+                    setPaymentFilter(event.target.value)
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+                >
+                  <option value="ALL">All Payment Methods</option>
 
-                  <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
-                    Payment
-                  </th>
+                  {paymentMethods.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-                  <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
-                    Date
-                  </th>
+            {filteredExpenses.length === 0 ? (
+              <div className="p-6 text-sm text-slate-500">
+                No expenses found.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[900px] text-left">
+                  <thead className="border-b border-slate-200 bg-slate-50">
+                    <tr>
+                      <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
+                        Title
+                      </th>
 
-                  <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
-                    Actions
-                  </th>
-                </tr>
-              </thead><tbody className="divide-y divide-slate-100">
-                {expenses.map((expense) => (
-                  <tr key={expense.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-4">
-                      <div className="font-medium text-slate-800">
-                        {expense.title}
-                      </div>
+                      <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
+                        Category
+                      </th>
 
-                      {expense.description && (
-                        <div className="mt-1 text-xs text-slate-500">
-                          {expense.description}
-                        </div>
-                      )}
-                    </td>
+                      <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
+                        Amount
+                      </th>
 
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {formatCategory(expense.category)}
-                    </td>
+                      <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
+                        Payment
+                      </th>
 
-                    <td className="px-4 py-4 text-sm font-semibold text-slate-800">
-                      {Number(expense.amount).toLocaleString()}
-                    </td>
+                      <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
+                        Date
+                      </th>
 
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {formatPaymentMethod(expense.payment_method)}
-                    </td>
+                      <th className="px-4 py-3 text-xs font-semibold uppercase text-slate-500">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
 
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {expense.expense_date}
-                    </td>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredExpenses.map((expense) => (
+                      <tr
+                        key={expense.id}
+                        className="hover:bg-slate-50"
+                      >
+                        <td className="px-4 py-4">
+                          <div className="font-medium text-slate-800">
+                            {expense.title}
+                          </div>
 
-                    <td className="px-4 py-4">
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          disabled={actionLoading === expense.id}
-                          onClick={() => startEdit(expense)}
-                          className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-300 disabled:opacity-50"
-                        >
-                          Edit
-                        </button>
+                          {expense.description && (
+                            <div className="mt-1 text-xs text-slate-500">
+                              {expense.description}
+                            </div>
+                          )}
+                        </td>
 
-                        <button
-                          type="button"
-                          disabled={actionLoading === expense.id}
-                          onClick={() => setDeleteId(expense.id)}
-                          className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        <td className="px-4 py-4 text-sm text-slate-600">
+                          {formatCategory(expense.category)}
+                        </td>
+
+                        <td className="px-4 py-4 text-sm font-semibold text-slate-800">
+                          {Number(expense.amount).toLocaleString()}
+                        </td>
+
+                        <td className="px-4 py-4 text-sm text-slate-600">
+                          {formatPaymentMethod(
+                            expense.payment_method
+                          )}
+                        </td><td className="px-4 py-4 text-sm text-slate-600">
+                          {expense.expense_date}
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={
+                                actionLoading === expense.id
+                              }
+                              onClick={() => startEdit(expense)}
+                              className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-300 disabled:opacity-50"
+                            >
+                              Edit
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={
+                                actionLoading === expense.id
+                              }
+                              onClick={() =>
+                                setDeleteId(expense.id)
+                              }
+                              className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </div>
 

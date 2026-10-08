@@ -37,7 +37,13 @@ export default function PurchasingPage() {
   const [quantity, setQuantity] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
   const [reason, setReason] = useState("");
-  const [rejectPurchaseId, setRejectPurchaseId] = useState<number | null>(null);
+  const [rejectPurchaseId, setRejectPurchaseId] = useState<number | null>(
+    null
+  );
+
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [priorityFilter, setPriorityFilter] = useState("ALL");
 
   function getItemName(itemId: number) {
     const item = inventoryItems.find((item) => item.id === itemId);
@@ -160,7 +166,29 @@ export default function PurchasingPage() {
     } finally {
       setActionLoading(null);
     }
-  }
+  }const filteredPurchases = purchases.filter((purchase) => {
+    const itemName = getItemName(purchase.item).toLowerCase();
+    const reasonText = purchase.reason?.toLowerCase() || "";
+    const searchText = search.toLowerCase();
+
+    const matchesSearch =
+      itemName.includes(searchText) ||
+      reasonText.includes(searchText);
+
+    const matchesStatus =
+      statusFilter === "ALL" ||
+      purchase.status === statusFilter;
+
+    const matchesPriority =
+      priorityFilter === "ALL" ||
+      purchase.priority === priorityFilter;
+
+    return (
+      matchesSearch &&
+      matchesStatus &&
+      matchesPriority
+    );
+  });
 
   useEffect(() => {
     loadData();
@@ -172,7 +200,9 @@ export default function PurchasingPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">
             Purchasing
-          </h1><p className="mt-1 text-sm text-slate-500">
+          </h1>
+
+          <p className="mt-1 text-sm text-slate-500">
             Manage hotel purchase requests.
           </p>
         </div>
@@ -194,41 +224,45 @@ export default function PurchasingPage() {
           {error}
         </div>
       )}
+
       {rejectPurchaseId !== null && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-    <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-      <h2 className="text-lg font-semibold text-slate-900">
-        Reject Purchase Request
-      </h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-slate-900">
+              Reject Purchase Request
+            </h2>
 
-      <p className="mt-2 text-sm text-slate-600">
-        Are you sure you want to reject this purchase request?
-      </p>
+            <p className="mt-2 text-sm text-slate-600">
+              Are you sure you want to reject this purchase request?
+            </p>
 
-      <div className="mt-6 flex justify-end gap-3">
-        <button
-          type="button"
-          onClick={() => setRejectPurchaseId(null)}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Cancel
-        </button>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setRejectPurchaseId(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
 
-        <button
-          type="button"
-          disabled={actionLoading === rejectPurchaseId}
-          onClick={async () => {
-            await handlePurchaseAction(rejectPurchaseId, "reject");
-            setRejectPurchaseId(null);
-          }}
-          className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-        >
-          Confirm Reject
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+              <button
+                type="button"
+                disabled={actionLoading === rejectPurchaseId}
+                onClick={async () => {
+                  await handlePurchaseAction(
+                    rejectPurchaseId,
+                    "reject"
+                  );
+                  setRejectPurchaseId(null);
+                }}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                Confirm Reject
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showForm && (
         <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6">
@@ -260,9 +294,7 @@ export default function PurchasingPage() {
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">
                 Quantity
-              </label>
-
-              <input
+              </label><input
                 type="number"
                 min="0.01"
                 step="0.01"
@@ -332,8 +364,51 @@ export default function PurchasingPage() {
         <p className="mt-6 text-sm text-slate-500">
           Loading...
         </p>
-      )}{!loading && !error && (
+      )}
+
+      {!loading && !error && (
         <div className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
+
+          {/* Search & Filters */}
+          <div className="border-b border-slate-200 p-4">
+            <div className="grid gap-3 md:grid-cols-3">
+              <input
+                type="text"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search by item or reason..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+
+              <select
+                value={statusFilter}
+                onChange={(event) =>
+                  setStatusFilter(event.target.value)
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="PENDING">Pending</option>
+                <option value="APPROVED">Approved</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="COMPLETED">Completed</option>
+              </select>
+
+              <select
+                value={priorityFilter}
+                onChange={(event) =>
+                  setPriorityFilter(event.target.value)
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="ALL">All Priorities</option><option value="LOW">Low</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+                <option value="URGENT">Urgent</option>
+              </select>
+            </div>
+          </div>
+
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead className="border-b border-slate-200 bg-slate-50">
@@ -369,7 +444,7 @@ export default function PurchasingPage() {
               </thead>
 
               <tbody>
-                {purchases.map((purchase) => (
+                {filteredPurchases.map((purchase) => (
                   <tr
                     key={purchase.id}
                     className="border-b border-slate-100 last:border-b-0"
@@ -395,7 +470,9 @@ export default function PurchasingPage() {
                     </td>
 
                     <td className="px-4 py-4 text-sm text-slate-600">
-                      {new Date(purchase.created_at).toLocaleDateString()}
+                      {new Date(
+                        purchase.created_at
+                      ).toLocaleDateString()}
                     </td>
 
                     <td className="px-4 py-4">
@@ -404,7 +481,9 @@ export default function PurchasingPage() {
                           <>
                             <button
                               type="button"
-                              disabled={actionLoading === purchase.id}
+                              disabled={
+                                actionLoading === purchase.id
+                              }
                               onClick={() =>
                                 handlePurchaseAction(
                                   purchase.id,
@@ -418,17 +497,24 @@ export default function PurchasingPage() {
 
                             <button
                               type="button"
-                              disabled={actionLoading === purchase.id}
-                              onClick={() => setRejectPurchaseId(purchase.id)}
+                              disabled={
+                                actionLoading === purchase.id
+                              }
+                              onClick={() =>setRejectPurchaseId(purchase.id)
+                              }
                               className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 disabled:opacity-50"
                             >
                               Reject
                             </button>
                           </>
-                        )}{purchase.status === "APPROVED" && (
+                        )}
+
+                        {purchase.status === "APPROVED" && (
                           <button
                             type="button"
-                            disabled={actionLoading === purchase.id}
+                            disabled={
+                              actionLoading === purchase.id
+                            }
                             onClick={() =>
                               handlePurchaseAction(
                                 purchase.id,
@@ -460,7 +546,7 @@ export default function PurchasingPage() {
             </table>
           </div>
 
-          {purchases.length === 0 && (
+          {filteredPurchases.length === 0 && (
             <div className="px-6 py-10 text-center text-sm text-slate-500">
               No purchase requests found.
             </div>
