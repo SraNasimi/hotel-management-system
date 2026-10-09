@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 
 type Review = {
@@ -27,6 +29,34 @@ type User = {
 };
 
 export default function ReviewsPage() {
+  const router = useRouter();
+
+  const [accessChecked, setAccessChecked] = useState(false);
+
+  useEffect(() => {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    try {
+      const decoded = jwtDecode<{ role?: string }>(token);
+
+      if (
+        decoded.role !== "MANAGER" &&
+        decoded.role !== "RECEPTION"
+      ) {
+        router.replace("/dashboard");
+        return;
+      }
+
+      setAccessChecked(true);
+    } catch {
+      router.replace("/login");
+    }
+  }, [router]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [users, setUsers] = useState<User[]>([]);
 
@@ -230,6 +260,9 @@ export default function ReviewsPage() {
         return role;
     }
   };
+  if (!accessChecked) {
+    return null;
+  }
 
   return (
     <div className="p-6">
