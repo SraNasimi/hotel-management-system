@@ -2,15 +2,46 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import BasePermission
 
 from .models import Task
 from .serializers import TaskSerializer
-from users.permissions import IsManagerOrAssignedEmployee
 
+class TaskPermission(BasePermission):
+    """
+    Managers can manage all tasks.
+    Reception, housekeeping, and inventory employees can access
+    only their assigned tasks.
+    Maintenance employees cannot access the Tasks API.
+    """
+
+    allowed_roles = {
+        "MANAGER",
+        "RECEPTION",
+        "HOUSEKEEPING",
+        "INVENTORY",
+    }
+
+    def has_permission(self, request, view):
+        user = request.user
+
+        return bool(
+            user
+            and user.is_authenticated
+            and user.role in self.allowed_roles
+        )
+
+    def has_object_permission(self, request, view, obj):
+        user = request.user
+
+        return bool(
+            user.role == "MANAGER"
+            or obj.assigned_to_id == user.id
+        )
 
 class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskSerializer
-    permission_classes = [IsManagerOrAssignedEmployee]
+    permission_classes = [TaskPermission]
 
     def get_queryset(self):
         user = self.request.user
@@ -83,6 +114,4 @@ class TaskViewSet(viewsets.ModelViewSet):
         if task.status != Task.Status.COMPLETED:
             task.complete_task(actor=request.user)
 
-        return Response(
-            TaskSerializer(task).data
-        )
+        return Response(TaskSerializer(task).data)

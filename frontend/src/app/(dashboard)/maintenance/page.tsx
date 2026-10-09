@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 
 interface Room {
@@ -49,8 +50,32 @@ interface MaintenanceTicket {
 }
 
 type MaintenanceTab = "ACTIVE" | "HISTORY";
+type UserRole = "MANAGER" | "MAINTENANCE" | string;
+
+interface DecodedToken {
+  role?: string;
+}
+
+function getList<T>(data: unknown): T[] {
+  if (Array.isArray(data)) {
+    return data as T[];
+  }
+
+  if (
+    data !== null &&
+    typeof data === "object" &&
+    "results" in data &&
+    Array.isArray(data.results)
+  ) {
+    return data.results as T[];
+  }
+
+  return [];
+}
 
 export default function MaintenancePage() {
+  const [currentRole, setCurrentRole] = useState<UserRole | null>(null);
+
   const [tickets, setTickets] = useState<MaintenanceTicket[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -67,13 +92,11 @@ export default function MaintenancePage() {
   const [activeTab, setActiveTab] =
     useState<MaintenanceTab>("ACTIVE");
 
-  // Search & Filter
   const [showFilters, setShowFilters] = useState(false);
   const [roomFilter, setRoomFilter] = useState("");
   const [assetFilter, setAssetFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
 
-  // Create form
   const [room, setRoom] = useState("");
   const [asset, setAsset] = useState("");
   const [skill, setSkill] = useState("");
@@ -81,6 +104,95 @@ export default function MaintenancePage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
+
+  const isManager = currentRole === "MANAGER";
+  const isMaintenance = currentRole === "MAINTENANCE";
+  const hasPageAccess = isManager || isMaintenance;
+
+  // Read the current user's role from the access token.
+  useEffect(() => {
+    try {
+      const token = localStorage.getItem("access_token");
+
+      if (!token) {
+        setCurrentRole("UNAUTHENTICATED");
+        setLoading(false);
+        return;
+      }
+
+      const decoded = jwtDecode<DecodedToken>(token);
+
+      setCurrentRole(decoded.role ?? "UNKNOWN");
+    } catch {
+      setCurrentRole("UNKNOWN");
+      setLoading(false);
+    }
+  }, []);
+
+  // Load only the data the current role is allowed to request.
+  async function loadData() {
+    if (!hasPageAccess) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError("");
+
+      const ticketRequest = apiFetch("/maintenance/");
+      const roomRequest = apiFetch("/rooms/");
+      const skillRequest = apiFetch("/users/maintenance-skills/");
+
+      const [ticketsData, roomsData, skillsData] =
+        await Promise.all([
+          ticketRequest,
+          roomRequest,
+          skillRequest,
+        ]);
+
+      setTickets(getList<MaintenanceTicket>(ticketsData));
+      setRooms(getList<Room>(roomsData));
+      setSkills(getList<Skill>(skillsData));
+
+      if (isManager) {
+        const [assetsData, employeesData] = await Promise.all([
+          apiFetch("/assets/"),
+          apiFetch("/users/"),
+        ]);
+
+        setAssets(getList<Asset>(assetsData));const employeeList = getList<Employee>(employeesData);
+
+        setEmployees(
+          employeeList.filter(
+            (user) =>
+              user.role === "MAINTENANCE" &&
+              user.is_active
+          )
+        );
+      } else {
+        // Maintenance employees do not need manager-only data.
+        setAssets([]);
+        setEmployees([]);
+      }
+    } catch (err) {
+      console.error(err);
+      setError("Failed to load maintenance data. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (currentRole === null) {
+      return;
+    }
+
+    if (currentRole === "MANAGER" || currentRole === "MAINTENANCE") {
+      void loadData();
+    } else {
+      setLoading(false);
+    }
+  }, [currentRole]);
 
   const selectedRoomId = room ? Number(room) : null;
 
@@ -90,56 +202,13 @@ export default function MaintenancePage() {
       item.room === selectedRoomId
   );
 
-  async function loadData() {
-    try {
-      setLoading(true);
-      setError("");
-
-      const [
-        ticketsData,
-        roomsData,
-        assetsData,
-        skillsData,
-        employeesData,
-      ] = await Promise.all([
-        apiFetch("/maintenance/"),
-        apiFetch("/rooms/"),
-        apiFetch("/assets/"),
-        apiFetch("/users/maintenance-skills/"),
-        apiFetch("/users/"),
-      ]);
-
-      setTickets(ticketsData.results ?? ticketsData);
-      setRooms(roomsData.results ?? roomsData);
-      setAssets(assetsData.results ?? assetsData);
-      setSkills(skillsData.results ?? skillsData);
-
-      const employeeList =
-        employeesData.results ?? employeesData;
-
-      setEmployees(
-        employeeList.filter(
-          (user: Employee) =>
-            user.role === "MAINTENANCE" &&
-            user.is_active
-        )
-      );
-    } catch (error) {
-      console.error(error);
-      setError("Failed to load maintenance data.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  async function handleCreate(
-    event: React.FormEvent
-  ) {
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (!isManager) {
+      setError("You do not have permission to create maintenance tickets.");
+      return;
+    }
 
     try {
       setCreating(true);
@@ -152,9 +221,7 @@ export default function MaintenancePage() {
           room: Number(room),
           asset: asset ? Number(asset) : null,
           skill: skill ? Number(skill) : null,
-          assigned_to: assignedTo
-            ? Number(assignedTo)
-            : null,
+          assigned_to: assignedTo ? Number(assignedTo) : null,
           title,
           description,
           priority,
@@ -167,15 +234,13 @@ export default function MaintenancePage() {
       setAssignedTo("");
       setTitle("");
       setDescription("");
-      setPriority("MEDIUM");setSuccess(
-        "Maintenance ticket created successfully."
-      );
-
+      setPriority("MEDIUM");
       setShowCreateForm(false);
+      setSuccess("Maintenance ticket created successfully.");
 
       await loadData();
-    } catch (error) {
-      console.error(error);
+    } catch (err) {
+      console.error(err);
       setError("Failed to create maintenance ticket.");
     } finally {
       setCreating(false);
@@ -183,53 +248,66 @@ export default function MaintenancePage() {
   }
 
   async function handleStart(id: number) {
+    if (!hasPageAccess) {
+      return;
+    }
+
     try {
       setError("");
+      setSuccess("");
 
       await apiFetch(`/maintenance/${id}/start/`, {
         method: "POST",
       });
 
+      setSuccess("Maintenance ticket started.");
       await loadData();
-    } catch (error) {
-      console.error(error);
-      setError(
-        "Failed to start maintenance ticket."
-      );
+    } catch (err) {
+      console.error(err);
+      setError("Failed to start maintenance ticket.");
     }
   }
 
   async function handleResolve(id: number) {
+    if (!hasPageAccess) {
+      return;
+    }
+
     try {
       setError("");
+      setSuccess("");
 
       await apiFetch(`/maintenance/${id}/resolve/`, {
         method: "POST",
       });
 
+      setSuccess("Maintenance ticket resolved.");
       await loadData();
-    } catch (error) {
-      console.error(error);
-      setError(
-        "Failed to resolve maintenance ticket."
-      );
+    } catch (err) {
+      console.error(err);
+      setError("Failed to resolve maintenance ticket.");
     }
   }
 
   async function handleClose(id: number) {
+    if (!isManager) {
+      setError("Only the manager can close maintenance tickets.");
+      return;
+    }
+
     try {
       setError("");
+      setSuccess("");
 
       await apiFetch(`/maintenance/${id}/close/`, {
         method: "POST",
       });
 
+      setSuccess("Maintenance ticket closed.");
       await loadData();
-    } catch (error) {
-      console.error(error);
-      setError(
-        "Failed to close maintenance ticket."
-      );
+    } catch (err) {
+      console.error(err);
+      setError("Failed to close maintenance ticket.");
     }
   }
 
@@ -245,42 +323,35 @@ export default function MaintenancePage() {
   );
 
   const displayedTickets = useMemo(() => {
-  const source =
-    activeTab === "ACTIVE"
-      ? activeTickets
-      : historyTickets;
+    const source =
+      activeTab === "ACTIVE"
+        ? activeTickets
+        : historyTickets;
 
-  return source.filter((ticket) => {
-    const matchesRoom =
-      !roomFilter ||
-      String(ticket.room) === roomFilter;
+    return source.filter((ticket) => {
+      const matchesRoom =
+        !roomFilter ||
+        String(ticket.room) === roomFilter;
 
-    const matchesAsset =
-      !assetFilter ||
-      String(ticket.asset) === assetFilter;
+      const matchesAsset =
+        !assetFilter ||
+        String(ticket.asset) === assetFilter;const matchesDate =
+        !dateFilter ||
+        (
+          activeTab === "ACTIVE"
+            ? ticket.created_at.startsWith(dateFilter)
+            : ticket.resolved_at?.startsWith(dateFilter)
+        );
 
-    const matchesDate =
-      !dateFilter ||
-      (
-        activeTab === "ACTIVE"
-          ? ticket.created_at.startsWith(dateFilter)
-          : ticket.resolved_at?.startsWith(dateFilter)
-      );
-
-    return (
-      matchesRoom &&
-      matchesAsset &&
-      matchesDate
-    );
-  });
-}, [
-  activeTab,
-  activeTickets,
-  historyTickets,
-  roomFilter,
-  assetFilter,
-  dateFilter,
-]);
+      return matchesRoom && matchesAsset && matchesDate;
+    });
+  }, [
+    activeTab,
+    tickets,
+    roomFilter,
+    assetFilter,
+    dateFilter,
+  ]);
 
   const hasFilters =
     Boolean(roomFilter) ||
@@ -293,6 +364,8 @@ export default function MaintenancePage() {
     setDateFilter("");
   }
 
+  // The asset filter uses assets referenced by the loaded tickets.
+  // This also works for Maintenance employees without calling /assets/.
   const filterAssets = useMemo(() => {
     return Array.from(
       new Map(
@@ -309,20 +382,41 @@ export default function MaintenancePage() {
     );
   }, [tickets]);
 
-  function formatDateTime(
-    value: string | null
-  ) {
-    if (!value) return "-";
+  function formatDateTime(value: string | null) {
+    if (!value) {
+      return "-";
+    }
 
-    return new Date(value).toLocaleString(
-      "en-US",
-      {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }
+    return new Date(value).toLocaleString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  if (loading || currentRole === null) {
+    return (
+      <main className="p-6">
+        <p className="text-sm text-slate-500">
+          Loading maintenance data...
+        </p>
+      </main>
+    );
+  }
+
+  if (!hasPageAccess) {
+    return (
+      <main className="p-6">
+        <h1 className="text-2xl font-semibold text-slate-900">
+          Maintenance
+        </h1>
+
+        <div className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          You do not have permission to access this page.
+        </div>
+      </main>
     );
   }
 
@@ -336,37 +430,43 @@ export default function MaintenancePage() {
           </h1>
 
           <p className="mt-1 text-sm text-slate-500">
-            Manage hotel maintenance tickets.
+            {isManager
+              ? "Manage hotel maintenance tickets."
+              : "View and work on your assigned maintenance tickets."}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowCreateForm((current) => !current);
-            setError("");
-            setSuccess("");
-          }}
-          className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          {showCreateForm
-            ? "Close Form"
-            : "+ New Maintenance Ticket"}
-        </button>
+        {isManager && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowCreateForm((current) => !current);
+              setError("");
+              setSuccess("");
+            }}
+            className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            {showCreateForm
+              ? "Close Form"
+              : "+ New Maintenance Ticket"}
+          </button>
+        )}
       </div>
 
       {error && (
         <div className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
         </div>
-      )}{success && (
+      )}
+
+      {success && (
         <div className="mt-6 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           {success}
         </div>
       )}
 
-      {/* Create Ticket */}
-      {showCreateForm && (
+      {/* Create Ticket: Manager only */}
+      {isManager && showCreateForm && (
         <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-semibold text-slate-900">
             Create Maintenance Ticket
@@ -376,7 +476,6 @@ export default function MaintenancePage() {
             onSubmit={handleCreate}
             className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2"
           >
-            {/* Room */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Room
@@ -384,29 +483,22 @@ export default function MaintenancePage() {
 
               <select
                 value={room}
-                onChange={(e) => {
-                  setRoom(e.target.value);
+                onChange={(e) => {setRoom(e.target.value);
                   setAsset("");
                 }}
                 required
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
-                <option value="">
-                  Select room
-                </option>
+                <option value="">Select room</option>
 
                 {rooms.map((item) => (
-                  <option
-                    key={item.id}
-                    value={item.id}
-                  >
+                  <option key={item.id} value={item.id}>
                     Room {item.number}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Asset */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Asset
@@ -414,27 +506,19 @@ export default function MaintenancePage() {
 
               <select
                 value={asset}
-                onChange={(e) =>
-                  setAsset(e.target.value)
-                }
+                onChange={(e) => setAsset(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
-                <option value="">
-                  No specific asset
-                </option>
+                <option value="">No specific asset</option>
 
                 {filteredAssets.map((item) => (
-                  <option
-                    key={item.id}
-                    value={item.id}
-                  >
+                  <option key={item.id} value={item.id}>
                     {item.code} — {item.name}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Skill */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Maintenance Skill
@@ -442,27 +526,19 @@ export default function MaintenancePage() {
 
               <select
                 value={skill}
-                onChange={(e) =>
-                  setSkill(e.target.value)
-                }
+                onChange={(e) => setSkill(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
-                <option value="">
-                  Select skill
-                </option>
+                <option value="">Select skill</option>
 
                 {skills.map((item) => (
-                  <option
-                    key={item.id}
-                    value={item.id}
-                  >
+                  <option key={item.id} value={item.id}>
                     {item.name}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Employee */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Assign To
@@ -470,28 +546,21 @@ export default function MaintenancePage() {
 
               <select
                 value={assignedTo}
-                onChange={(e) =>
-                  setAssignedTo(e.target.value)
-                }
+                onChange={(e) => setAssignedTo(e.target.value)}
                 required
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
-                <option value="">
-                  Select employee
-                </option>
+                <option value="">Select employee</option>
 
                 {employees.map((employee) => (
-                  <option
-                    key={employee.id}
-                    value={employee.id}
-                  >
-                    {employee.first_name}{" "}
-                    {employee.last_name} (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.first_name} {employee.last_name} (
                     {employee.username})
                   </option>
                 ))}
               </select>
-            </div>{/* Title */}
+            </div>
+
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Title
@@ -500,16 +569,13 @@ export default function MaintenancePage() {
               <input
                 type="text"
                 value={title}
-                onChange={(e) =>
-                  setTitle(e.target.value)
-                }
+                onChange={(e) => setTitle(e.target.value)}
                 required
                 placeholder="e.g. AC not working"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               />
             </div>
 
-            {/* Priority */}
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Priority
@@ -517,31 +583,22 @@ export default function MaintenancePage() {
 
               <select
                 value={priority}
-                onChange={(e) =>
-                  setPriority(e.target.value)
-                }
+                onChange={(e) => setPriority(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
                 <option value="LOW">Low</option>
                 <option value="MEDIUM">Medium</option>
                 <option value="HIGH">High</option>
-                <option value="URGENT">
-                  Urgent
-                </option>
+                <option value="URGENT">Urgent</option>
               </select>
             </div>
 
-            {/* Description */}
             <div className="md:col-span-2">
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Description
-              </label>
-
-              <textarea
+              </label><textarea
                 value={description}
-                onChange={(e) =>
-                  setDescription(e.target.value)
-                }
+                onChange={(e) => setDescription(e.target.value)}
                 required
                 rows={4}
                 placeholder="Describe the maintenance problem..."
@@ -549,23 +606,18 @@ export default function MaintenancePage() {
               />
             </div>
 
-            {/* Submit */}
             <div className="flex gap-3 md:col-span-2">
               <button
                 type="submit"
                 disabled={creating}
                 className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {creating
-                  ? "Creating..."
-                  : "Create Ticket"}
+                {creating ? "Creating..." : "Create Ticket"}
               </button>
 
               <button
                 type="button"
-                onClick={() =>
-                  setShowCreateForm(false)
-                }
+                onClick={() => setShowCreateForm(false)}
                 className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Cancel
@@ -606,13 +658,13 @@ export default function MaintenancePage() {
             {historyTickets.length}
           </span>
         </button>
-      </div>{/* Search & Filter */}
+      </div>
+
+      {/* Search & Filter */}
       <div className="mt-6 rounded-xl border border-slate-200 bg-white">
         <button
           type="button"
-          onClick={() =>
-            setShowFilters((current) => !current)
-          }
+          onClick={() => setShowFilters((current) => !current)}
           className="flex w-full items-center justify-between px-5 py-4 text-left"
         >
           <div className="flex items-center gap-2">
@@ -635,7 +687,6 @@ export default function MaintenancePage() {
         {showFilters && (
           <div className="border-t border-slate-100 px-5 py-5">
             <div className="grid gap-4 md:grid-cols-3">
-              {/* Room */}
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-600">
                   Room
@@ -643,55 +694,37 @@ export default function MaintenancePage() {
 
                 <select
                   value={roomFilter}
-                  onChange={(e) =>
-                    setRoomFilter(e.target.value)
-                  }
+                  onChange={(e) => setRoomFilter(e.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                 >
-                  <option value="">
-                    All Rooms
-                  </option>
+                  <option value="">All Rooms</option>
 
                   {rooms.map((item) => (
-                    <option
-                      key={item.id}
-                      value={item.id}
-                    >
+                    <option key={item.id} value={item.id}>
                       Room {item.number}
                     </option>
                   ))}
                 </select>
-              </div>
-
-              {/* Asset */}
-              <div>
+              </div><div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-600">
                   Asset
                 </label>
 
                 <select
                   value={assetFilter}
-                  onChange={(e) =>
-                    setAssetFilter(e.target.value)
-                  }
+                  onChange={(e) => setAssetFilter(e.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                 >
-                  <option value="">
-                    All Assets
-                  </option>
+                  <option value="">All Assets</option>
 
                   {filterAssets.map((item) => (
-                    <option
-                      key={item.id}
-                      value={item.id}
-                    >
+                    <option key={item.id} value={item.id}>
                       {item.name}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Date */}
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-600">
                   Date
@@ -700,9 +733,7 @@ export default function MaintenancePage() {
                 <input
                   type="date"
                   value={dateFilter}
-                  onChange={(e) =>
-                    setDateFilter(e.target.value)
-                  }
+                  onChange={(e) => setDateFilter(e.target.value)}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                 />
               </div>
@@ -721,7 +752,9 @@ export default function MaintenancePage() {
             )}
           </div>
         )}
-      </div>{/* Tickets */}
+      </div>
+
+      {/* Tickets */}
       {loading ? (
         <p className="mt-6 text-sm text-slate-500">
           Loading...
@@ -744,44 +777,32 @@ export default function MaintenancePage() {
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
                       Room
                     </th>
-
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
                       Title
                     </th>
-
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
                       Asset
                     </th>
-
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
                       Skill
                     </th>
-
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
                       Priority
                     </th>
-
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
                       Status
                     </th>
-
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
                       Assigned To
                     </th>
-
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
                       Created
                     </th>
-
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      {activeTab === "ACTIVE"
-                        ? "Actions"
-                        : "Completed"}
+                      {activeTab === "ACTIVE" ? "Actions" : "Completed"}
                     </th>
                   </tr>
-                </thead>
-
-                <tbody>
+                </thead><tbody>
                   {displayedTickets.map((ticket) => (
                     <tr
                       key={ticket.id}
@@ -821,62 +842,60 @@ export default function MaintenancePage() {
 
                       <td className="px-4 py-4 text-sm text-slate-600">
                         {ticket.status}
-                      </td><td className="px-4 py-4 text-sm text-slate-600">
-                        {ticket.assigned_to_name ||
-                          "Not assigned"}
                       </td>
 
-                      <td className="px-4 py-4 text-sm text-slate-600 whitespace-nowrap">
-                        {formatDateTime(
-                          ticket.created_at
+                      <td className="px-4 py-4 text-sm text-slate-600">
+                        {ticket.assigned_to_name || "Not assigned"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+                        {formatDateTime(ticket.created_at)}
+                      </td>
+
+                      <td className="px-4 py-4">
+                        {activeTab === "ACTIVE" ? (
+                          <div className="flex gap-2">
+                            {ticket.status === "OPEN" && (
+                              <button
+                                type="button"
+                                onClick={() => handleStart(ticket.id)}
+                                className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
+                              >
+                                Start
+                              </button>
+                            )}
+
+                            {ticket.status === "IN_PROGRESS" && (
+                              <button
+                                type="button"
+                                onClick={() => handleResolve(ticket.id)}
+                                className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+                              >
+                                Resolve
+                              </button>
+                            )}
+
+                            {isManager && ticket.status === "RESOLVED" && (
+                              <button
+                                type="button"
+                                onClick={() => handleClose(ticket.id)}
+                                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                              >
+                                Close
+                              </button>
+                            )}
+
+                            {isMaintenance && ticket.status === "RESOLVED" && (<span className="whitespace-nowrap text-xs text-slate-500">
+                                Awaiting manager closure
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="whitespace-nowrap text-sm text-slate-600">
+                            {formatDateTime(ticket.resolved_at)}
+                          </span>
                         )}
                       </td>
-
-            <td className="px-4 py-4">
-  {activeTab === "ACTIVE" ? (
-    <div className="flex gap-2">
-      {ticket.status === "OPEN" && (
-        <button
-          type="button"
-          onClick={() =>
-            handleStart(ticket.id)
-          }
-          className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
-        >
-          Start
-        </button>
-      )}
-
-      {ticket.status === "IN_PROGRESS" && (
-        <button
-          type="button"
-          onClick={() =>
-            handleResolve(ticket.id)
-          }
-          className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
-        >
-          Resolve
-        </button>
-      )}
-
-      {ticket.status === "RESOLVED" && (
-        <button
-          type="button"
-          onClick={() =>
-            handleClose(ticket.id)
-          }
-          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-        >
-          Close
-        </button>
-      )}
-    </div>
-  ) : (
-    <span className="whitespace-nowrap text-sm text-slate-600">
-      {formatDateTime(ticket.resolved_at)}
-    </span>
-  )}
-</td>
                     </tr>
                   ))}
                 </tbody>

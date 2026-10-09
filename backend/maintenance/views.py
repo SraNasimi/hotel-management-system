@@ -1,10 +1,10 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.permissions import BasePermission
 
 from .models import MaintenanceTicket
 from .serializers import MaintenanceTicketSerializer
-from users.permissions import IsManagerOrMaintenance
 
 from notifications.services import notify_user
 from notifications.models import Notification
@@ -12,14 +12,48 @@ from notifications.models import Notification
 from hotel_timeline.utils import create_timeline_event
 from hotel_timeline.models import TimelineEvent
 
+class MaintenanceTicketPermission(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+
+        if not user or not user.is_authenticated:
+            return False
+
+        if user.role == "MANAGER":
+            return True
+
+        if user.role == "MAINTENANCE":
+            allowed_actions = {
+                "list",
+                "retrieve",
+                "start",
+                "resolve",
+            }
+
+            return getattr(view, "action", None) in allowed_actions
+
+        return False
 
 class MaintenanceTicketViewSet(viewsets.ModelViewSet):
     queryset = MaintenanceTicket.objects.all().order_by(
-        "-created_at",
-        "-id"
+    "-created_at",
+    "-id"
     )
     serializer_class = MaintenanceTicketSerializer
-    permission_classes = [IsManagerOrMaintenance]
+    permission_classes = [MaintenanceTicketPermission]
+
+    def get_queryset(self):
+        queryset = MaintenanceTicket.objects.all().order_by(
+            "-created_at",
+            "-id"
+        )
+
+        if self.request.user.role == "MAINTENANCE":
+            return queryset.filter(
+                assigned_to=self.request.user
+            )
+
+        return queryset
 
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
@@ -102,8 +136,7 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
 
         if ticket.assigned_to:
             create_timeline_event(
-                title="Maintenance Assigned",
-                description=(
+                title="Maintenance Assigned",description=(
                     f"Maintenance ticket '{ticket.title}' "
                     f"was assigned to "
                     f"{ticket.assigned_to.get_full_name() or ticket.assigned_to.username}."
@@ -112,6 +145,7 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
                 room_number=ticket.room.number,
                 actor=self.request.user,
             )
+
             notify_user(
                 title="Maintenance Assignment",
                 message=(
