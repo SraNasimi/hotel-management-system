@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
+
 import { apiFetch } from "@/lib/api";
 
 interface Room {
@@ -15,6 +21,12 @@ interface Employee {
   last_name: string;
   role: string;
   is_active: boolean;
+}
+
+interface CurrentUser {
+  id: number;
+  username: string;
+  role: string;
 }
 
 interface ChecklistItem {
@@ -43,6 +55,8 @@ export default function HousekeepingPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
 
+  const [userRole, setUserRole] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -53,7 +67,9 @@ export default function HousekeepingPage() {
   const [notes, setNotes] = useState("");
 
   const [checklistTitle, setChecklistTitle] = useState("");
-  const [selectedTask, setSelectedTask] = useState<number | null>(null);
+  const [selectedTask, setSelectedTask] = useState<number | null>(
+    null
+  );
 
   const [activeTab, setActiveTab] =
     useState<HousekeepingTab>("ACTIVE");
@@ -64,42 +80,77 @@ export default function HousekeepingPage() {
   const [assignedToFilter, setAssignedToFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
 
+  const isManager = userRole === "MANAGER";
+  const isHousekeeping = userRole === "HOUSEKEEPING";
+
   async function loadData() {
     try {
       setLoading(true);
       setError("");
 
-      const [tasksData, roomsData, usersData] =
+      // Load tasks, rooms and the currently authenticated user.
+      const [tasksData, roomsData, currentUser] =
         await Promise.all([
           apiFetch("/housekeeping/"),
           apiFetch("/rooms/"),
-          apiFetch("/users/"),
+          apiFetch("/users/me/"),
         ]);
 
+      const user = currentUser as CurrentUser;
+
+      setUserRole(user.role);
       setTasks(tasksData.results ?? tasksData);
       setRooms(roomsData.results ?? roomsData);
 
-      const users = usersData.results ?? usersData;
+      // Only managers can access the employee directory.
+      if (user.role === "MANAGER") {
+        try {
+          const usersData = await apiFetch("/users/");
+          const users = usersData.results ?? usersData;
 
-      setEmployees(
-        users.filter(
-          (user: Employee) =>
-            user.role === "HOUSEKEEPING" &&
-            user.is_active
-        )
+          setEmployees(
+            users.filter(
+              (employee: Employee) =>
+                employee.role === "HOUSEKEEPING" &&
+                employee.is_active
+            )
+          );
+        } catch (usersError) {
+          console.error(
+            "Failed to load employee directory:",
+            usersError
+          );
+
+          setEmployees([]);
+        }
+      } else {
+        setEmployees([]);
+      }
+    } catch (loadError) {
+      console.error(
+        "Housekeeping page load failed:",
+        loadError
       );
-    } catch (error) {
-      console.error(error);
-      setError("Failed to load housekeeping data.");
+
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : "Failed to load housekeeping data."
+      );
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleCreateTask(
-    event: React.FormEvent
-  ) {
+  async function handleCreateTask(event: FormEvent) {
     event.preventDefault();
+
+    if (!isManager) {
+      setError(
+        "Only managers can create housekeeping tasks."
+      );
+      return;
+    }
 
     try {
       setError("");
@@ -119,17 +170,18 @@ export default function HousekeepingPage() {
       setRoom("");
       setAssignedTo("");
       setNotes("");
-      setShowForm(false);
-
-      setSuccess(
+      setShowForm(false);setSuccess(
         "Housekeeping task created successfully."
       );
 
       await loadData();
-    } catch (error) {
-      console.error(error);
+    } catch (createError) {
+      console.error(createError);
+
       setError(
-        "Failed to create housekeeping task."
+        createError instanceof Error
+          ? createError.message
+          : "Failed to create housekeeping task."
       );
     }
   }
@@ -139,19 +191,20 @@ export default function HousekeepingPage() {
       setError("");
       setSuccess("");
 
-      await apiFetch(
-        `/housekeeping/${id}/start/`,
-        {
-          method: "POST",
-        }
-      );
+      await apiFetch(`/housekeeping/${id}/start/`, {
+        method: "POST",
+      });
 
       setSuccess("Housekeeping task started.");
+
       await loadData();
-    } catch (error) {
-      console.error(error);
+    } catch (startError) {
+      console.error(startError);
+
       setError(
-        "Failed to start housekeeping task."
+        startError instanceof Error
+          ? startError.message
+          : "Failed to start housekeeping task."
       );
     }
   }
@@ -161,38 +214,46 @@ export default function HousekeepingPage() {
       setError("");
       setSuccess("");
 
-      await apiFetch(
-        `/housekeeping/${id}/complete/`,
-        {
-          method: "POST",
-        }
-      );
+      await apiFetch(`/housekeeping/${id}/complete/`, {
+        method: "POST",
+      });
 
-      setSuccess(
-        "Housekeeping task completed."
-      );
+      setSuccess("Housekeeping task completed.");
 
       await loadData();
-    } catch (error) {
-      console.error(error);
+    } catch (completeError) {
+      console.error(completeError);
+
       setError(
-        "Complete all checklist items first."
+        completeError instanceof Error
+          ? completeError.message
+          : "Failed to complete housekeeping task."
       );
     }
-  }async function handleAddChecklist(
-    taskId: number
-  ) {
-    if (!checklistTitle.trim()) return;
+  }
+
+  async function handleAddChecklist(taskId: number) {
+    if (!isManager) {
+      setError(
+        "Only managers can add checklist items."
+      );
+      return;
+    }
+
+    if (!checklistTitle.trim()) {
+      return;
+    }
 
     try {
       setError("");
+      setSuccess("");
 
       await apiFetch(
         `/housekeeping/${taskId}/checklist/`,
         {
           method: "POST",
           body: JSON.stringify({
-            title: checklistTitle,
+            title: checklistTitle.trim(),
           }),
         }
       );
@@ -200,11 +261,16 @@ export default function HousekeepingPage() {
       setChecklistTitle("");
       setSelectedTask(null);
 
+      setSuccess("Checklist item added successfully.");
+
       await loadData();
-    } catch (error) {
-      console.error(error);
+    } catch (checklistError) {
+      console.error(checklistError);
+
       setError(
-        "Failed to add checklist item."
+        checklistError instanceof Error
+          ? checklistError.message
+          : "Failed to add checklist item."
       );
     }
   }
@@ -215,6 +281,7 @@ export default function HousekeepingPage() {
   ) {
     try {
       setError("");
+      setSuccess("");
 
       await apiFetch(
         `/housekeeping/${taskId}/checklist/${itemId}/complete/`,
@@ -223,11 +290,16 @@ export default function HousekeepingPage() {
         }
       );
 
+      setSuccess("Checklist item completed.");
+
       await loadData();
-    } catch (error) {
-      console.error(error);
+    } catch (checklistError) {
+      console.error(checklistError);
+
       setError(
-        "Failed to complete checklist item."
+        checklistError instanceof Error
+          ? checklistError.message
+          : "Failed to complete checklist item."
       );
     }
   }
@@ -259,19 +331,14 @@ export default function HousekeepingPage() {
 
       const matchesAssignedTo =
         !assignedToFilter ||
-        String(task.assigned_to) ===
-          assignedToFilter;
+        String(task.assigned_to) === assignedToFilter;
 
       const matchesDate =
         !dateFilter ||
         (
           activeTab === "ACTIVE"
-            ? task.created_at.startsWith(
-                dateFilter
-              )
-            : task.completed_at?.startsWith(
-                dateFilter
-              )
+            ? task.created_at.startsWith(dateFilter)
+            : task.completed_at?.startsWith(dateFilter)
         );
 
       return (
@@ -298,23 +365,18 @@ export default function HousekeepingPage() {
     setRoomFilter("");
     setAssignedToFilter("");
     setDateFilter("");
-  }
+  }function formatDateTime(value: string | null) {
+    if (!value) {
+      return "-";
+    }
 
-  function formatDateTime(
-    value: string | null
-  ) {
-    if (!value) return "-";
-
-    return new Date(value).toLocaleString(
-      "en-US",
-      {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }
-    );
+    return new Date(value).toLocaleString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   }
 
   return (
@@ -327,23 +389,27 @@ export default function HousekeepingPage() {
           </h1>
 
           <p className="mt-1 text-sm text-slate-500">
-            Manage room cleaning tasks.
+            {isHousekeeping
+              ? "View and manage your assigned room cleaning tasks."
+              : "Manage room cleaning tasks."}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            setShowForm((current) => !current)
-          }
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          {showForm ? "Cancel" : "+ Add Task"}
-        </button>
+        {isManager && (
+          <button
+            type="button"
+            onClick={() =>
+              setShowForm((current) => !current)
+            }
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            {showForm ? "Cancel" : "+ Add Task"}
+          </button>
+        )}
       </div>
 
-      {/* Create Form */}
-      {showForm && (
+      {/* Create Form: Manager only */}
+      {isManager && showForm && (
         <form
           onSubmit={handleCreateTask}
           className="mt-6 rounded-xl border border-slate-200 bg-white p-6"
@@ -357,23 +423,20 @@ export default function HousekeepingPage() {
             <div>
               <label className="text-sm font-medium text-slate-700">
                 Room
-              </label><select
+              </label>
+
+              <select
                 value={room}
-                onChange={(e) =>
-                  setRoom(e.target.value)
+                onChange={(event) =>
+                  setRoom(event.target.value)
                 }
                 required
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
-                <option value="">
-                  Select room
-                </option>
+                <option value="">Select room</option>
 
                 {rooms.map((item) => (
-                  <option
-                    key={item.id}
-                    value={item.id}
-                  >
+                  <option key={item.id} value={item.id}>
                     Room {item.number}
                   </option>
                 ))}
@@ -388,14 +451,12 @@ export default function HousekeepingPage() {
 
               <select
                 value={assignedTo}
-                onChange={(e) =>
-                  setAssignedTo(e.target.value)
+                onChange={(event) =>
+                  setAssignedTo(event.target.value)
                 }
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
-                <option value="">
-                  Not assigned
-                </option>
+                <option value="">Not assigned</option>
 
                 {employees.map((employee) => (
                   <option
@@ -419,8 +480,8 @@ export default function HousekeepingPage() {
 
               <input
                 value={notes}
-                onChange={(e) =>
-                  setNotes(e.target.value)
+                onChange={(event) =>
+                  setNotes(event.target.value)
                 }
                 placeholder="Cleaning notes..."
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -435,17 +496,21 @@ export default function HousekeepingPage() {
             Create Task
           </button>
         </form>
-      )}
-
-      {/* Messages */}
+      )}{/* Messages */}
       {error && (
-        <p className="mt-4 text-sm text-red-600">
+        <p
+          role="alert"
+          className="mt-4 text-sm text-red-600"
+        >
           {error}
         </p>
       )}
 
       {success && (
-        <p className="mt-4 text-sm text-emerald-600">
+        <p
+          role="status"
+          className="mt-4 text-sm text-emerald-600"
+        >
           {success}
         </p>
       )}
@@ -454,9 +519,7 @@ export default function HousekeepingPage() {
       <div className="mt-6 flex items-center gap-2 border-b border-slate-200">
         <button
           type="button"
-          onClick={() =>
-            setActiveTab("ACTIVE")
-          }
+          onClick={() => setActiveTab("ACTIVE")}
           className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
             activeTab === "ACTIVE"
               ? "border-slate-900 text-slate-900"
@@ -472,9 +535,7 @@ export default function HousekeepingPage() {
 
         <button
           type="button"
-          onClick={() =>
-            setActiveTab("HISTORY")
-          }
+          onClick={() => setActiveTab("HISTORY")}
           className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
             activeTab === "HISTORY"
               ? "border-slate-900 text-slate-900"
@@ -487,14 +548,14 @@ export default function HousekeepingPage() {
             {historyTasks.length}
           </span>
         </button>
-      </div>{/* Search & Filter */}
+      </div>
+
+      {/* Search & Filter */}
       <div className="mt-6 rounded-xl border border-slate-200 bg-white">
         <button
           type="button"
           onClick={() =>
-            setShowFilters(
-              (current) => !current
-            )
+            setShowFilters((current) => !current)
           }
           className="flex w-full items-center justify-between px-5 py-4 text-left"
         >
@@ -526,60 +587,49 @@ export default function HousekeepingPage() {
 
                 <select
                   value={roomFilter}
-                  onChange={(e) =>
-                    setRoomFilter(
-                      e.target.value
-                    )
+                  onChange={(event) =>
+                    setRoomFilter(event.target.value)
                   }
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                 >
-                  <option value="">
-                    All Rooms
-                  </option>
+                  <option value="">All Rooms</option>
 
                   {rooms.map((item) => (
-                    <option
-                      key={item.id}
-                      value={item.id}
-                    >
+                    <option key={item.id} value={item.id}>
                       Room {item.number}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Assigned To Filter */}
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                  Assigned To
-                </label>
+              {/* Assigned To Filter: Manager only */}
+              {isManager && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Assigned To
+                  </label>
 
-                <select
-                  value={assignedToFilter}
-                  onChange={(e) =>
-                    setAssignedToFilter(
-                      e.target.value
-                    )
-                  }
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                >
-                  <option value="">
-                    All Employees
-                  </option>
-
-                  {employees.map((employee) => (
-                    <option
-                      key={employee.id}
-                      value={employee.id}
-                    >
-                      {employee.first_name ||
-                      employee.last_name
-                        ? `${employee.first_name} ${employee.last_name}`.trim()
-                        : employee.username}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <select
+                    value={assignedToFilter}
+                    onChange={(event) =>
+                      setAssignedToFilter(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  >
+                    <option value="">All Employees</option>{employees.map((employee) => (
+                      <option
+                        key={employee.id}
+                        value={employee.id}
+                      >
+                        {employee.first_name ||
+                        employee.last_name
+                          ? `${employee.first_name} ${employee.last_name}`.trim()
+                          : employee.username}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Date Filter */}
               <div>
@@ -590,10 +640,8 @@ export default function HousekeepingPage() {
                 <input
                   type="date"
                   value={dateFilter}
-                  onChange={(e) =>
-                    setDateFilter(
-                      e.target.value
-                    )
+                  onChange={(event) =>
+                    setDateFilter(event.target.value)
                   }
                   className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                 />
@@ -601,7 +649,8 @@ export default function HousekeepingPage() {
             </div>
 
             {hasFilters && (
-              <div className="mt-4 flex justify-end"><button
+              <div className="mt-4 flex justify-end">
+                <button
                   type="button"
                   onClick={clearFilters}
                   className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
@@ -678,99 +727,87 @@ export default function HousekeepingPage() {
 
                       <td className="px-4 py-4 text-sm text-slate-600">
                         {task.status}
+                      </td><td className="px-4 py-4 text-sm text-slate-600">
+                        {task.assigned_to_name || "Not assigned"}
                       </td>
 
-                      <td className="px-4 py-4 text-sm text-slate-600">
-                        {task.assigned_to_name ||
-                          "Not assigned"}
-                      </td>
-
+                      {/* Checklist */}
                       <td className="px-4 py-4">
                         <div className="space-y-2">
-                          {task.checklist_items.map(
-                            (item) => (
-                              <div
-                                key={item.id}
-                                className="flex items-center gap-2 text-sm"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={
-                                    item.is_completed
-                                  }
-                                  disabled={
-                                    item.is_completed
-                                  }onChange={() =>
-                                    handleCompleteChecklist(
-                                      task.id,
-                                      item.id
-                                    )
-                                  }
-                                />
-
-                                <span
-                                  className={
-                                    item.is_completed
-                                      ? "text-slate-400 line-through"
-                                      : "text-slate-700"
-                                  }
-                                >
-                                  {item.title}
-                                </span>
-                              </div>
-                            )
-                          )}
-
-                          {selectedTask ===
-                            task.id && (
-                            <div className="flex gap-2">
+                          {task.checklist_items.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center gap-2 text-sm"
+                            >
                               <input
-                                value={
-                                  checklistTitle
-                                }
-                                onChange={(e) =>
-                                  setChecklistTitle(
-                                    e.target.value
+                                type="checkbox"
+                                checked={item.is_completed}
+                                disabled={item.is_completed}
+                                onChange={() =>
+                                  handleCompleteChecklist(
+                                    task.id,
+                                    item.id
                                   )
                                 }
-                                placeholder="Checklist item"
-                                className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-sm"
                               />
 
+                              <span
+                                className={
+                                  item.is_completed
+                                    ? "text-slate-400 line-through"
+                                    : "text-slate-700"
+                                }
+                              >
+                                {item.title}
+                              </span>
+                            </div>
+                          ))}
+
+                          {/* Add checklist: Manager only */}
+                          {isManager &&
+                            selectedTask === task.id && (
+                              <div className="flex gap-2">
+                                <input
+                                  value={checklistTitle}
+                                  onChange={(event) =>
+                                    setChecklistTitle(
+                                      event.target.value
+                                    )
+                                  }
+                                  placeholder="Checklist item"
+                                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-sm"
+                                />
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleAddChecklist(task.id)
+                                  }
+                                  className="rounded-lg bg-slate-900 px-3 py-1 text-xs text-white"
+                                >
+                                  Add
+                                </button>
+                              </div>
+                            )}
+
+                          {isManager &&
+                            activeTab === "ACTIVE" && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  handleAddChecklist(
-                                    task.id
-                                  )
-                                }
-                                className="rounded-lg bg-slate-900 px-3 py-1 text-xs text-white"
-                              >
-                                Add
-                              </button>
-                            </div>
-                          )}
+                                onClick={() => {
+                                  setSelectedTask(
+                                    selectedTask === task.id
+                                      ? null
+                                      : task.id
+                                  );
 
-                          {activeTab ===
-                            "ACTIVE" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedTask(
-                                  selectedTask ===
-                                    task.id
-                                    ? null
-                                    : task.id
-                                );
-                                setChecklistTitle(
-                                  ""
-                                );
-                              }}
-                              className="text-xs font-medium text-slate-600 hover:text-slate-900"
-                            >
-                              + Checklist
-                            </button>
-                          )}
+                                  setChecklistTitle("");
+                                }}
+                                className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                              >
+                                + Checklist
+                              </button>
+                            )}
                         </div>
                       </td>
 
@@ -779,21 +816,16 @@ export default function HousekeepingPage() {
                       </td>
 
                       <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
-                        {formatDateTime(
-                          task.created_at
-                        )}
-                      </td>
-
+                        {formatDateTime(task.created_at)}
+                      </td>{/* Actions */}
                       <td className="px-4 py-4">
                         {activeTab === "ACTIVE" ? (
                           <div className="flex gap-2">
-                            {task.status ===
-                              "PENDING" && (
+                            {task.status === "PENDING" && (
                               <button
                                 type="button"
-                                onClick={() =>handleStartTask(
-                                    task.id
-                                  )
+                                onClick={() =>
+                                  handleStartTask(task.id)
                                 }
                                 className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
                               >
@@ -801,14 +833,11 @@ export default function HousekeepingPage() {
                               </button>
                             )}
 
-                            {task.status ===
-                              "IN_PROGRESS" && (
+                            {task.status === "IN_PROGRESS" && (
                               <button
                                 type="button"
                                 onClick={() =>
-                                  handleCompleteTask(
-                                    task.id
-                                  )
+                                  handleCompleteTask(task.id)
                                 }
                                 className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
                               >
@@ -818,9 +847,7 @@ export default function HousekeepingPage() {
                           </div>
                         ) : (
                           <span className="whitespace-nowrap text-sm text-slate-600">
-                            {formatDateTime(
-                              task.completed_at
-                            )}
+                            {formatDateTime(task.completed_at)}
                           </span>
                         )}
                       </td>

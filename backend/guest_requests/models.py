@@ -9,7 +9,7 @@ from hotel_timeline.utils import create_timeline_event
 class GuestRequest(models.Model):
 
     class RequestType(models.TextChoices):
-        TOWEL = "TOWEL", "Towel"
+        SUPPLIES = "SUPPLIES", "Supplies"
         CLEANING = "CLEANING", "Cleaning"
         FOOD = "FOOD", "Food"
         MAINTENANCE = "MAINTENANCE", "Maintenance"

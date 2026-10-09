@@ -34,7 +34,30 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
 
         return queryset
 
+    # Only managers can edit housekeeping tasks.
+    def update(self, request, *args, **kwargs):
+        if request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can edit housekeeping tasks."
+            )
+
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        if request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can edit housekeeping tasks."
+            )
+
+        return super().partial_update(request, *args, **kwargs)
+
+    # Create housekeeping tasks.
     def perform_create(self, serializer):
+        if self.request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can create housekeeping tasks."
+            )
+
         task = serializer.save()
 
         # Timeline: Created
@@ -73,10 +96,13 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
                     f"New housekeeping task assigned to you: "
                     f"Room {task.room.number}"
                 ),
-                notification_type=Notification.NotificationType.HOUSEKEEPING,
+                notification_type=(
+                    Notification.NotificationType.HOUSEKEEPING
+                ),
                 user=task.assigned_to,
             )
 
+    # Start a housekeeping task.
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
         task = self.get_object()
@@ -97,19 +123,23 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
 
         task.status = HousekeepingTask.Status.IN_PROGRESS
         task.save(actor=request.user)
-
         return Response(
-            HousekeepingTaskSerializer(task).data,
-            status=status.HTTP_200_OK,
-        )
+                HousekeepingTaskSerializer(task).data,
+                status=status.HTTP_200_OK,
+            )
 
+    # Complete a housekeeping task.
     @action(detail=True, methods=["post"], url_path="complete")
     def complete(self, request, pk=None):
         task = self.get_object()
 
         if task.status != HousekeepingTask.Status.IN_PROGRESS:
             return Response(
-                {"detail": "Only in-progress tasks can be completed."},
+                {
+                    "detail": (
+                        "Only in-progress tasks can be completed."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -121,6 +151,7 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
                 "You can only complete tasks assigned to you."
             )
 
+        # All checklist items must be completed first.
         if task.checklist_items.filter(
             is_completed=False
         ).exists():
@@ -141,12 +172,18 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK,
         )
 
+    # Only managers can add checklist items.
     @action(
         detail=True,
         methods=["post"],
         url_path="checklist"
     )
     def add_checklist_item(self, request, pk=None):
+        if request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can add checklist items."
+            )
+
         task = self.get_object()
 
         serializer = HousekeepingChecklistItemSerializer(
@@ -162,36 +199,72 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
         )
 
     @action(
-        detail=True,
-        methods=["post"],
-        url_path="checklist/(?P<item_id>[^/.]+)/complete"
-    )
-    def complete_checklist_item(
-        self,
-        request,
-        pk=None,
-        item_id=None
-    ):
-        task = self.get_object()
-
-        try:
-            item = task.checklist_items.get(
-                pk=item_id
-            )
-        except HousekeepingChecklistItem.DoesNotExist:
-            return Response(
-                {"detail": "Checklist item not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        item.mark_completed(request.user)
-
-        return Response(
-            HousekeepingChecklistItemSerializer(item).data,
-            status=status.HTTP_200_OK,
+            detail=True,
+            methods=["post"],
+            url_path="checklist/(?P<item_id>[^/.]+)/complete"
         )
+    def complete_checklist_item(
+            self,
+            request,
+            pk=None,
+            item_id=None
+        ):
+            task = self.get_object()
 
+            # Only managers and housekeeping employees can complete items.
+            if request.user.role not in ["MANAGER", "HOUSEKEEPING"]:
+                raise PermissionDenied(
+                    "You are not allowed to complete checklist items."
+                )
+
+            # Housekeeping can only complete items assigned to them.
+            if (
+                request.user.role == "HOUSEKEEPING"
+                and task.assigned_to_id != request.user.id
+            ):
+                raise PermissionDenied(
+                    "You can only complete checklist items "
+                    "for tasks assigned to you."
+                )
+
+            # Completed tasks cannot be modified.
+            if task.status == HousekeepingTask.Status.COMPLETED:
+                raise PermissionDenied(
+                    "Checklist items of completed tasks cannot be changed."
+                )
+
+            try:
+                item = task.checklist_items.get(
+                    pk=item_id
+                )
+            except HousekeepingChecklistItem.DoesNotExist:
+                return Response(
+                    {"detail": "Checklist item not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            # Prevent repeated completion.
+            if item.is_completed:
+                return Response(
+                    {"detail": "This checklist item is already completed."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            item.mark_completed(request.user)
+
+            return Response(
+                HousekeepingChecklistItemSerializer(item).data,
+                status=status.HTTP_200_OK,
+            )
+
+    # Only managers can delete tasks.
+    # Completed tasks cannot be deleted by anyone.
     def perform_destroy(self, instance):
+        if self.request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can delete housekeeping tasks."
+            )
+
         if instance.status == HousekeepingTask.Status.COMPLETED:
             raise PermissionDenied(
                 "Completed housekeeping tasks cannot be deleted."

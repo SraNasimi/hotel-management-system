@@ -1,21 +1,98 @@
-from rest_framework import viewsets, status
+from django.db.models import Q
+
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.mixins import (
+ListModelMixin,
+RetrieveModelMixin,
+DestroyModelMixin,
+)
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
 from .models import GuestRequest
 from .serializers import GuestRequestSerializer
-from users.permissions import IsManagerOrReception
 
+class GuestRequestPermission(BasePermission):
+    """
+    Managers and Reception can manage all guest requests.
+
+    Housekeeping can process CLEANING and SUPPLIES requests.
+    Maintenance can process MAINTENANCE requests.
+
+    Department staff can access unassigned requests or requests
+    assigned to themselves. Only Managers and Reception can cancel
+    or delete requests.
+    """
+
+    STAFF_ROLES = ["HOUSEKEEPING", "MAINTENANCE"]
+    MANAGEMENT_ROLES = ["MANAGER", "RECEPTION"]
+
+    def has_permission(self, request, view):
+        user = request.user
+
+        if not user or not user.is_authenticated:
+            return False
+
+        role = getattr(user, "role", None)
+        current_action = getattr(view, "action", None)
+
+        if role in self.MANAGEMENT_ROLES:
+            return True
+
+        if role in self.STAFF_ROLES:
+            return current_action in [
+                "list",
+                "retrieve",
+                "start",
+                "complete",
+            ]
+
+        return False
 
 class GuestRequestViewSet(
     viewsets.GenericViewSet,
-    viewsets.mixins.ListModelMixin,
-    viewsets.mixins.RetrieveModelMixin,
-    viewsets.mixins.DestroyModelMixin,
-):
+    ListModelMixin,
+    RetrieveModelMixin,
+    DestroyModelMixin,
+    ):
     queryset = GuestRequest.objects.all().order_by("-created_at", "-id")
     serializer_class = GuestRequestSerializer
-    permission_classes = [IsManagerOrReception]
+    permission_classes = [GuestRequestPermission]
+
+    def get_queryset(self):
+        user = self.request.user
+
+        queryset = GuestRequest.objects.all().order_by(
+            "-created_at",
+            "-id",
+        )
+
+        role = getattr(user, "role", None)
+
+        if role in ["MANAGER", "RECEPTION"]:
+            return queryset
+
+        if role == "HOUSEKEEPING":
+            return queryset.filter(
+                request_type__in=[
+                    GuestRequest.RequestType.CLEANING,
+                    GuestRequest.RequestType.SUPPLIES,
+                ]
+            ).filter(
+                Q(assigned_to__isnull=True)
+                | Q(assigned_to=user)
+            )
+
+        if role == "MAINTENANCE":
+            return queryset.filter(
+                request_type=GuestRequest.RequestType.MAINTENANCE
+            ).filter(
+                Q(assigned_to__isnull=True)
+                | Q(assigned_to=user)
+            )
+
+        return queryset.none()
 
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
@@ -23,12 +100,14 @@ class GuestRequestViewSet(
 
         if guest_request.status != GuestRequest.Status.PENDING:
             return Response(
-                {"detail": "Only pending guest requests can be started."},
+                {
+                    "detail": "Only pending guest requests can be started."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         guest_request.status = GuestRequest.Status.IN_PROGRESS
-        guest_request.save()
+        guest_request.save(update_fields=["status"])
 
         return Response(
             GuestRequestSerializer(guest_request).data,
@@ -41,7 +120,12 @@ class GuestRequestViewSet(
 
         if guest_request.status != GuestRequest.Status.IN_PROGRESS:
             return Response(
-                {"detail": "Only in-progress guest requests can be completed."},
+                {
+                    "detail": (
+                        "Only in-progress guest requests "
+                        "can be completed."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -56,10 +140,20 @@ class GuestRequestViewSet(
     def cancel(self, request, pk=None):
         guest_request = self.get_object()
 
+        if request.user.role not in ["MANAGER", "RECEPTION"]:
+            return Response(
+                {
+                    "detail": (
+                        "Only Managers and Reception can cancel "
+                        "guest requests."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if guest_request.status in [
-            GuestRequest.Status.COMPLETED,
-            GuestRequest.Status.CANCELLED,
-        ]:
+                GuestRequest.Status.COMPLETED,
+                GuestRequest.Status.CANCELLED,
+            ]:
             return Response(
                 {
                     "detail": (
@@ -77,19 +171,3 @@ class GuestRequestViewSet(
             GuestRequestSerializer(guest_request).data,
             status=status.HTTP_200_OK,
         )
-
-    def destroy(self, request, *args, **kwargs):
-        guest_request = self.get_object()
-
-        if guest_request.status not in [
-            GuestRequest.Status.COMPLETED,
-            GuestRequest.Status.CANCELLED,
-        ]:
-            return Response(
-                {
-                    "detail": "Only completed or cancelled guest requests can be deleted."
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        return super().destroy(request, *args, **kwargs)

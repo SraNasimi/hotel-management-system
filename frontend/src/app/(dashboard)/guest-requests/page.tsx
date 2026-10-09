@@ -55,43 +55,58 @@ export default function GuestRequestsPage() {
   const [dateFilter, setDateFilter] =
     useState("");
 
-  async function loadData() {
-    try {
-      setLoading(true);
-      setError("");
+async function loadData() {
+try {
+setLoading(true);
+setError("");
 
-      const [
-        requestsData,
-        guestsData,
-        roomsData,
-      ] = await Promise.all([
-        apiFetch("/guest-requests/"),
-        apiFetch("/guests/"),
-        apiFetch("/rooms/"),
-      ]);
+// Load guest requests first.
+const requestsData = await apiFetch("/guest-requests/");
 
-      setRequests(
-        requestsData.results ?? requestsData
-      );
+setRequests(
+  requestsData.results ?? requestsData
+);
 
-      setGuests(
-        guestsData.results ?? guestsData
-      );
+// Load rooms independently.
+const roomsData = await apiFetch("/rooms/");
 
-      setRooms(
-        roomsData.results ?? roomsData
-      );
-    } catch (error) {
-      console.error(error);
+setRooms(
+  roomsData.results ?? roomsData
+);
 
-      setError(
-        "Failed to load guest requests."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
+// Guest list access is restricted for some roles.
+// A forbidden guest list should not break the entire page.
+try {
+  const guestsData = await apiFetch("/guests/");
 
+  setGuests(
+    guestsData.results ?? guestsData
+  );
+} catch (guestError) {
+  console.warn(
+    "Guest list is unavailable for this role:",
+    guestError
+  );
+
+  setGuests([]);
+}
+
+} catch (error) {
+console.error(
+"Guest Requests page load failed:",
+error
+);
+
+setError(
+  error instanceof Error
+    ? error.message
+    : "Failed to load guest requests."
+);
+
+} finally {
+setLoading(false);
+}
+}
   useEffect(() => {
     loadData();
   }, []);

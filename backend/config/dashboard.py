@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.db.models import Sum
 from django.utils import timezone
+
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -22,31 +23,51 @@ class DashboardView(APIView):
 
     def get(self, request):
         today = timezone.localdate()
+        role = request.user.role
+        is_manager = role == "MANAGER"
 
         # =========================================================
-        # Date range for analysis
+        # DATE RANGE
         # =========================================================
-        from_date = request.query_params.get("from")
-        to_date = request.query_params.get("to")
 
-        if from_date:
-            from_date = timezone.datetime.strptime(
-                from_date, "%Y-%m-%d"
-            ).date()
-        else:
-            from_date = today.replace(day=1)
+        try:
+            from_param = request.query_params.get("from")
+            to_param = request.query_params.get("to")
 
-        if to_date:
-            to_date = timezone.datetime.strptime(
-                to_date, "%Y-%m-%d"
-            ).date()
-        else:
-            to_date = today
+            from_date = (
+                timezone.datetime.strptime(
+                    from_param, "%Y-%m-%d"
+                ).date()
+                if from_param
+                else today.replace(day=1)
+            )
+
+            to_date = (
+                timezone.datetime.strptime(
+                    to_param, "%Y-%m-%d"
+                ).date()
+                if to_param
+                else today
+            )
+
+        except ValueError:
+            return Response(
+                {
+                    "detail": (
+                        "Invalid date format. "
+                        "Use YYYY-MM-DD."
+                    )
+                },
+                status=400,
+            )
 
         if from_date > to_date:
             return Response(
                 {
-                    "detail": "From date must be before or equal to the To date."
+                    "detail": (
+                        "From date must be before "
+                        "or equal to the To date."
+                    )
                 },
                 status=400,
             )
@@ -55,36 +76,247 @@ class DashboardView(APIView):
         # CURRENT HOTEL STATUS
         # =========================================================
 
-        upcoming_reservations = (
-            Reservation.objects
-            .filter(
-                check_in__gt=today,
-                status__in=[
-                    Reservation.Status.PENDING,
-                    Reservation.Status.CONFIRMED,
-                ],
+        rooms = Room.objects.all()
+
+        room_status = {
+            "total": rooms.count(),
+            "available": rooms.filter(
+                status=Room.RoomStatus.AVAILABLE
+            ).count(),
+            "occupied": rooms.filter(
+                status=Room.RoomStatus.OCCUPIED
+            ).count(),
+            "cleaning": rooms.filter(
+                status=Room.RoomStatus.CLEANING
+            ).count(),
+            "maintenance": rooms.filter(
+                status=Room.RoomStatus.MAINTENANCE
+            ).count(),
+        }
+
+        today_status = {
+            "check_ins": Reservation.objects.filter(
+                check_in=today
+            ).count(),
+            "check_outs": Reservation.objects.filter(
+                check_out=today
+            ).count(),
+            "new_reservations": Reservation.objects.filter(
+                created_at__date=today
+            ).count(),
+        }
+
+        # =========================================================
+        # NOTIFICATIONS
+        # =========================================================
+
+        unread_notifications = Notification.objects.filter(
+            recipient=request.user,
+            is_read=False,
+        ).count()
+
+        # =========================================================
+        # ROLE-SPECIFIC DASHBOARD DATA
+        # =========================================================
+
+        if role == "HOUSEKEEPING":
+            housekeeping_tasks = HousekeepingTask.objects.filter(
+                assigned_to=request.user
             )
-            .select_related("guest", "room")
-            .order_by("check_in")[:5]
-        )
+            housekeeping_requests = GuestRequest.objects.filter(
+                request_type__in=[
+                    GuestRequest.RequestType.CLEANING,
+                    GuestRequest.RequestType.SUPPLIES,
+                ]
+            )
 
-        recent_timeline = (
-            TimelineEvent.objects
-            .order_by("-created_at")[:10]
-        )
+            data = {
+                "role": role,
+                "hotel_status": {
+                    "rooms": room_status,
+                },
+                "my_tasks": {
+                    "total": housekeeping_tasks.count(),
+                    "pending": housekeeping_tasks.filter(
+                        status=HousekeepingTask.Status.PENDING
+                    ).count(),
+                    "in_progress": housekeeping_tasks.filter(
+                        status=HousekeepingTask.Status.IN_PROGRESS
+                    ).count(),
+                    "completed": housekeeping_tasks.filter(
+                        status=HousekeepingTask.Status.COMPLETED
+                    ).count(),
+                },
+                "guest_requests": {
+                    "pending": housekeeping_requests.filter(
+                        status=GuestRequest.Status.PENDING
+                    ).count(),
+                    "in_progress": housekeeping_requests.filter(
+                        status=GuestRequest.Status.IN_PROGRESS
+                    ).count(),
+                },
+                "needs_attention": {
+                    "housekeeping_pending": housekeeping_tasks.filter(
+                        status=HousekeepingTask.Status.PENDING
+                    ).count(),
+                    "guest_requests": housekeeping_requests.filter(
+                        status=GuestRequest.Status.PENDING
+                    ).count(),
+                    "unread_notifications": unread_notifications,
+                },
+            }
+
+            return Response(data)
+
+        if role == "MAINTENANCE":
+            my_tickets = MaintenanceTicket.objects.filter(
+                assigned_to=request.user
+            )
+
+            active_tickets = my_tickets.filter(
+                status__in=[
+                    MaintenanceTicket.Status.OPEN,
+                    MaintenanceTicket.Status.IN_PROGRESS,
+                ]
+            )
+
+            maintenance_requests = GuestRequest.objects.filter(
+                request_type=GuestRequest.RequestType.MAINTENANCE
+            )
+
+            data = {
+                "role": role,
+                "hotel_status": {
+                    "rooms": room_status,
+                },
+                "my_maintenance": {
+                    "total": my_tickets.count(),
+                    "open": my_tickets.filter(
+                        status=MaintenanceTicket.Status.OPEN
+                    ).count(),
+                    "in_progress": my_tickets.filter(
+                        status=MaintenanceTicket.Status.IN_PROGRESS
+                    ).count(),
+                    "urgent": active_tickets.filter(
+                        priority=MaintenanceTicket.Priority.URGENT
+                    ).count(),
+                },
+                "guest_requests": {
+                    "pending": maintenance_requests.filter(
+                        status=GuestRequest.Status.PENDING
+                    ).count(),
+                    "in_progress": maintenance_requests.filter(
+                        status=GuestRequest.Status.IN_PROGRESS
+                    ).count(),
+                },
+                "needs_attention": {
+                    "maintenance_open": my_tickets.filter(
+                        status=MaintenanceTicket.Status.OPEN
+                    ).count(),
+                    "maintenance_urgent": active_tickets.filter(
+                        priority=MaintenanceTicket.Priority.URGENT
+                    ).count(),
+                    "unread_notifications": unread_notifications,
+                },
+            }
+
+            return Response(data)
+
+        if role == "INVENTORY":
+            inventory_items = InventoryItem.objects.all()
+            low_stock_count = sum(
+                1
+                for item in inventory_items
+                if item.is_low_stock()
+            )
+
+            data = {
+                "role": role,
+                "inventory": {
+                    "total_items": inventory_items.count(),
+                    "low_stock": low_stock_count,
+                },
+                "needs_attention": {
+                    "low_stock": low_stock_count,
+                    "unread_notifications": unread_notifications,
+                },
+            }
+
+            return Response(data)
 
         # =========================================================
-        # NEEDS ATTENTION
+        # MANAGER AND RECEPTION DASHBOARD
         # =========================================================
 
-        low_stock_count = sum(
-            1
-            for item in InventoryItem.objects.all()
-            if item.is_low_stock()
-        )
+        if role in ["MANAGER", "RECEPTION"]:
+            upcoming_reservations = (
+                Reservation.objects.filter(
+                    check_in__gt=today,
+                    status__in=[
+                        Reservation.Status.PENDING,
+                        Reservation.Status.CONFIRMED,
+                    ],
+                )
+                .select_related("guest", "room")
+                .order_by("check_in")[:5]
+            )
+
+            guest_requests = GuestRequest.objects.filter(
+                status=GuestRequest.Status.PENDING
+            ).count()
+
+            recent_timeline = (
+                TimelineEvent.objects
+                .order_by("-created_at")[:10]
+            )
+
+            data = {
+                "role": role,
+                "hotel_status": {
+                    "rooms": room_status,
+                    "today": today_status,
+                },
+                "needs_attention": {
+                    "guest_requests": guest_requests,
+                    "unread_notifications": unread_notifications,
+                },
+                "upcoming_reservations": [
+                    {
+                        "id": reservation.id,
+                        "guest": str(reservation.guest),
+                        "room": reservation.room.number,
+                        "check_in": reservation.check_in,
+                        "check_out": reservation.check_out,
+                        "status": reservation.status,
+                        "number_of_guests": (
+                            reservation.number_of_guests
+                        ),
+                        "total_amount": (
+                            reservation.total_amount
+                            if is_manager
+                            else None
+                        ),
+                    }
+                    for reservation in upcoming_reservations
+                ],
+                "recent_activity": list(
+                    recent_timeline.values(
+                        "id",
+                        "title",
+                        "description",
+                        "event_type",
+                        "room_number",
+                        "created_at",
+                    )
+                ),
+            }
+
+            # Reception does not receive financial analysis.
+            if not is_manager:
+                return Response(data)
 
         # =========================================================
-        # ANALYSIS RESERVATIONS
+        # MANAGER-ONLY ANALYSIS
         # =========================================================
 
         reservations = Reservation.objects.filter(
@@ -95,10 +327,6 @@ class DashboardView(APIView):
         active_reservations = reservations.exclude(
             status=Reservation.Status.CANCELLED
         )
-
-        # =========================================================
-        # FINANCIAL ANALYSIS
-        # =========================================================
 
         reservation_revenue = (
             active_reservations.aggregate(
@@ -119,9 +347,7 @@ class DashboardView(APIView):
             or 0
         )
 
-        net_revenue = reservation_revenue - total_expenses
-
-        # =========================================================
+        net_revenue = reservation_revenue - total_expenses# =========================================================
         # STAY ANALYSIS
         # =========================================================
 
@@ -132,18 +358,18 @@ class DashboardView(APIView):
             nights = (
                 reservation.check_out - reservation.check_in
             ).days
+
             if nights > 0:
                 total_nights += nights
                 guest_nights += (
                     nights * reservation.number_of_guests
                 )
 
+        reservation_count = active_reservations.count()
+
         average_stay = (
-            round(
-                total_nights / active_reservations.count(),
-                2,
-            )
-            if active_reservations.exists()
+            round(total_nights / reservation_count, 2)
+            if reservation_count
             else 0
         )
 
@@ -175,10 +401,9 @@ class DashboardView(APIView):
 
         occupancy_rate = (
             round(
-                (
-                    occupied_room_nights
-                    / available_room_nights
-                ) * 100,
+                occupied_room_nights
+                / available_room_nights
+                * 100,
                 2,
             )
             if available_room_nights
@@ -224,8 +449,7 @@ class DashboardView(APIView):
 
         for category, label in Expense.Category.choices:
             total = (
-                expenses
-                .filter(category=category)
+                expenses.filter(category=category)
                 .aggregate(total=Sum("amount"))["total"]
                 or 0
             )
@@ -243,7 +467,6 @@ class DashboardView(APIView):
         # =========================================================
 
         daily_trends = []
-
         current_date = from_date
 
         while current_date <= to_date:
@@ -256,20 +479,19 @@ class DashboardView(APIView):
             )
 
             revenue = (
-                day_reservations
-                .exclude(
+                day_reservations.exclude(
                     status=Reservation.Status.CANCELLED
                 )
                 .aggregate(total=Sum("total_amount"))["total"]
                 or 0
             )
-
             expense_total = (
                 day_expenses.aggregate(
                     total=Sum("amount")
                 )["total"]
                 or 0
             )
+
             daily_trends.append(
                 {
                     "date": current_date,
@@ -282,78 +504,47 @@ class DashboardView(APIView):
             current_date += timedelta(days=1)
 
         # =========================================================
-        # RESPONSE
+        # MANAGER RESPONSE
         # =========================================================
 
+        low_stock_count = sum(
+            1
+            for item in InventoryItem.objects.all()
+            if item.is_low_stock()
+        )
+
         data = {
-            # -----------------------------------------------------
-            # Current hotel status
-            # -----------------------------------------------------
+            "role": role,
             "hotel_status": {
-                "rooms": {
-                    "total": Room.objects.count(),
-                    "available": Room.objects.filter(
-                        status=Room.RoomStatus.AVAILABLE
-                    ).count(),
-                    "occupied": Room.objects.filter(
-                        status=Room.RoomStatus.OCCUPIED
-                    ).count(),
-                    "cleaning": Room.objects.filter(
-                        status=Room.RoomStatus.CLEANING
-                    ).count(),
-                    "maintenance": Room.objects.filter(
-                        status=Room.RoomStatus.MAINTENANCE
-                    ).count(),
-                },
-
-                "today": {
-                    "check_ins": Reservation.objects.filter(
-                        check_in=today
-                    ).count(),
-                    "check_outs": Reservation.objects.filter(
-                        check_out=today
-                    ).count(),
-                    "new_reservations": Reservation.objects.filter(
-                        created_at__date=today
-                    ).count(),
-                },
+                "rooms": room_status,
+                "today": today_status,
             },
-
-            # -----------------------------------------------------
-            # Things that need attention
-            # -----------------------------------------------------
             "needs_attention": {
-                "housekeeping_pending": HousekeepingTask.objects.filter(
-                    status=HousekeepingTask.Status.PENDING
-                ).count(),
-
-                "maintenance_open": MaintenanceTicket.objects.filter(
-                    status=MaintenanceTicket.Status.OPEN
-                ).count(),
-
-                "maintenance_urgent": MaintenanceTicket.objects.filter(
-                    priority=MaintenanceTicket.Priority.URGENT,
-                    status__in=[
-                        MaintenanceTicket.Status.OPEN,
-                        MaintenanceTicket.Status.IN_PROGRESS,
-                    ],
-                ).count(),
-
+                "housekeeping_pending": (
+                    HousekeepingTask.objects.filter(
+                        status=HousekeepingTask.Status.PENDING
+                    ).count()
+                ),
+                "maintenance_open": (
+                    MaintenanceTicket.objects.filter(
+                        status=MaintenanceTicket.Status.OPEN
+                    ).count()
+                ),
+                "maintenance_urgent": (
+                    MaintenanceTicket.objects.filter(
+                        priority=MaintenanceTicket.Priority.URGENT,
+                        status__in=[
+                            MaintenanceTicket.Status.OPEN,
+                            MaintenanceTicket.Status.IN_PROGRESS,
+                        ],
+                    ).count()
+                ),
                 "low_stock": low_stock_count,
-
                 "guest_requests": GuestRequest.objects.filter(
                     status=GuestRequest.Status.PENDING
                 ).count(),
-
-                "unread_notifications": Notification.objects.filter(
-                    recipient=request.user,
-                    is_read=False
-                ).count(),
+                "unread_notifications": unread_notifications,
             },
-
-            # -----------------------------------------------------
-            # Upcoming reservations
-            # -----------------------------------------------------
             "upcoming_reservations": [
                 {
                     "id": reservation.id,
@@ -362,15 +553,27 @@ class DashboardView(APIView):
                     "check_in": reservation.check_in,
                     "check_out": reservation.check_out,
                     "status": reservation.status,
-                    "number_of_guests": reservation.number_of_guests,
+                    "number_of_guests": (
+                        reservation.number_of_guests
+                    ),
                     "total_amount": reservation.total_amount,
                 }
-                for reservation in upcoming_reservations
-            ],# -----------------------------------------------------
-            # Recent activity
-            # -----------------------------------------------------
+                for reservation in (
+                    Reservation.objects.filter(
+                        check_in__gt=today,
+                        status__in=[
+                            Reservation.Status.PENDING,
+                            Reservation.Status.CONFIRMED,
+                        ],
+                    )
+                    .select_related("guest", "room")
+                    .order_by("check_in")[:5]
+                )
+            ],
             "recent_activity": list(
-                recent_timeline.values(
+                TimelineEvent.objects.order_by(
+                    "-created_at"
+                )[:10].values(
                     "id",
                     "title",
                     "description",
@@ -379,22 +582,15 @@ class DashboardView(APIView):
                     "created_at",
                 )
             ),
-
-            # -----------------------------------------------------
-            # Performance analysis
-            # -----------------------------------------------------
             "analysis": {
                 "period": {
                     "from": from_date,
                     "to": to_date,
                 },
-
                 "financial": {
                     "reservation_revenue": reservation_revenue,
                     "expenses": total_expenses,
-                    "net_revenue": net_revenue,
-                },
-
+                    "net_revenue": net_revenue,},
                 "reservations": {
                     "total": reservations.count(),
                     "completed": reservations.filter(
@@ -410,24 +606,19 @@ class DashboardView(APIView):
                         status=Reservation.Status.CHECKED_IN
                     ).count(),
                 },
-
                 "stay": {
                     "total_nights": total_nights,
                     "guest_nights": guest_nights,
                     "average_stay": average_stay,
                 },
-
                 "occupancy": {
                     "total_rooms": total_rooms,
                     "occupied_room_nights": occupied_room_nights,
                     "available_room_nights": available_room_nights,
                     "occupancy_rate": occupancy_rate,
                 },
-
                 "expenses_by_category": expenses_by_category,
-
                 "room_performance": room_performance,
-
                 "daily_trends": daily_trends,
             },
         }

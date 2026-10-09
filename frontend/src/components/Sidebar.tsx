@@ -4,54 +4,149 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logout } from "@/auth/auth";
 import { jwtDecode } from "jwt-decode";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 
-const groups = [
+type Role =
+  | "MANAGER"
+  | "RECEPTION"
+  | "HOUSEKEEPING"
+  | "MAINTENANCE"
+  | "INVENTORY"
+  | string;
+
+type MenuItem = {
+  name: string;
+  href: string;
+  roles: Role[];
+};
+
+type MenuGroup = {
+  title: string;
+  collapsible: boolean;
+  items: MenuItem[];
+};
+
+const ALL_ROLES: Role[] = [
+  "MANAGER",
+  "RECEPTION",
+  "HOUSEKEEPING",
+  "MAINTENANCE",
+  "INVENTORY",
+];
+
+const MANAGER_ONLY: Role[] = ["MANAGER"];
+const FRONT_OFFICE_ROLES: Role[] = ["MANAGER", "RECEPTION"];
+const HOUSEKEEPING_ROLES: Role[] = ["MANAGER", "HOUSEKEEPING"];
+const MAINTENANCE_ROLES: Role[] = ["MANAGER", "MAINTENANCE"];
+const INVENTORY_ROLES: Role[] = ["MANAGER", "INVENTORY"];
+
+const groups: MenuGroup[] = [
   {
     title: "Main Menu",
     collapsible: false,
     items: [
-      { name: "Dashboard", href: "/dashboard" },
+      {
+        name: "Dashboard",
+        href: "/dashboard",
+        roles: ALL_ROLES,
+      },
     ],
   },
   {
     title: "Front Office",
     collapsible: true,
     items: [
-      { name: "Rooms", href: "/rooms" },
-      { name: "Guests", href: "/guests" },
-      { name: "Reservations", href: "/reservations" },
-      { name: "Guest Requests", href: "/guest-requests" },
+      { name: "Rooms", href: "/rooms", roles: [...FRONT_OFFICE_ROLES, "HOUSEKEEPING", "MAINTENANCE", "INVENTORY"] },
+      { name: "Guests", href: "/guests", roles: FRONT_OFFICE_ROLES },
+      {
+        name: "Reservations",
+        href: "/reservations",
+        roles: FRONT_OFFICE_ROLES,
+      },
+      {
+        name: "Guest Requests",
+        href: "/guest-requests",
+        roles: [...FRONT_OFFICE_ROLES, "HOUSEKEEPING", "MAINTENANCE"],
+      },
     ],
   },
   {
     title: "Operations",
     collapsible: true,
     items: [
-      { name: "Housekeeping", href: "/housekeeping" },
-      { name: "Maintenance", href: "/maintenance" },
-      { name: "Assets", href: "/assets" },
-      { name: "Tasks", href: "/tasks" },
+      {
+        name: "Housekeeping",
+        href: "/housekeeping",
+        roles: HOUSEKEEPING_ROLES,
+      },
+      {
+        name: "Maintenance",
+        href: "/maintenance",
+        roles: MAINTENANCE_ROLES,
+      },
+      {
+        name: "Assets",
+        href: "/assets",
+        roles: [...MANAGER_ONLY, "MAINTENANCE"],
+      },
+      {
+        name: "Tasks",
+        href: "/tasks",
+        roles: [
+          "MANAGER",
+          "RECEPTION",
+          "MAINTENANCE",
+          "INVENTORY",
+        ],
+      },
     ],
   },
   {
     title: "Management",
     collapsible: true,
     items: [
-      { name: "Inventory", href: "/inventory" },
-      { name: "Purchasing", href: "/purchasing" },
-      { name: "Expenses", href: "/expenses" },
-      { name: "Employees", href: "/employees" },
+      {
+        name: "Inventory",
+        href: "/inventory",
+        roles: INVENTORY_ROLES,
+      },
+      {
+        name: "Purchasing",
+        href: "/purchasing",
+        roles: INVENTORY_ROLES,
+      },
+      {
+        name: "Expenses",
+        href: "/expenses",
+        roles: MANAGER_ONLY,
+      },
+      {
+        name: "Employees",
+        href: "/employees",
+        roles: MANAGER_ONLY,
+      },
     ],
   },
   {
     title: "System",
     collapsible: true,
     items: [
-      { name: "Reviews", href: "/reviews" },
-      { name: "Timeline", href: "/timeline" },
-      { name: "Notifications", href: "/notifications" },
+      {
+        name: "Reviews",
+        href: "/reviews",
+        roles: [...FRONT_OFFICE_ROLES],
+      },
+      {
+        name: "Timeline",
+        href: "/timeline",
+        roles: MANAGER_ONLY,
+      },
+      {
+        name: "Notifications",
+        href: "/notifications",
+        roles: ALL_ROLES,
+      },
     ],
   },
 ];
@@ -75,6 +170,18 @@ const icons: Record<string, string> = {
   Notifications: "🔔",
 };
 
+function formatRole(role: string) {
+  const labels: Record<string, string> = {
+    MANAGER: "Manager",
+    RECEPTION: "Reception",
+    HOUSEKEEPING: "Housekeeping",
+    MAINTENANCE: "Maintenance",
+    INVENTORY: "Inventory",
+  };
+
+  return labels[role] ?? role;
+}
+
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -85,9 +192,7 @@ export default function Sidebar() {
   });
 
   const [unreadCount, setUnreadCount] = useState(0);
-  const [showLogoutModal, setShowLogoutModal] = useState(false);
-
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+  const [showLogoutModal, setShowLogoutModal] = useState(false);const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     "Front Office": true,
     Operations: false,
     Management: false,
@@ -110,9 +215,23 @@ export default function Sidebar() {
         role: decoded.role ?? "Staff",
       });
     } catch {
-      // Ignore invalid token
+      setCurrentUser({
+        username: "User",
+        role: "Staff",
+      });
     }
   }, []);
+
+  const visibleGroups = useMemo(() => {
+    return groups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) =>
+          item.roles.includes(currentUser.role)
+        ),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [currentUser.role]);
 
   useEffect(() => {
     async function loadUnreadCount() {
@@ -123,7 +242,7 @@ export default function Sidebar() {
 
         setUnreadCount(data.count);
       } catch {
-        // Ignore notification badge errors
+        // Ignore notification badge errors.
       }
     }
 
@@ -140,10 +259,7 @@ export default function Sidebar() {
   }
 
   function isActive(href: string) {
-    return (
-      pathname === href ||
-      pathname.startsWith(`${href}/`)
-    );
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
   function toggleGroup(title: string) {
@@ -156,11 +272,9 @@ export default function Sidebar() {
   return (
     <>
       <aside className="flex min-h-screen w-64 flex-col bg-slate-900 text-white">
-
         {/* Header */}
         <div className="border-b border-slate-800 px-5 py-6">
           <div className="flex items-center gap-3">
-
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-700 text-lg font-bold">
               H
             </div>
@@ -173,16 +287,15 @@ export default function Sidebar() {
               <p className="mt-1 text-xs text-slate-400">
                 Management System
               </p>
-            </div></div>
+            </div>
+          </div>
         </div>
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
-
-          {groups.map((group) => {
+          {visibleGroups.map((group) => {
             const open =
-              !group.collapsible ||
-              openGroups[group.title];
+              !group.collapsible || Boolean(openGroups[group.title]);
 
             const hasActiveItem = group.items.some((item) =>
               isActive(item.href)
@@ -190,8 +303,6 @@ export default function Sidebar() {
 
             return (
               <div key={group.title} className="mb-3">
-
-                {/* Group Header */}
                 {group.collapsible ? (
                   <button
                     type="button"
@@ -218,14 +329,10 @@ export default function Sidebar() {
                   </p>
                 )}
 
-                {/* Items */}
                 {open && (
                   <div className="space-y-1">
-
                     {group.items.map((item) => {
-                      const active = isActive(item.href);
-
-                      return (
+                      const active = isActive(item.href);return (
                         <Link
                           key={item.href}
                           href={item.href}
@@ -235,7 +342,6 @@ export default function Sidebar() {
                               : "text-slate-300 hover:bg-slate-800 hover:text-white"
                           }`}
                         >
-
                           <span
                             className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base ${
                               active
@@ -243,7 +349,7 @@ export default function Sidebar() {
                                 : "bg-slate-800 group-hover:bg-slate-700"
                             }`}
                           >
-                            {icons[item.name]}
+                            {icons[item.name] ?? "•"}
                           </span>
 
                           <span className="text-sm font-medium">
@@ -253,59 +359,49 @@ export default function Sidebar() {
                           {item.name === "Notifications" &&
                             unreadCount > 0 && (
                               <span className="ml-auto min-w-5 rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
-                                {unreadCount > 99
-                                  ? "99+"
-                                  : unreadCount}
+                                {unreadCount > 99 ? "99+" : unreadCount}
                               </span>
                             )}
 
-                          {active && item.name !== "Notifications" && (
-                            <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
-                          )}
+                          {active &&
+                            item.name !== "Notifications" && (
+                              <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
+                            )}
 
                           {active &&
                             item.name === "Notifications" &&
                             unreadCount === 0 && (
                               <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
                             )}
-
                         </Link>
                       );
                     })}
-
                   </div>
                 )}
-
               </div>
             );
           })}
-
         </nav>
 
         {/* Current User */}
-        <div className="border-t border-slate-800 px-4 py-4"><button
+        <div className="border-t border-slate-800 px-4 py-4">
+          <button
             type="button"
             onClick={() => router.push("/profile")}
             className="mb-2 w-full rounded-xl px-3 py-3 text-left transition hover:bg-slate-800"
           >
             <div className="flex items-center justify-between">
-
               <div className="min-w-0">
-
                 <div className="truncate text-sm font-medium">
                   {currentUser.username}
                 </div>
 
                 <div className="mt-1 text-xs text-slate-400">
-                  {currentUser.role}
+                  {formatRole(currentUser.role)}
                 </div>
-
               </div>
 
-              <span className="text-sm text-slate-500">
-                ✎
-              </span>
-
+              <span className="text-sm text-slate-500">✎</span>
             </div>
           </button>
 
@@ -317,9 +413,7 @@ export default function Sidebar() {
           >
             ↪️ Logout
           </button>
-
         </div>
-
       </aside>
 
       {/* Logout Confirmation Modal */}
@@ -332,28 +426,20 @@ export default function Sidebar() {
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
-
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-100">
-              <span className="text-2xl">
-                ↪️
-              </span>
+              <span className="text-2xl">↪️</span>
             </div>
 
             <div className="mt-5 text-center">
-
               <h2 className="text-xl font-bold text-slate-900">
                 Log out?
-              </h2>
-
-              <p className="mt-2 text-sm leading-6 text-slate-500">
+              </h2><p className="mt-2 text-sm leading-6 text-slate-500">
                 Are you sure you want to log out of your account?
                 You will need to sign in again to access the system.
               </p>
-
             </div>
 
             <div className="mt-6 flex gap-3">
-
               <button
                 type="button"
                 onClick={() => setShowLogoutModal(false)}
@@ -369,13 +455,10 @@ export default function Sidebar() {
               >
                 Log out
               </button>
-
             </div>
-
           </div>
         </div>
       )}
-
     </>
   );
 }
