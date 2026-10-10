@@ -51,3 +51,19 @@ def notify_user(title, message, notification_type, user):
         message=message,
         notification_type=notification_type,
     )
+
+def notify_managers_and_inventory(title, message, notification_type):
+    users = User.objects.filter(
+        role__in=[
+            User.Role.MANAGER,
+            User.Role.INVENTORY,
+        ]
+    )
+
+    for user in users:
+        Notification.objects.create(
+            recipient=user,
+            title=title,
+            message=message,
+            notification_type=notification_type,
+        )

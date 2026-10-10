@@ -1,13 +1,11 @@
-from django.shortcuts import render
-
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from .models import PurchaseRequest
 from .serializers import PurchaseRequestSerializer
 from users.permissions import IsManagerOrInventory
-
 
 class PurchaseRequestViewSet(viewsets.ModelViewSet):
     queryset = PurchaseRequest.objects.all().order_by("-created_at", "-id")
@@ -16,6 +14,11 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="approve")
     def approve(self, request, pk=None):
+        if request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can approve purchase requests."
+            )
+
         purchase = self.get_object()
 
         if purchase.status != PurchaseRequest.Status.PENDING:
@@ -33,6 +36,11 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="reject")
     def reject(self, request, pk=None):
+        if request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can reject purchase requests."
+            )
+
         purchase = self.get_object()
 
         if purchase.status != PurchaseRequest.Status.PENDING:
@@ -51,6 +59,11 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="complete")
     def complete(self, request, pk=None):
+        if request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can complete purchase requests."
+            )
+
         purchase = self.get_object()
 
         if purchase.status != PurchaseRequest.Status.APPROVED:
@@ -65,13 +78,11 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
             PurchaseRequestSerializer(purchase).data,
             status=status.HTTP_200_OK,
         )
-    
+
     def perform_update(self, serializer):
         purchase = self.get_object()
 
         if purchase.status != PurchaseRequest.Status.PENDING:
-            from rest_framework.exceptions import PermissionDenied
-
             raise PermissionDenied(
                 "Only pending purchase requests can be edited."
             )
@@ -83,8 +94,6 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
             PurchaseRequest.Status.APPROVED,
             PurchaseRequest.Status.COMPLETED,
         ]:
-            from rest_framework.exceptions import PermissionDenied
-
             raise PermissionDenied(
                 "Approved or completed purchase requests cannot be deleted."
             )

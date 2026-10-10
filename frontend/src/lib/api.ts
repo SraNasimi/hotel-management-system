@@ -1,5 +1,66 @@
 ﻿const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
+function getErrorMessage(errorData: unknown): string {
+  if (typeof errorData === "string" && errorData.trim()) {
+    return errorData;
+  }
+
+  if (
+    !errorData ||
+    typeof errorData !== "object"
+  ) {
+    return "An unexpected error occurred.";
+  }
+
+  const data = errorData as Record<string, unknown>;
+
+  // Prefer the API's general error message.
+  if (typeof data.detail === "string" && data.detail.trim()) {
+    return data.detail;
+  }
+
+  if (
+    typeof data.message === "string" &&
+    data.message.trim()
+  ) {
+    return data.message;
+  }
+
+  // Handle common Django REST Framework validation errors.
+  const preferredKeys = [
+    "non_field_errors",
+    "quantity",
+    "item",
+    "movement_type",
+    "expiration_date",
+  ];
+
+  for (const key of preferredKeys) {
+    const value = data[key];
+
+    if (Array.isArray(value) && value.length > 0) {
+      return String(value[0]);
+    }
+
+    if (typeof value === "string" && value.trim()) {
+      return value;
+    }
+  }
+
+  // Handle validation errors for other fields too.
+  for (const value of Object.values(data)) {
+    if (Array.isArray(value) && value.length > 0) {
+      return String(value[0]);
+    }
+
+    if (typeof value === "string" && value.trim()) {
+      return value;
+    }
+  }
+
+  return "The request could not be completed.";
+}
+
 export async function apiFetch(
   endpoint: string,
   options: RequestInit = {}
@@ -9,77 +70,86 @@ export async function apiFetch(
       ? localStorage.getItem("access_token")
       : null;
 
+  const makeHeaders = (accessToken: string | null) => {
+    const headers = new Headers(options.headers);
+
+    if (!headers.has("Content-Type") && options.body) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    if (accessToken) {
+      headers.set(
+        "Authorization",
+        `Bearer ${accessToken}`
+      );
+    }
+
+    return headers;
+  };
+
   let response = await fetch(`${API_URL}${endpoint}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
+    headers: makeHeaders(token),
   });
 
-  // Access token expired
-  if (response.status === 401 && typeof window !== "undefined") {
+  // Refresh the access token if it has expired.
+  if (
+    response.status === 401 &&
+    typeof window !== "undefined"
+  ) {
     const refreshToken = localStorage.getItem("refresh_token");
 
     if (refreshToken) {
-      const refreshResponse = await fetch(
-        `${API_URL}/token/refresh/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            refresh: refreshToken,
-          }),
+      try {
+        const refreshResponse = await fetch(
+          `${API_URL}/token/refresh/`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              refresh: refreshToken,
+            }),
+          }
+        );
+
+        if (refreshResponse.ok) {
+          const refreshData = await refreshResponse.json();
+
+          localStorage.setItem(
+            "access_token",
+            refreshData.access
+          );
+
+          response = await fetch(
+            `${API_URL}${endpoint}`,
+            {
+              ...options,
+              headers: makeHeaders(refreshData.access),
+            }
+          );
+        } else {
+          localStorage.removeItem("access_token");
+          localStorage.removeItem("refresh_token");
         }
-      );
-
-      if (refreshResponse.ok) {
-        const refreshData = await refreshResponse.json();
-
-        localStorage.setItem("access_token", refreshData.access);
-
-        response = await fetch(`${API_URL}${endpoint}`, {
-          ...options,
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${refreshData.access}`,
-            ...(options.headers || {}),
-          },
-        });
-      } else {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("refresh_token");
+      } catch {
+        // Preserve the original response if refreshing fails.
       }
     }
   }
 
   if (!response.ok) {
-    let errorMessage = `API Error: ${response.status}`;
+    let message = `API Error: ${response.status}`;
 
     try {
-      const errorData = await response.json();
-
-      if (errorData.detail) {
-        errorMessage = errorData.detail;
-      } else if (errorData.quantity) {
-        errorMessage = Array.isArray(errorData.quantity)
-          ? errorData.quantity[0]
-          : errorData.quantity;
-      } else if (errorData.non_field_errors) {
-        errorMessage = Array.isArray(errorData.non_field_errors)
-          ? errorData.non_field_errors[0]
-          : errorData.non_field_errors;
-      } else {
-        errorMessage = JSON.stringify(errorData);
-      }
+      const errorData: unknown = await response.json();
+      message = getErrorMessage(errorData);
     } catch {
-      // Keep default error message
+      // Keep the default error message if the response is not JSON.
     }
 
-    throw new Error(errorMessage);
+    throw new Error(message);
   }
 
   if (response.status === 204) {

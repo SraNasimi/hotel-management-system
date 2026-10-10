@@ -51,7 +51,7 @@ class FoodStockAdmin(admin.ModelAdmin):
         "item__food__unit",
     )
     search_fields = (
-        "itemfoodname",
+        "item__food__name",
         "description",
     )
 
@@ -69,6 +69,6 @@ class FoodStockMovementAdmin(admin.ModelAdmin):
         "created_at",
     )
     search_fields = (
-        "stockitemfood__name",
+        "stock__item__food__name",
         "description",
     )

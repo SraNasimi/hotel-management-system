@@ -19,7 +19,6 @@ class TaskPermission(BasePermission):
         "MANAGER",
         "RECEPTION",
         "HOUSEKEEPING",
-        "INVENTORY",
     }
 
     def has_permission(self, request, view):

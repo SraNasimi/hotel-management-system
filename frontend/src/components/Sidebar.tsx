@@ -96,7 +96,6 @@ const groups: MenuGroup[] = [
         roles: [
           "MANAGER",
           "RECEPTION",
-          "INVENTORY",
         ],
       },
     ],

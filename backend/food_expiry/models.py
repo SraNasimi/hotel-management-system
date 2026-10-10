@@ -173,7 +173,6 @@ class FoodStockMovement(models.Model):
                 )
 
     def apply_movement(self, actor=None):
-
         was_low_stock = self.stock.item.is_low_stock()
 
         if self.movement_type == self.MovementType.IN:
@@ -183,6 +182,7 @@ class FoodStockMovement(models.Model):
             self.stock.quantity -= self.quantity
 
         self.stock.save()
+
         create_timeline_event(
             title="Food Inventory Movement",
             description=(
@@ -197,14 +197,20 @@ class FoodStockMovement(models.Model):
 
         is_low_stock = self.stock.item.is_low_stock()
 
-        if not was_low_stock and is_low_stock:
+        if is_low_stock:
             from notifications.models import Notification
-            from notifications.services import notify_managers
+            from notifications.services import (
+                notify_managers_and_inventory,
+            )
 
-            notify_managers(
+            notify_managers_and_inventory(
                 title="Low Food Stock Alert",
                 message=(
-                    f"{self.stock.item.food.name} food stock is low."
+                    f"{self.stock.item.food.name} food stock is low. "
+                    f"Current quantity: "
+                    f"{self.stock.item.total_quantity()}, "
+                    f"minimum required: "
+                    f"{self.stock.item.minimum_quantity}."
                 ),
                 notification_type=Notification.NotificationType.LOW_STOCK,
             )

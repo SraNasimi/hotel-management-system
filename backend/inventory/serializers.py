@@ -1,4 +1,5 @@
 from rest_framework import serializers
+
 from .models import InventoryItem, StockMovement
 
 
@@ -9,7 +10,6 @@ class InventoryItemSerializer(serializers.ModelSerializer):
 
 
 class StockMovementSerializer(serializers.ModelSerializer):
-
     def validate(self, attrs):
         movement = StockMovement(**attrs)
         movement.clean()

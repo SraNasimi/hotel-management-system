@@ -87,7 +87,7 @@ try {
   }
 
   if (
-    !["MANAGER", "RECEPTION", "HOUSEKEEPING", "INVENTORY"].includes(
+    !["MANAGER", "RECEPTION", "HOUSEKEEPING"].includes(
       role
     )
   ) {
