@@ -18,9 +18,20 @@ interface Room {
   status: string;
 }
 
+interface Reservation {
+  id: number;
+  guest: number;
+  room: number;
+  check_in: string;
+  check_out: string;
+  number_of_guests: number;
+  notes: string;
+}
+
 interface AddReservationFormProps {
   onSuccess: () => void;
   onCancel: () => void;
+  reservation?: Reservation;
 }
 
 function formatDate(date: Date) {
@@ -56,6 +67,7 @@ function formatDisplayDate(value: string) {
 export default function AddReservationForm({
   onSuccess,
   onCancel,
+  reservation,
 }: AddReservationFormProps) {
   const [guests, setGuests] = useState<Guest[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -74,13 +86,15 @@ export default function AddReservationForm({
   );
 
   const [form, setForm] = useState({
-    guest: "",
-    room: "",
-    check_in: "",
-    check_out: "",
-    number_of_guests: "1",
-    notes: "",
-  });
+  guest: reservation ? String(reservation.guest) : "",
+  room: reservation ? String(reservation.room) : "",
+  check_in: reservation?.check_in ?? "",
+  check_out: reservation?.check_out ?? "",
+  number_of_guests: reservation
+    ? String(reservation.number_of_guests)
+    : "1",
+  notes: reservation?.notes ?? "",
+});
 
   useEffect(() => {
     async function loadData() {
@@ -224,30 +238,39 @@ export default function AddReservationForm({
     }
 
     try {
-      setLoading(true);
-      setError("");
+setLoading(true);
+setError("");
 
-      await apiFetch("/reservations/", {
-        method: "POST",
-        body: JSON.stringify({
-          guest: Number(form.guest),
-          room: Number(form.room),
-          check_in: form.check_in,
-          check_out: form.check_out,
-          number_of_guests: Number(form.number_of_guests),
-          notes: form.notes,
-        }),
-      });
+  const payload = {
+    guest: Number(form.guest),
+    room: Number(form.room),
+    check_in: form.check_in,
+    check_out: form.check_out,
+    number_of_guests: Number(form.number_of_guests),
+    notes: form.notes,
+  };
 
-      onSuccess();
-    } catch (error) {
-      console.error(error);
-      setError(
-        "Failed to create reservation. Please check the selected dates and room availability."
-      );
-    } finally {
-      setLoading(false);
+  await apiFetch(
+    reservation
+      ? `/reservations/${reservation.id}/`
+      : "/reservations/",
+    {
+      method: reservation ? "PATCH" : "POST",
+      body: JSON.stringify(payload),
     }
+  );
+
+  onSuccess();
+} catch (error) {
+  console.error(error);
+  setError(
+    reservation
+      ? "Failed to update reservation. Please check the selected dates and room availability."
+      : "Failed to create reservation. Please check the selected dates and room availability."
+  );
+} finally {
+  setLoading(false);
+}
   }
 
   return (
@@ -255,11 +278,13 @@ export default function AddReservationForm({
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h2 className="text-xl font-semibold text-slate-800">
-            Add Reservation
+{reservation ? "Edit Reservation" : "Add Reservation"}
           </h2>
 
           <p className="mt-1 text-sm text-slate-500">
-            Create a new hotel reservation.
+            {reservation
+  ? "Update reservation details."
+  : "Create a new hotel reservation."}
           </p>
         </div>
 
@@ -543,7 +568,13 @@ export default function AddReservationForm({
               disabled={loading}
               className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? "Creating..." : "Create Reservation"}
+              {loading
+  ? reservation
+    ? "Saving..."
+    : "Creating..."
+  : reservation
+    ? "Save Changes"
+    : "Create Reservation"}
             </button>
           </div>
         </form>

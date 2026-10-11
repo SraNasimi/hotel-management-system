@@ -48,10 +48,33 @@ interface HousekeepingTask {
   checklist_items: ChecklistItem[];
 }
 
+interface GeneralTask {
+  id: number;
+  title: string;
+  description: string;
+  assigned_to: number | null;
+  assigned_to_name: string | null;
+  priority: string;
+  status: string;
+  created_at: string;
+  completed_at: string | null;
+}
+
+type DisplayTask =
+  | {
+      kind: "HOUSEKEEPING";
+      task: HousekeepingTask;
+    }
+  | {
+      kind: "GENERAL";
+      task: GeneralTask;
+    };
+
 type HousekeepingTab = "ACTIVE" | "HISTORY";
 
 export default function HousekeepingPage() {
   const [tasks, setTasks] = useState<HousekeepingTask[]>([]);
+  const [generalTasks, setGeneralTasks] = useState<GeneralTask[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
 
@@ -67,9 +90,7 @@ export default function HousekeepingPage() {
   const [notes, setNotes] = useState("");
 
   const [checklistTitle, setChecklistTitle] = useState("");
-  const [selectedTask, setSelectedTask] = useState<number | null>(
-    null
-  );
+  const [selectedTask, setSelectedTask] = useState<number | null>(null);
 
   const [activeTab, setActiveTab] =
     useState<HousekeepingTab>("ACTIVE");
@@ -88,7 +109,6 @@ export default function HousekeepingPage() {
       setLoading(true);
       setError("");
 
-      // Load tasks, rooms and the currently authenticated user.
       const [tasksData, roomsData, currentUser] =
         await Promise.all([
           apiFetch("/housekeeping/"),
@@ -101,6 +121,18 @@ export default function HousekeepingPage() {
       setUserRole(user.role);
       setTasks(tasksData.results ?? tasksData);
       setRooms(roomsData.results ?? roomsData);
+
+      // General tasks are needed by Housekeeping employees.
+      // The API returns only tasks assigned to the current employee.
+      if (user.role === "HOUSEKEEPING") {
+        const generalTasksData = await apiFetch("/tasks/");
+
+        setGeneralTasks(
+          generalTasksData.results ?? generalTasksData
+        );
+      } else {
+        setGeneralTasks([]);
+      }
 
       // Only managers can access the employee directory.
       if (user.role === "MANAGER") {
@@ -130,9 +162,7 @@ export default function HousekeepingPage() {
       console.error(
         "Housekeeping page load failed:",
         loadError
-      );
-
-      setError(
+      );setError(
         loadError instanceof Error
           ? loadError.message
           : "Failed to load housekeeping data."
@@ -170,7 +200,9 @@ export default function HousekeepingPage() {
       setRoom("");
       setAssignedTo("");
       setNotes("");
-      setShowForm(false);setSuccess(
+      setShowForm(false);
+
+      setSuccess(
         "Housekeeping task created successfully."
       );
 
@@ -186,6 +218,7 @@ export default function HousekeepingPage() {
     }
   }
 
+  // Start a regular Housekeeping task.
   async function handleStartTask(id: number) {
     try {
       setError("");
@@ -209,6 +242,7 @@ export default function HousekeepingPage() {
     }
   }
 
+  // Complete a regular Housekeeping task.
   async function handleCompleteTask(id: number) {
     try {
       setError("");
@@ -228,6 +262,57 @@ export default function HousekeepingPage() {
         completeError instanceof Error
           ? completeError.message
           : "Failed to complete housekeeping task."
+      );
+    }
+  }
+
+  // Start a generic task created by Reception or Manager.
+  async function handleStartGeneralTask(id: number) {
+    try {
+      setError("");
+      setSuccess("");
+
+      await apiFetch(`/tasks/${id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "IN_PROGRESS",
+        }),
+      });
+
+      setSuccess("Assigned task started.");
+
+      await loadData();
+    } catch (startError) {
+      console.error(startError);
+
+      setError(
+        startError instanceof Error
+          ? startError.message
+          : "Failed to start assigned task."
+      );
+    }
+  }
+
+  // Complete the original generic task record.
+  async function handleCompleteGeneralTask(id: number) {
+    try {
+      setError("");
+      setSuccess("");
+
+      await apiFetch(`/tasks/${id}/complete/`, {
+        method: "POST",
+      });
+
+      setSuccess("Assigned task completed.");
+
+      await loadData();
+    } catch (completeError) {
+      console.error(completeError);
+
+      setError(
+        completeError instanceof Error
+          ? completeError.message
+          : "Failed to complete assigned task."
       );
     }
   }
@@ -265,9 +350,7 @@ export default function HousekeepingPage() {
 
       await loadData();
     } catch (checklistError) {
-      console.error(checklistError);
-
-      setError(
+      console.error(checklistError);setError(
         checklistError instanceof Error
           ? checklistError.message
           : "Failed to add checklist item."
@@ -308,14 +391,33 @@ export default function HousekeepingPage() {
     loadData();
   }, []);
 
-  const activeTasks = tasks.filter(
-    (task) =>
-      task.status === "PENDING" ||
-      task.status === "IN_PROGRESS"
+  // Combine both types of tasks for the same table.
+  const allDisplayTasks = useMemo<DisplayTask[]>(() => {
+    const housekeepingRows: DisplayTask[] = tasks.map(
+      (task) => ({
+        kind: "HOUSEKEEPING",
+        task,
+      })
+    );
+
+    const generalRows: DisplayTask[] = generalTasks.map(
+      (task) => ({
+        kind: "GENERAL",
+        task,
+      })
+    );
+
+    return [...housekeepingRows, ...generalRows];
+  }, [tasks, generalTasks]);
+
+  const activeTasks = allDisplayTasks.filter(
+    (item) =>
+      item.task.status === "PENDING" ||
+      item.task.status === "IN_PROGRESS"
   );
 
-  const historyTasks = tasks.filter(
-    (task) => task.status === "COMPLETED"
+  const historyTasks = allDisplayTasks.filter(
+    (item) => item.task.status === "COMPLETED"
   );
 
   const displayedTasks = useMemo(() => {
@@ -324,14 +426,22 @@ export default function HousekeepingPage() {
         ? activeTasks
         : historyTasks;
 
-    return source.filter((task) => {
+    return source.filter((item) => {
+      const task = item.task;
+
       const matchesRoom =
         !roomFilter ||
-        String(task.room) === roomFilter;
+        (
+          item.kind === "HOUSEKEEPING" &&
+          String(item.task.room) === roomFilter
+        );
 
       const matchesAssignedTo =
         !assignedToFilter ||
-        String(task.assigned_to) === assignedToFilter;
+        (
+          item.kind === "HOUSEKEEPING" &&
+          String(task.assigned_to) === assignedToFilter
+        );
 
       const matchesDate =
         !dateFilter ||
@@ -365,7 +475,9 @@ export default function HousekeepingPage() {
     setRoomFilter("");
     setAssignedToFilter("");
     setDateFilter("");
-  }function formatDateTime(value: string | null) {
+  }
+
+  function formatDateTime(value: string | null) {
     if (!value) {
       return "-";
     }
@@ -379,6 +491,28 @@ export default function HousekeepingPage() {
     });
   }
 
+  function getTaskPriority(item: DisplayTask) {
+    return item.kind === "GENERAL"
+      ? item.task.priority
+      : null;
+  }
+
+  function getTaskDescription(item: DisplayTask) {
+    return item.kind === "GENERAL"
+      ? item.task.description
+      : item.task.notes;
+  }
+
+  function getTaskTitle(item: DisplayTask) {
+    return item.kind === "GENERAL"
+      ? item.task.title
+      : `Room ${item.task.room_number}`;
+  }
+
+  function getAssignedName(item: DisplayTask) {
+    return item.task.assigned_to_name || "Not assigned";
+  }
+
   return (
     <main className="p-6">
       {/* Header */}
@@ -390,12 +524,10 @@ export default function HousekeepingPage() {
 
           <p className="mt-1 text-sm text-slate-500">
             {isHousekeeping
-              ? "View and manage your assigned room cleaning tasks."
+              ? "View and manage your assigned tasks."
               : "Manage room cleaning tasks."}
           </p>
-        </div>
-
-        {isManager && (
+        </div>{isManager && (
           <button
             type="button"
             onClick={() =>
@@ -419,7 +551,6 @@ export default function HousekeepingPage() {
           </h2>
 
           <div className="mt-4 grid gap-4 md:grid-cols-3">
-            {/* Room */}
             <div>
               <label className="text-sm font-medium text-slate-700">
                 Room
@@ -443,7 +574,6 @@ export default function HousekeepingPage() {
               </select>
             </div>
 
-            {/* Assign To */}
             <div>
               <label className="text-sm font-medium text-slate-700">
                 Assign To
@@ -472,7 +602,6 @@ export default function HousekeepingPage() {
               </select>
             </div>
 
-            {/* Notes */}
             <div>
               <label className="text-sm font-medium text-slate-700">
                 Notes
@@ -496,7 +625,9 @@ export default function HousekeepingPage() {
             Create Task
           </button>
         </form>
-      )}{/* Messages */}
+      )}
+
+      {/* Messages */}
       {error && (
         <p
           role="alert"
@@ -531,9 +662,7 @@ export default function HousekeepingPage() {
           <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
             {activeTasks.length}
           </span>
-        </button>
-
-        <button
+        </button><button
           type="button"
           onClick={() => setActiveTab("HISTORY")}
           className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
@@ -616,7 +745,9 @@ export default function HousekeepingPage() {
                     }
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
-                    <option value="">All Employees</option>{employees.map((employee) => (
+                    <option value="">All Employees</option>
+
+                    {employees.map((employee) => (
                       <option
                         key={employee.id}
                         value={employee.id}
@@ -639,8 +770,7 @@ export default function HousekeepingPage() {
 
                 <input
                   type="date"
-                  value={dateFilter}
-                  onChange={(event) =>
+                  value={dateFilter}onChange={(event) =>
                     setDateFilter(event.target.value)
                   }
                   className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
@@ -663,7 +793,7 @@ export default function HousekeepingPage() {
         )}
       </div>
 
-      {/* Tasks */}
+      {/* Unified Tasks Table */}
       {loading ? (
         <p className="mt-6 text-sm text-slate-500">
           Loading...
@@ -674,17 +804,17 @@ export default function HousekeepingPage() {
             {displayedTasks.length === 0 ? (
               <div className="px-6 py-10 text-center text-sm text-slate-500">
                 {hasFilters
-                  ? "No housekeeping tasks match the selected filters."
+                  ? "No tasks match the selected filters."
                   : activeTab === "ACTIVE"
-                    ? "No active housekeeping tasks found."
-                    : "No housekeeping history found."}
+                    ? "No active tasks found."
+                    : "No task history found."}
               </div>
             ) : (
               <table className="w-full text-left">
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Room
+                      Task / Room
                     </th>
 
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
@@ -700,7 +830,7 @@ export default function HousekeepingPage() {
                     </th>
 
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Notes
+                      Notes / Description
                     </th>
 
                     <th className="px-4 py-3 text-sm font-medium text-slate-600">
@@ -716,143 +846,195 @@ export default function HousekeepingPage() {
                 </thead>
 
                 <tbody>
-                  {displayedTasks.map((task) => (
-                    <tr
-                      key={task.id}
-                      className="border-b border-slate-100 align-top last:border-b-0"
-                    >
-                      <td className="px-4 py-4 text-sm text-slate-900">
-                        Room {task.room_number}
-                      </td>
+                  {displayedTasks.map((item) => {
+                    const task = item.task;
 
-                      <td className="px-4 py-4 text-sm text-slate-600">
-                        {task.status}
-                      </td><td className="px-4 py-4 text-sm text-slate-600">
-                        {task.assigned_to_name || "Not assigned"}
-                      </td>
+                    const isGeneral =
+                      item.kind === "GENERAL";
 
-                      {/* Checklist */}
-                      <td className="px-4 py-4">
-                        <div className="space-y-2">
-                          {task.checklist_items.map((item) => (
-                            <div
-                              key={item.id}
-                              className="flex items-center gap-2 text-sm"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={item.is_completed}
-                                disabled={item.is_completed}
-                                onChange={() =>
-                                  handleCompleteChecklist(
-                                    task.id,
-                                    item.id
-                                  )
-                                }
-                              />
+                    const priority =
+                      getTaskPriority(item);
 
-                              <span
-                                className={
-                                  item.is_completed
-                                    ? "text-slate-400 line-through"
-                                    : "text-slate-700"
-                                }
-                              >
-                                {item.title}
-                              </span>
+                    return (
+                      <tr
+                        key={`${item.kind}-${task.id}`}
+                        className="border-b border-slate-100 align-top last:border-b-0"
+                      >
+                        {/* Task title / Room */}
+                        <td className="px-4 py-4 text-sm text-slate-900">
+                          <div className="font-medium">
+                            {getTaskTitle(item)}
+                          </div>
+
+                          {isGeneral && priority && (
+                            <span className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                              {priority}
+                            </span>
+                          )}
+
+                          {isGeneral && (
+                            <div className="mt-1 text-xs text-slate-400">
+                              Assigned task
                             </div>
-                          ))}
+                          )}
+                        </td>{/* Status */}
+                        <td className="px-4 py-4 text-sm text-slate-600">
+                          {task.status.replaceAll("_", " ")}
+                        </td>
 
-                          {/* Add checklist: Manager only */}
-                          {isManager &&
-                            selectedTask === task.id && (
-                              <div className="flex gap-2">
-                                <input
-                                  value={checklistTitle}
-                                  onChange={(event) =>
-                                    setChecklistTitle(
-                                      event.target.value
-                                    )
-                                  }
-                                  placeholder="Checklist item"
-                                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-sm"
-                                />
+                        {/* Assigned To */}
+                        <td className="px-4 py-4 text-sm text-slate-600">
+                          {getAssignedName(item)}
+                        </td>
 
+                        {/* Checklist */}
+                        <td className="px-4 py-4">
+                          {item.kind === "HOUSEKEEPING" ? (
+                            <div className="space-y-2">
+                              {item.task.checklist_items.map(
+                                (checklistItem) => (
+                                  <div
+                                    key={checklistItem.id}
+                                    className="flex items-center gap-2 text-sm"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={
+                                        checklistItem.is_completed
+                                      }
+                                      disabled={
+                                        checklistItem.is_completed
+                                      }
+                                      onChange={() =>
+                                        handleCompleteChecklist(
+                                          item.task.id,
+                                          checklistItem.id
+                                        )
+                                      }
+                                    />
+
+                                    <span
+                                      className={
+                                        checklistItem.is_completed
+                                          ? "text-slate-400 line-through"
+                                          : "text-slate-700"
+                                      }
+                                    >
+                                      {checklistItem.title}
+                                    </span>
+                                  </div>
+                                )
+                              )}
+
+                              {/* Add checklist: Manager only */}
+                              {isManager &&
+                                selectedTask === item.task.id && (
+                                  <div className="flex gap-2">
+                                    <input
+                                      value={checklistTitle}
+                                      onChange={(event) =>
+                                        setChecklistTitle(
+                                          event.target.value
+                                        )
+                                      }
+                                      placeholder="Checklist item"
+                                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-sm"
+                                    />
+
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleAddChecklist(
+                                          item.task.id
+                                        )
+                                      }
+                                      className="rounded-lg bg-slate-900 px-3 py-1 text-xs text-white"
+                                    >
+                                      Add
+                                    </button>
+                                  </div>
+                                )}
+
+                              {isManager &&activeTab === "ACTIVE" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedTask(
+                                        selectedTask === item.task.id
+                                          ? null
+                                          : item.task.id
+                                      );
+
+                                      setChecklistTitle("");
+                                    }}
+                                    className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                                  >
+                                    + Checklist
+                                  </button>
+                                )}
+                            </div>
+                          ) : (
+                            <span className="text-sm text-slate-400">
+                              —
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Notes / Description */}
+                        <td className="px-4 py-4 text-sm text-slate-600">
+                          {getTaskDescription(item) || "—"}
+                        </td>
+
+                        {/* Created */}
+                        <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+                          {formatDateTime(task.created_at)}
+                        </td>
+
+                        {/* Actions / Completed */}
+                        <td className="px-4 py-4">
+                          {activeTab === "ACTIVE" ? (
+                            <div className="flex gap-2">
+                              {task.status === "PENDING" && (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    handleAddChecklist(task.id)
+                                    isGeneral
+                                      ? handleStartGeneralTask(
+                                          task.id
+                                        )
+                                      : handleStartTask(task.id)
                                   }
-                                  className="rounded-lg bg-slate-900 px-3 py-1 text-xs text-white"
+                                  className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
                                 >
-                                  Add
+                                  Start
                                 </button>
-                              </div>
-                            )}
+                              )}
 
-                          {isManager &&
-                            activeTab === "ACTIVE" && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedTask(
-                                    selectedTask === task.id
-                                      ? null
-                                      : task.id
-                                  );
-
-                                  setChecklistTitle("");
-                                }}
-                                className="text-xs font-medium text-slate-600 hover:text-slate-900"
-                              >
-                                + Checklist
-                              </button>
-                            )}
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-4 text-sm text-slate-600">
-                        {task.notes || "-"}
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
-                        {formatDateTime(task.created_at)}
-                      </td>{/* Actions */}
-                      <td className="px-4 py-4">
-                        {activeTab === "ACTIVE" ? (
-                          <div className="flex gap-2">
-                            {task.status === "PENDING" && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleStartTask(task.id)
-                                }
-                                className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                              >
-                                Start
-                              </button>
-                            )}
-
-                            {task.status === "IN_PROGRESS" && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleCompleteTask(task.id)
-                                }
-                                className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
-                              >
-                                Complete
-                              </button>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="whitespace-nowrap text-sm text-slate-600">
-                            {formatDateTime(task.completed_at)}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                              {task.status === "IN_PROGRESS" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    isGeneral
+                                      ? handleCompleteGeneralTask(
+                                          task.id
+                                        )
+                                      : handleCompleteTask(task.id)
+                                  }
+                                  className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+                                >
+                                  Complete
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="whitespace-nowrap text-sm text-slate-600">
+                              {formatDateTime(task.completed_at)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}

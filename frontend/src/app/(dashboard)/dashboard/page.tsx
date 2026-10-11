@@ -107,7 +107,9 @@ Retry
 if (
 dashboard.role === "HOUSEKEEPING" ||
 dashboard.role === "MAINTENANCE" ||
-dashboard.role === "INVENTORY"
+dashboard.role === "INVENTORY"||
+dashboard.role === "RECEPTION"
+
 ) {
 return <RoleDashboard dashboard={dashboard} />;
 }

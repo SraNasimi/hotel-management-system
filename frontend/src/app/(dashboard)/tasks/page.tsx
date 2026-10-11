@@ -80,17 +80,9 @@ try {
 
   setCurrentUserRole(role);
 
-  if (role === "MAINTENANCE") {
-    setAccessDenied(true);
-    setLoading(false);
-    return;
-  }
-
   if (
-    !["MANAGER", "RECEPTION", "HOUSEKEEPING"].includes(
-      role
-    )
-  ) {
+    !["MANAGER", "RECEPTION"].includes(
+      role ?? "")) {
     setAccessDenied(true);
     setLoading(false);
     return;

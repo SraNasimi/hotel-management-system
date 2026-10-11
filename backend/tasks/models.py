@@ -1,7 +1,7 @@
 from django.db import models
-from users.models import User
+from users.models import User, MaintenanceSkill
+from assets.models import Asset
 from hotel_timeline.utils import create_timeline_event
-
 
 class Task(models.Model):
 
@@ -17,20 +17,31 @@ class Task(models.Model):
         COMPLETED = "COMPLETED", "Completed"
         CANCELLED = "CANCELLED", "Cancelled"
 
-    title = models.CharField(
-        max_length=200
-    )
-
-    description = models.TextField(
-        blank=True
-    )
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
 
     review = models.ForeignKey(
         "reviews.Review",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="tasks"
+        related_name="tasks",
+    )
+
+    asset = models.ForeignKey(
+        Asset,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="general_tasks",
+    )
+
+    skill = models.ForeignKey(
+        MaintenanceSkill,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="general_tasks",
     )
 
     assigned_to = models.ForeignKey(
@@ -38,46 +49,44 @@ class Task(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="assigned_tasks"
+        related_name="assigned_tasks",
     )
 
     created_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
         null=True,
-        related_name="created_tasks"
+        related_name="created_tasks",
     )
 
     priority = models.CharField(
         max_length=20,
         choices=Priority.choices,
-        default=Priority.MEDIUM
+        default=Priority.MEDIUM,
     )
 
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
-        default=Status.PENDING
+        default=Status.PENDING,
     )
 
     due_date = models.DateTimeField(
         null=True,
-        blank=True
+        blank=True,
     )
 
     completed_at = models.DateTimeField(
         null=True,
-        blank=True
+        blank=True,
     )
 
-    created_at = models.DateTimeField(
-        auto_now_add=True
-    )
+    created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return self.title
 
-    def complete_task(self,actor=None):
+    def complete_task(self, actor=None):
         from django.utils import timezone
 
         self.status = self.Status.COMPLETED

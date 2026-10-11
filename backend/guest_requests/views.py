@@ -97,17 +97,33 @@ class GuestRequestViewSet(
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
         guest_request = self.get_object()
+        role = getattr(request.user, "role", None)
 
         if guest_request.status != GuestRequest.Status.PENDING:
             return Response(
-                {
-                    "detail": "Only pending guest requests can be started."
-                },
+                {"detail": "Only pending guest requests can be started."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Department staff can only take unassigned requests
+        # or requests already assigned to themselves.
+        if role in ["HOUSEKEEPING", "MAINTENANCE"]:
+            if (
+                guest_request.assigned_to is not None
+                and guest_request.assigned_to_id != request.user.id
+            ):
+                return Response(
+                    {"detail": "This request is assigned to another employee."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            # Claim an unassigned request.
+            guest_request.assigned_to = request.user
+
         guest_request.status = GuestRequest.Status.IN_PROGRESS
-        guest_request.save(update_fields=["status"])
+        guest_request.save(
+            update_fields=["status", "assigned_to"]
+        )
 
         return Response(
             GuestRequestSerializer(guest_request).data,
@@ -117,6 +133,7 @@ class GuestRequestViewSet(
     @action(detail=True, methods=["post"], url_path="complete")
     def complete(self, request, pk=None):
         guest_request = self.get_object()
+        role = getattr(request.user, "role", None)
 
         if guest_request.status != GuestRequest.Status.IN_PROGRESS:
             return Response(
@@ -127,6 +144,21 @@ class GuestRequestViewSet(
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Department staff can complete only their own assigned requests.
+        if (
+            role in ["HOUSEKEEPING", "MAINTENANCE"]
+            and guest_request.assigned_to_id != request.user.id
+        ):
+            return Response(
+                {
+                    "detail": (
+                        "You can only complete requests "
+                        "assigned to you."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         guest_request.complete_request(actor=request.user)
@@ -165,7 +197,10 @@ class GuestRequestViewSet(
             )
 
         guest_request.status = GuestRequest.Status.CANCELLED
-        guest_request.save(update_fields=["status"])
+        guest_request.completed_at = None
+        guest_request.save(
+            update_fields=["status", "completed_at"]
+        )
 
         return Response(
             GuestRequestSerializer(guest_request).data,

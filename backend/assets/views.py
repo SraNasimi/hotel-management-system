@@ -4,12 +4,12 @@ from rest_framework.permissions import BasePermission
 
 from .models import Asset, AssetHistory
 from .serializers import AssetSerializer, AssetHistorySerializer
-from users.permissions import IsManager
 
 class IsManagerOrMaintenanceReadOnly(BasePermission):
     """
     Managers can perform all asset operations.
-    Maintenance employees can only read assets and asset history.
+    Reception and maintenance employees can only read assets
+    and asset history.
     """
 
     def has_permission(self, request, view):
@@ -21,7 +21,7 @@ class IsManagerOrMaintenanceReadOnly(BasePermission):
         if user.role == "MANAGER":
             return True
 
-        if user.role == "MAINTENANCE":
+        if user.role in ["RECEPTION", "MAINTENANCE"]:
             return request.method in ("GET", "HEAD", "OPTIONS")
 
         return False
@@ -67,7 +67,8 @@ class AssetViewSet(viewsets.ModelViewSet):
                 asset=asset,
                 action="STATUS_CHANGED",
                 description=(
-                f"Asset status changed from {old_status} to {asset.status}."
+                    f"Asset status changed from "
+                    f"{old_status} to {asset.status}."
                 ),
                 performed_by=self.request.user,
             )

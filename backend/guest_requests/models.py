@@ -93,17 +93,26 @@ class GuestRequest(models.Model):
                 notification_type=Notification.NotificationType.GENERAL,
             )
 
-    def complete_request(self,actor=None):
+    def complete_request(self, actor=None):
         from django.utils import timezone
+        from django.core.exceptions import ValidationError
+
+        if self.status != self.Status.IN_PROGRESS:
+            raise ValidationError(
+                "Only in-progress guest requests can be completed."
+            )
 
         self.status = self.Status.COMPLETED
         self.completed_at = timezone.now()
-        self.save()
+        self.save(update_fields=["status", "completed_at"])
 
         create_timeline_event(
             title="Guest Request Completed",
-            description=f"Guest request '{self.description}' for Room {self.room.number} was completed.",
+            description=(
+                f"Guest request '{self.description}' "
+                f"for Room {self.room.number} was completed."
+            ),
             event_type="GUEST_REQUEST",
             room_number=self.room.number,
             actor=actor,
-            )
+        )

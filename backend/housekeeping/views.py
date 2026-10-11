@@ -14,6 +14,7 @@ from notifications.models import Notification
 from notifications.services import notify_user
 
 from hotel_timeline.utils import create_timeline_event
+from django.db.models import Q
 
 
 class HousekeepingTaskViewSet(viewsets.ModelViewSet):
@@ -29,7 +30,8 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
 
         if self.request.user.role == "HOUSEKEEPING":
             queryset = queryset.filter(
-                assigned_to=self.request.user
+                Q(assigned_to=self.request.user)
+                | Q(assigned_to__isnull=True)
             )
 
         return queryset
@@ -105,25 +107,38 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
     # Start a housekeeping task.
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
-        task = self.get_object()
+            task = self.get_object()
 
-        if task.status != HousekeepingTask.Status.PENDING:
+            if task.status != HousekeepingTask.Status.PENDING:
+                return Response(
+                    {"detail": "Only pending tasks can be started."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if (
+                request.user.role == "HOUSEKEEPING"
+                and task.assigned_to
+                and task.assigned_to != request.user
+            ):
+                raise PermissionDenied(
+                    "You can only start tasks assigned to you."
+                )
+
+            # Automatically assign an unassigned task to the
+            # housekeeping employee who starts it.
+            if (
+                request.user.role == "HOUSEKEEPING"
+                and task.assigned_to is None
+            ):
+                task.assigned_to = request.user
+
+            task.status = HousekeepingTask.Status.IN_PROGRESS
+            task.save(
+                actor=request.user,
+                update_fields=["status", "assigned_to"],
+            )
+
             return Response(
-                {"detail": "Only pending tasks can be started."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if (
-            request.user.role == "HOUSEKEEPING"
-            and task.assigned_to != request.user
-        ):
-            raise PermissionDenied(
-                "You can only start tasks assigned to you."
-            )
-
-        task.status = HousekeepingTask.Status.IN_PROGRESS
-        task.save(actor=request.user)
-        return Response(
                 HousekeepingTaskSerializer(task).data,
                 status=status.HTTP_200_OK,
             )

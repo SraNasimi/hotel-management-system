@@ -6,13 +6,12 @@ from rest_framework.permissions import IsAuthenticated
 
 from .models import User, MaintenanceSkill
 from .serializers import (
-    UserSerializer,
-    ChangePasswordSerializer,
-    MyTokenObtainPairSerializer,
-    MaintenanceSkillSerializer,
+UserSerializer,
+ChangePasswordSerializer,
+MyTokenObtainPairSerializer,
+MaintenanceSkillSerializer,
 )
-from users.permissions import IsManager
-
+from users.permissions import IsManager, IsManagerOrReception
 
 class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
@@ -61,12 +60,43 @@ class UserViewSet(viewsets.ModelViewSet):
             {"detail": "Password changed successfully."}
         )
 
+class TaskAssigneeViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = UserSerializer
+    permission_classes = [IsManagerOrReception]
+
+    def get_queryset(self):
+        queryset = User.objects.filter(
+            is_active=True,
+            role__in=[
+                User.Role.HOUSEKEEPING,
+                User.Role.MAINTENANCE,
+                User.Role.INVENTORY,
+            ],
+        )
+
+        skill_id = self.request.query_params.get("skill")
+
+        if skill_id:
+            try:
+                skill_id = int(skill_id)
+            except (ValueError, TypeError):
+                return User.objects.none()
+
+            queryset = queryset.filter(
+                role=User.Role.MAINTENANCE,
+                maintenance_skills__id=skill_id,
+            )
+
+        return queryset.order_by(
+            "first_name",
+            "last_name",
+            "username",
+        ).distinct()
 
 class MaintenanceSkillViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = MaintenanceSkill.objects.all().order_by("name")
     serializer_class = MaintenanceSkillSerializer
     permission_classes = [IsAuthenticated]
-
 
 class MyTokenObtainPairView(TokenObtainPairView):
     serializer_class = MyTokenObtainPairSerializer

@@ -6,9 +6,13 @@ from rest_framework.response import Response
 
 from .models import Review
 from .serializers import ReviewSerializer, PublicReviewSerializer
+
 from users.permissions import IsManagerOrReception
-from tasks.models import Task
 from users.models import User
+
+from assets.models import Asset
+from tasks.models import Task
+
 from hotel_timeline.utils import create_timeline_event
 
 
@@ -31,13 +35,18 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
 
         review.staff_reply = reply_text
         review.replied_at = timezone.now()
-        review.save(update_fields=["staff_reply", "replied_at"])
+
+        review.save(
+            update_fields=["staff_reply", "replied_at"]
+        )
 
         room_number = review.room.number if review.room else ""
 
         create_timeline_event(
             title="Review Replied",
-            description=f"Staff replied to the review from {review.guest}.",
+            description=(
+                f"Staff replied to the review from {review.guest}."
+            ),
             event_type="REVIEW",
             room_number=room_number,
             actor=request.user,
@@ -55,7 +64,12 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
         title = request.data.get("title", "").strip()
         description = request.data.get("description", "").strip()
         assigned_to_id = request.data.get("assigned_to")
-        priority = request.data.get("priority", Task.Priority.MEDIUM)
+        asset_id = request.data.get("asset")
+        skill_id = request.data.get("skill")
+        priority = request.data.get(
+            "priority",
+            Task.Priority.MEDIUM,
+        )
 
         valid_priorities = {
             Task.Priority.LOW,
@@ -63,12 +77,6 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
             Task.Priority.HIGH,
             Task.Priority.URGENT,
         }
-
-        if priority not in valid_priorities:
-            return Response(
-                {"detail": "Invalid task priority."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
 
         if not title:
             return Response(
@@ -82,30 +90,107 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if priority not in valid_priorities:
+            return Response(
+                {"detail": "Invalid task priority."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         try:
             assigned_to = User.objects.get(
                 id=assigned_to_id,
                 is_active=True,
                 role__in=[
-                    "HOUSEKEEPING",
-                    "MAINTENANCE",
-                    "INVENTORY",
+                    User.Role.HOUSEKEEPING,
+                    User.Role.MAINTENANCE,
+                    User.Role.INVENTORY,
                 ],
             )
-        except User.DoesNotExist:
+        except (User.DoesNotExist, ValueError, TypeError):
             return Response(
                 {
                     "detail": (
-                        "Selected employee does not exist or is inactive."
+                        "Selected employee does not exist "
+                        "or is inactive."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        asset = None
+
+        if asset_id not in (None, ""):
+            try:
+                asset = Asset.objects.get(id=asset_id)
+            except (Asset.DoesNotExist, ValueError, TypeError):
+                return Response(
+                    {"detail": "Selected asset does not exist."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not review.room_id:
+                return Response(
+                    {
+                        "detail": (
+                            "An asset can only be selected when "
+                            "the review is linked to a room."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if asset.room_id != review.room_id:
+                return Response(
+                    {
+                        "detail": (
+                            "Selected asset does not belong "
+                            "to the review's room."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        skill = None
+
+        if skill_id not in (None, ""):
+            try:
+                from users.models import MaintenanceSkill
+
+                skill = MaintenanceSkill.objects.get(id=skill_id)
+
+            except (MaintenanceSkill.DoesNotExist, ValueError, TypeError):
+                return Response(
+                    {"detail": "Selected maintenance skill does not exist."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if assigned_to.role != User.Role.MAINTENANCE:
+                return Response(
+                    {
+                        "detail": (
+                            "A maintenance skill can only be assigned "
+                            "to a maintenance employee."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if not skill.employees.filter(id=assigned_to.id).exists():
+                return Response(
+                    {
+                        "detail": (
+                            "The selected employee does not have "
+                            "the selected maintenance skill."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         task = Task.objects.create(
             title=title,
             description=description,
             review=review,
+            asset=asset,
+            skill=skill,
             assigned_to=assigned_to,
             created_by=request.user,
             priority=priority,
@@ -115,16 +200,22 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
 
         create_timeline_event(
             title="Task Created from Review",
-            description=f"Task '{task.title}' was created from a guest review.",
+            description=(
+                f"Task '{task.title}' was created from a guest review."
+            ),
             event_type="TASK",
             room_number=room_number,
             actor=request.user,
         )
+
         return Response(
             {
                 "id": task.id,
                 "title": task.title,
+                "description": task.description,
                 "review": task.review_id,
+                "asset": task.asset_id,
+                "skill": task.skill_id,
                 "assigned_to": task.assigned_to_id,
                 "created_by": task.created_by_id,
                 "priority": task.priority,

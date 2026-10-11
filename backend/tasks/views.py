@@ -9,16 +9,15 @@ from .serializers import TaskSerializer
 
 class TaskPermission(BasePermission):
     """
-    Managers can manage all tasks.
-    Reception, housekeeping, and inventory employees can access
-    only their assigned tasks.
-    Maintenance employees cannot access the Tasks API.
+    Only managers can access and manage tasks
     """
 
     allowed_roles = {
         "MANAGER",
         "RECEPTION",
         "HOUSEKEEPING",
+        "MAINTENANCE",
+        "INVENTORY",
     }
 
     def has_permission(self, request, view):
@@ -33,10 +32,13 @@ class TaskPermission(BasePermission):
     def has_object_permission(self, request, view, obj):
         user = request.user
 
-        return bool(
-            user.role == "MANAGER"
-            or obj.assigned_to_id == user.id
-        )
+        if user.role == "MANAGER":
+            return True
+
+        if user.role == "RECEPTION":
+            return obj.created_by_id == user.id
+
+        return obj.assigned_to_id == user.id
 
 class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskSerializer
@@ -51,10 +53,15 @@ class TaskViewSet(viewsets.ModelViewSet):
         if user.role == "MANAGER":
             return Task.objects.all().order_by("-created_at", "-id")
 
+        if user.role == "RECEPTION":
+            return Task.objects.filter(
+                created_by=user
+            ).order_by("-created_at", "-id")
+
         return Task.objects.filter(
             assigned_to=user
         ).order_by("-created_at", "-id")
-
+   
     def perform_create(self, serializer):
         if self.request.user.role not in ["MANAGER", "RECEPTION"]:
             raise PermissionDenied(

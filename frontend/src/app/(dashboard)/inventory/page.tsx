@@ -64,6 +64,22 @@ interface FoodMovementItem {
   quantity: number;
   food_unit: string;
 }
+interface GeneralTask {
+  id: number;
+  title: string;
+  description: string;
+  room_number: string | null;
+  asset: number | null;
+  asset_name: string | null;
+  skill: number | null;
+  skill_name: string | null;
+  assigned_to: number | null;
+  assigned_to_name: string | null;
+  priority: string;
+  status: string;
+  created_at: string;
+  completed_at: string | null;
+}
 
 type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
 type ExpiryStatus = "VALID" | "EXPIRING_SOON" | "EXPIRED";
@@ -89,6 +105,10 @@ export default function InventoryPage() {
   const [foodCategory, setFoodCategory] = useState("");
   const [foodStockStatus, setFoodStockStatus] = useState("");
   const [foodExpiryStatus, setFoodExpiryStatus] = useState("");
+
+   const [userRole, setUserRole] = useState("");
+  const [generalTasks, setGeneralTasks] = useState<GeneralTask[]>([]);
+const [tasksLoading, setTasksLoading] = useState(false);
 
   const [showFoodForm, setShowFoodForm] = useState(false);
 // General inventory form states
@@ -195,6 +215,71 @@ const [inventoryForm, setInventoryForm] = useState({
     void loadFoodStocks();
     void loadFoods();
   }, [loadInventory, loadFoodItems, loadFoodStocks, loadFoods]);
+
+
+  const loadTasks = useCallback(async () => {
+  if (userRole !== "INVENTORY") {
+    setGeneralTasks([]);
+    return;
+  }
+
+  try {
+    setTasksLoading(true);
+
+    const data = await apiFetch("/tasks/");
+
+    const taskList: GeneralTask[] = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.results)
+        ? data.results
+        : [];
+
+    setGeneralTasks(
+      taskList.filter(
+        (task) =>
+          task.status === "PENDING" ||
+          task.status === "IN_PROGRESS" ||
+          task.status === "COMPLETED" ||
+          task.status === "CANCELLED"
+      )
+    );
+  } catch (error) {
+    showError(error, "Could not load inventory tasks.");
+  } finally {
+    setTasksLoading(false);
+  }
+}, [userRole]);
+
+const handleStartTask = async (id: number) => {
+  try {
+    setErrorMessage("");
+
+    await apiFetch(`/tasks/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        status: "IN_PROGRESS",
+      }),
+    });
+
+    await loadTasks();
+  } catch (error) {
+    showError(error, "Could not start the task.");
+  }
+};
+
+const handleCompleteTask = async (id: number) => {
+  try {
+    setErrorMessage("");
+
+    await apiFetch(`/tasks/${id}/complete/`, {
+      method: "POST",
+    });
+
+    await loadTasks();
+  } catch (error) {
+    showError(error, "Could not complete the task.");
+  }
+};
   // -------------------- Validation helpers --------------------
 
   const parseNonNegativeNumber = (value: string, fieldName: string) => {
@@ -802,7 +887,7 @@ const handleDeleteInventoryItem = async () => {
 
   
 
-  const [userRole, setUserRole] = useState("");
+ 
 
 useEffect(() => {
   const token = localStorage.getItem("access_token");
@@ -816,6 +901,11 @@ useEffect(() => {
     setUserRole("");
   }
 }, []);
+useEffect(() => {
+  if (userRole === "INVENTORY") {
+    void loadTasks();
+  }
+}, [userRole, loadTasks]);
   // -------------------- Loading screen --------------------
 
   if (loading && foodsLoading) {
@@ -911,6 +1001,106 @@ useEffect(() => {
           </p>
         </div>
       </div>
+
+      {userRole === "INVENTORY" && (
+  <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    <div className="border-b border-gray-200 p-5">
+      <h2 className="text-lg font-bold text-gray-900">
+        My Tasks
+      </h2>
+
+      <p className="mt-1 text-sm text-gray-500">
+        Tasks assigned to the inventory team.
+      </p>
+    </div>
+
+    {tasksLoading ? (
+      <p className="p-5 text-sm text-gray-500">
+        Loading tasks...
+      </p>
+    ) : generalTasks.length === 0 ? (
+      <p className="p-5 text-sm text-gray-500">
+        No inventory tasks found.
+      </p>
+    ) : (
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[850px] text-left text-sm">
+          <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+            <tr>
+              <th className="px-5 py-4">Task</th>
+              <th className="px-5 py-4">Room</th>
+              <th className="px-5 py-4">Priority</th>
+              <th className="px-5 py-4">Status</th>
+              <th className="px-5 py-4">Actions</th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-gray-100">
+            {generalTasks.map((task) => (
+              <tr key={task.id} className="hover:bg-gray-50">
+                <td className="px-5 py-4">
+                  <p className="font-semibold text-gray-900">
+                    {task.title}
+                  </p>
+
+                  {task.description && (
+                    <p className="mt-1 max-w-xs text-xs text-gray-500">
+                      {task.description}
+                    </p>
+                  )}
+                </td>
+
+                <td className="px-5 py-4 text-gray-600">
+                  {task.room_number
+                    ? `Room ${task.room_number}`
+                    : "-"}
+                </td>
+                <td className="px-5 py-4">
+                  {task.priority}
+                </td>
+
+                <td className="px-5 py-4">
+                  <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+                    {task.status}
+                  </span>
+                </td>
+
+                <td className="px-5 py-4">
+                  {task.status === "PENDING" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStartTask(task.id)}
+                      className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
+                    >
+                      Start
+                    </button>
+                  )}
+
+                  {task.status === "IN_PROGRESS" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCompleteTask(task.id)}
+                      className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+                    >
+                      Complete
+                    </button>
+                  )}
+
+                  {(task.status === "COMPLETED" ||
+                    task.status === "CANCELLED") && (
+                    <span className="text-xs text-gray-500">
+                      No actions
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+)}
 
       {/* ==================== General inventory ==================== */}
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
