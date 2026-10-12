@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useGlobalError } from "@/components/GlobalErrorProvider";
 
 interface Employee {
   id: number;
@@ -25,10 +26,42 @@ interface User {
   email: string;
 }
 
+interface PaginatedResponse<T> {
+  results: T[];
+}
+
 const inputClass =
   "w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500";
 
+function getListData<T>(data: T[] | PaginatedResponse<T>): T[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  if (
+    data &&
+    typeof data === "object" &&
+    "results" in data &&
+    Array.isArray(data.results)
+  ) {
+    return data.results;
+  }
+
+  return [];
+}
+
+function getErrorMessage(
+  error: unknown,
+  fallback: string
+): string {
+  return error instanceof Error && error.message.trim()
+    ? error.message
+    : fallback;
+}
+
 export default function EmployeesPage() {
+  const { showGlobalError } = useGlobalError();
+
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,34 +97,41 @@ export default function EmployeesPage() {
     notes: "",
   });
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      setError("");
 
       const [employeesData, usersData] = await Promise.all([
         apiFetch("/employees/"),
         apiFetch("/users/"),
       ]);
 
-      setEmployees(employeesData.results ?? employeesData);
-      setUsers(usersData.results ?? usersData);
+      setEmployees(
+        getListData<Employee>(
+          employeesData as Employee[] | PaginatedResponse<Employee>
+        )
+      );
+
+      setUsers(
+        getListData<User>(
+          usersData as User[] | PaginatedResponse<User>
+        )
+      );
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to load employees."
+      showGlobalError(
+        getErrorMessage(err, "Failed to load employees.")
       );
     } finally {
       setLoading(false);
     }
-  }
+  }, [showGlobalError]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    void loadData();
+  }, [loadData]);
 
   function openAddModal() {
+    setError("");
     setEditingEmployee(null);
 
     setForm({
@@ -110,6 +150,7 @@ export default function EmployeesPage() {
   }
 
   function openEditModal(employee: Employee) {
+    setError("");
     setEditingEmployee(employee);
 
     setForm({
@@ -130,9 +171,8 @@ export default function EmployeesPage() {
   function closeModal() {
     setShowModal(false);
     setEditingEmployee(null);
-  }
-
-  function handleChange(
+    setError("");
+  }function handleChange(
     event: React.ChangeEvent<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >
@@ -145,38 +185,45 @@ export default function EmployeesPage() {
     }));
   }
 
-  async function handleSubmit(event: React.FormEvent) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    setError("");
+
+    if (!editingEmployee && !form.user) {
+      setError("Please select a user.");
+      return;
+    }
+
+    if (!form.position.trim()) {
+      setError("Please enter the employee's position.");
+      return;
+    }
+
+    if (form.salary && Number(form.salary) < 0) {
+      setError("Salary cannot be negative.");
+      return;
+    }
+
+    if (form.salary && !Number.isFinite(Number(form.salary))) {
+      setError("Please enter a valid salary.");
+      return;
+    }
+
+    const payload = {
+      user: Number(form.user),
+      phone: form.phone.trim(),
+      national_id: form.national_id.trim(),
+      department: form.department.trim(),
+      position: form.position.trim(),
+      hire_date: form.hire_date || null,
+      salary: form.salary || null,
+      is_active: form.is_active,
+      notes: form.notes.trim(),
+    };
+
     try {
-      setError("");
-
-      if (!editingEmployee && !form.user) {
-        setError("Please select a user.");
-        return;
-      }
-
-      if (!form.position.trim()) {
-        setError("Please enter the employee's position.");
-        return;
-      }
-
-      if (form.salary && Number(form.salary) < 0) {
-        setError("Salary cannot be negative.");
-        return;
-      }
-
-      setActionLoading(true);const payload = {
-        user: Number(form.user),
-        phone: form.phone.trim(),
-        national_id: form.national_id.trim(),
-        department: form.department.trim(),
-        position: form.position.trim(),
-        hire_date: form.hire_date || null,
-        salary: form.salary || null,
-        is_active: form.is_active,
-        notes: form.notes.trim(),
-      };
+      setActionLoading(true);
 
       if (editingEmployee) {
         await apiFetch(`/employees/${editingEmployee.id}/`, {
@@ -193,10 +240,8 @@ export default function EmployeesPage() {
       closeModal();
       await loadData();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to save employee."
+      showGlobalError(
+        getErrorMessage(err, "Failed to save employee.")
       );
     } finally {
       setActionLoading(false);
@@ -205,7 +250,6 @@ export default function EmployeesPage() {
 
   async function toggleEmployeeStatus(id: number) {
     try {
-      setError("");
       setActionLoading(true);
 
       await apiFetch(`/employees/${id}/toggle_status/`, {
@@ -217,10 +261,8 @@ export default function EmployeesPage() {
 
       await loadData();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to update employee status."
+      showGlobalError(
+        getErrorMessage(err, "Failed to update employee status.")
       );
     } finally {
       setActionLoading(false);
@@ -229,7 +271,6 @@ export default function EmployeesPage() {
 
   async function handleDelete(id: number) {
     try {
-      setError("");
       setActionLoading(true);
 
       await apiFetch(`/employees/${id}/`, {
@@ -241,10 +282,8 @@ export default function EmployeesPage() {
 
       await loadData();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to delete employee."
+      showGlobalError(
+        getErrorMessage(err, "Failed to delete employee.")
       );
     } finally {
       setActionLoading(false);
@@ -301,9 +340,7 @@ export default function EmployeesPage() {
       (statusFilter === "INACTIVE" && !employee.is_active);
 
     return matchesSearch && matchesDepartment && matchesStatus;
-  });
-
-  return (
+  });return (
     <div className="space-y-6 p-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
@@ -323,7 +360,9 @@ export default function EmployeesPage() {
         >
           + Add Employee
         </button>
-      </div>{error && (
+      </div>
+
+      {error && (
         <div
           role="alert"
           className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
@@ -377,7 +416,7 @@ export default function EmployeesPage() {
             Showing {filteredEmployees.length} of {employees.length} employees
           </p>
 
-          {(search  ||departmentFilter !== "ALL" || statusFilter !== "ALL") && (
+          {(search ||  departmentFilter !== "ALL" || statusFilter !== "ALL") && (
             <button
               type="button"
               onClick={() => {
@@ -413,8 +452,7 @@ export default function EmployeesPage() {
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Phone
                   </th>
-                  <th className="px-4 py-4 text-sm font-semibold text-slate-600">
-                    Department
+                  <th className="px-4 py-4 text-sm font-semibold text-slate-600">Department
                   </th>
                   <th className="px-4 py-4 text-sm font-semibold text-slate-600">
                     Position
@@ -432,7 +470,9 @@ export default function EmployeesPage() {
                     Actions
                   </th>
                 </tr>
-              </thead><tbody className="divide-y divide-slate-100">
+              </thead>
+
+              <tbody className="divide-y divide-slate-100">
                 {filteredEmployees.map((employee) => (
                   <tr
                     key={employee.id}
@@ -501,9 +541,7 @@ export default function EmployeesPage() {
                           className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-300 disabled:opacity-50"
                         >
                           Edit
-                        </button>
-
-                        <button
+                        </button><button
                           type="button"
                           disabled={actionLoading}
                           onClick={() => {
@@ -525,7 +563,8 @@ export default function EmployeesPage() {
       )}
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-6 flex items-center justify-between">
               <h2 className="text-xl font-bold text-slate-800">
                 {editingEmployee ? "Edit Employee" : "Add Employee"}
@@ -540,6 +579,15 @@ export default function EmployeesPage() {
                 ×
               </button>
             </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              >
+                {error}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
@@ -607,9 +655,7 @@ export default function EmployeesPage() {
                     placeholder="e.g. Reception"
                     className={inputClass}
                   />
-                </div>
-
-                <div>
+                </div><div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">
                     Position
                   </label>
@@ -643,7 +689,9 @@ export default function EmployeesPage() {
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">
                     Salary
-                  </label><input
+                  </label>
+
+                  <input
                     type="number"
                     name="salary"
                     value={form.salary}
@@ -727,9 +775,7 @@ export default function EmployeesPage() {
                 {getUserName(employeeToDelete.user)}
               </span>
               ?
-            </p>
-
-            <div className="mt-6 flex justify-end gap-3">
+            </p><div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
                 disabled={actionLoading}
@@ -745,7 +791,7 @@ export default function EmployeesPage() {
               <button
                 type="button"
                 disabled={actionLoading}
-                onClick={() => handleDelete(employeeToDelete.id)}
+                onClick={() => void handleDelete(employeeToDelete.id)}
                 className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {actionLoading ? "Deleting..." : "Delete"}
@@ -753,7 +799,9 @@ export default function EmployeesPage() {
             </div>
           </div>
         </div>
-      )}{showStatusModal && employeeForStatus && (
+      )}
+
+      {showStatusModal && employeeForStatus && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <h2 className="text-xl font-semibold text-slate-800">
@@ -765,9 +813,7 @@ export default function EmployeesPage() {
             <p className="mt-3 text-sm text-slate-600">
               Are you sure you want to{" "}
               <span className="font-semibold">
-                {employeeForStatus.is_active
-                  ? "deactivate"
-                  : "rehire"}
+                {employeeForStatus.is_active ? "deactivate" : "rehire"}
               </span>{" "}
               <span className="font-semibold text-slate-800">
                 {getUserName(employeeForStatus.user)}
@@ -795,7 +841,7 @@ export default function EmployeesPage() {
                 type="button"
                 disabled={actionLoading}
                 onClick={() =>
-                  toggleEmployeeStatus(employeeForStatus.id)
+                  void toggleEmployeeStatus(employeeForStatus.id)
                 }
                 className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
                   employeeForStatus.is_active

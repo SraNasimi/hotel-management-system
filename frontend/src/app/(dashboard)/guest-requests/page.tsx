@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useGlobalError } from "@/components/GlobalErrorProvider";
 
 interface GuestRequest {
   id: number;
@@ -27,89 +28,95 @@ interface Room {
   number: string;
 }
 
+interface PaginatedResponse<T> {
+  results: T[];
+}
+
 type RequestTab = "ACTIVE" | "HISTORY";
 
+function getList<T>(
+  data: T[] | PaginatedResponse<T>
+): T[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  if (
+    data &&
+    typeof data === "object" &&
+    "results" in data &&
+    Array.isArray(data.results)
+  ) {
+    return data.results;
+  }
+
+  return [];
+}
+
+function getErrorMessage(
+  error: unknown,
+  fallback: string
+): string {
+  return error instanceof Error && error.message.trim()
+    ? error.message
+    : fallback;
+}
+
 export default function GuestRequestsPage() {
+  const { showGlobalError } = useGlobalError();
+
   const [requests, setRequests] = useState<GuestRequest[]>([]);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
 
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [actionLoading, setActionLoading] = useState<number | null>(null);
 
-  const [actionLoading, setActionLoading] =
-    useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<RequestTab>("ACTIVE");
 
-  const [activeTab, setActiveTab] =
-    useState<RequestTab>("ACTIVE");
+  const [showFilters, setShowFilters] = useState(false);
+  const [guestFilter, setGuestFilter] = useState("");
+  const [roomFilter, setRoomFilter] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
 
-  // Search & Filter
-  const [showFilters, setShowFilters] =
-    useState(false);
-  const [guestFilter, setGuestFilter] =
-    useState("");
-  const [roomFilter, setRoomFilter] =
-    useState("");
-  const [priorityFilter, setPriorityFilter] =
-    useState("");
-  const [dateFilter, setDateFilter] =
-    useState("");
+  const loadData = useCallback(async () => {
+    try {
+      setLoading(true);
 
-async function loadData() {
-try {
-setLoading(true);
-setError("");
+      const requestsData = await apiFetch("/guest-requests/");
+      setRequests(
+        getList(
+          requestsData as GuestRequest[] | PaginatedResponse<GuestRequest>
+        )
+      );
 
-// Load guest requests first.
-const requestsData = await apiFetch("/guest-requests/");
+      const roomsData = await apiFetch("/rooms/");
+      setRooms(
+        getList(roomsData as Room[] | PaginatedResponse<Room>)
+      );
 
-setRequests(
-  requestsData.results ?? requestsData
-);
+      // Some roles may not have permission to view the guest list.
+      try {
+        const guestsData = await apiFetch("/guests/");
+        setGuests(
+          getList(guestsData as Guest[] | PaginatedResponse<Guest>)
+        );
+      } catch {
+        setGuests([]);
+      }
+    } catch (error) {
+      showGlobalError(
+        getErrorMessage(error, "Failed to load guest requests.")
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [showGlobalError]);
 
-// Load rooms independently.
-const roomsData = await apiFetch("/rooms/");
-
-setRooms(
-  roomsData.results ?? roomsData
-);
-
-// Guest list access is restricted for some roles.
-// A forbidden guest list should not break the entire page.
-try {
-  const guestsData = await apiFetch("/guests/");
-
-  setGuests(
-    guestsData.results ?? guestsData
-  );
-} catch (guestError) {
-  console.warn(
-    "Guest list is unavailable for this role:",
-    guestError
-  );
-
-  setGuests([]);
-}
-
-} catch (error) {
-console.error(
-"Guest Requests page load failed:",
-error
-);
-
-setError(
-  error instanceof Error
-    ? error.message
-    : "Failed to load guest requests."
-);
-
-} finally {
-setLoading(false);
-}
-}
   useEffect(() => {
-    loadData();
-  }, []);
+    void loadData();
+  }, [loadData]);
 
   async function handleAction(
     id: number,
@@ -117,23 +124,15 @@ setLoading(false);
   ) {
     try {
       setActionLoading(id);
-      setError("");
 
-      await apiFetch(
-        `/guest-requests/${id}/${action}/`,
-        {
-          method: "POST",
-        }
-      );
+      await apiFetch(`/guest-requests/${id}/${action}/`, {
+        method: "POST",
+      });
 
       await loadData();
     } catch (error) {
-      console.error(error);
-
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Failed to update request."
+      showGlobalError(
+        getErrorMessage(error, "Failed to update request.")
       );
     } finally {
       setActionLoading(null);
@@ -143,23 +142,15 @@ setLoading(false);
   async function cancelRequest(id: number) {
     try {
       setActionLoading(id);
-      setError("");
 
-      await apiFetch(
-        `/guest-requests/${id}/cancel/`,
-        {
-          method: "POST",
-        }
-      );
+      await apiFetch(`/guest-requests/${id}/cancel/`, {
+        method: "POST",
+      });
 
       await loadData();
     } catch (error) {
-      console.error(error);
-
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Failed to cancel request."
+      showGlobalError(
+        getErrorMessage(error, "Failed to cancel request.")
       );
     } finally {
       setActionLoading(null);
@@ -167,9 +158,7 @@ setLoading(false);
   }
 
   function getGuestName(id: number) {
-    const guest = guests.find(
-      (item) => item.id === id
-    );
+    const guest = guests.find((item) => item.id === id);
 
     if (!guest) {
       return `Guest #${id}`;
@@ -179,13 +168,9 @@ setLoading(false);
   }
 
   function getRoomNumber(id: number) {
-    const room = rooms.find(
-      (item) => item.id === id
-    );
+    const room = rooms.find((item) => item.id === id);
 
-    return room
-      ? room.number
-      : `Room #${id}`;
+    return room ? room.number : `Room #${id}`;
   }
 
   function formatRequestType(type: string) {
@@ -194,103 +179,95 @@ setLoading(false);
 
   function formatStatus(status: string) {
     return status.replace(/_/g, " ");
-  }
-
-  function statusClass(status: string) {
+  }function statusClass(status: string) {
     switch (status) {
       case "PENDING":
         return "bg-yellow-100 text-yellow-700";
-
       case "IN_PROGRESS":
         return "bg-blue-100 text-blue-700";
-
       case "COMPLETED":
         return "bg-green-100 text-green-700";
-
       case "CANCELLED":
         return "bg-red-100 text-red-700";
-
       default:
         return "bg-slate-100 text-slate-700";
     }
-  }function priorityClass(priority: string) {
+  }
+
+  function priorityClass(priority: string) {
     switch (priority) {
       case "LOW":
         return "bg-slate-100 text-slate-700";
-
       case "MEDIUM":
         return "bg-blue-100 text-blue-700";
-
       case "HIGH":
         return "bg-orange-100 text-orange-700";
-
       case "URGENT":
         return "bg-red-100 text-red-700";
-
       default:
         return "bg-slate-100 text-slate-700";
     }
   }
 
-  function formatDateTime(
-    value: string | null
-  ) {
+  function formatDateTime(value: string | null) {
     if (!value) return "-";
 
-    return new Date(value).toLocaleString(
-      "en-US",
-      {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }
-    );
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return "-";
+    }
+
+    return date.toLocaleString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   }
 
-  const activeRequests = requests.filter(
-    (request) =>
-      request.status === "PENDING" ||
-      request.status === "IN_PROGRESS"
+  const activeRequests = useMemo(
+    () =>
+      requests.filter(
+        (request) =>
+          request.status === "PENDING" ||
+          request.status === "IN_PROGRESS"
+      ),
+    [requests]
   );
 
-  const historyRequests = requests.filter(
-    (request) =>
-      request.status === "COMPLETED" ||
-      request.status === "CANCELLED"
+  const historyRequests = useMemo(
+    () =>
+      requests.filter(
+        (request) =>
+          request.status === "COMPLETED" ||
+          request.status === "CANCELLED"
+      ),
+    [requests]
   );
 
   const displayedRequests = useMemo(() => {
     const source =
-      activeTab === "ACTIVE"
-        ? activeRequests
-        : historyRequests;
+      activeTab === "ACTIVE" ? activeRequests : historyRequests;
 
     return source.filter((request) => {
       const matchesGuest =
-        !guestFilter ||
-        String(request.guest) === guestFilter;
+        !guestFilter || String(request.guest) === guestFilter;
 
       const matchesRoom =
-        !roomFilter ||
-        String(request.room) === roomFilter;
+        !roomFilter || String(request.room) === roomFilter;
 
       const matchesPriority =
-        !priorityFilter ||
-        request.priority === priorityFilter;
+        !priorityFilter || request.priority === priorityFilter;
+
+      const relevantDate =
+        activeTab === "ACTIVE"
+          ? request.created_at
+          : request.completed_at;
 
       const matchesDate =
-        !dateFilter ||
-        (
-          activeTab === "ACTIVE"
-            ? request.created_at.startsWith(
-                dateFilter
-              )
-            : request.completed_at?.startsWith(
-                dateFilter
-              )
-        );
+        !dateFilter || relevantDate?.startsWith(dateFilter);
 
       return (
         matchesGuest &&
@@ -309,11 +286,9 @@ setLoading(false);
     dateFilter,
   ]);
 
-  const hasFilters =
-    Boolean(guestFilter) ||
-    Boolean(roomFilter) ||
-    Boolean(priorityFilter) ||
-    Boolean(dateFilter);
+  const hasFilters = Boolean(
+    guestFilter || roomFilter||  priorityFilter || dateFilter
+  );
 
   function clearFilters() {
     setGuestFilter("");
@@ -335,20 +310,11 @@ setLoading(false);
         </p>
       </div>
 
-      {/* Error */}
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-slate-200">
         <button
           type="button"
-          onClick={() =>
-            setActiveTab("ACTIVE")
-          }
+          onClick={() => setActiveTab("ACTIVE")}
           className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
             activeTab === "ACTIVE"
               ? "border-slate-900 text-slate-900"
@@ -356,7 +322,6 @@ setLoading(false);
           }`}
         >
           Active
-
           <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
             {activeRequests.length}
           </span>
@@ -364,30 +329,25 @@ setLoading(false);
 
         <button
           type="button"
-          onClick={() =>
-            setActiveTab("HISTORY")
-          }
+          onClick={() => setActiveTab("HISTORY")}
           className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
-            activeTab === "HISTORY"
-              ? "border-slate-900 text-slate-900"
+            activeTab === "HISTORY"? "border-slate-900 text-slate-900"
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
           History
-
           <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
             {historyRequests.length}
           </span>
         </button>
-      </div>{/* Search & Filter */}
+      </div>
+
+      {/* Search & Filter */}
       <div className="rounded-xl border border-slate-200 bg-white">
         <button
           type="button"
-          onClick={() =>
-            setShowFilters(
-              (current) => !current
-            )
-          }
+          onClick={() => setShowFilters((current) => !current)}
+          aria-expanded={showFilters}
           className="flex w-full items-center justify-between px-5 py-4 text-left"
         >
           <div className="flex items-center gap-2">
@@ -410,7 +370,6 @@ setLoading(false);
         {showFilters && (
           <div className="border-t border-slate-100 px-5 py-5">
             <div className="grid gap-4 md:grid-cols-4">
-              {/* Guest */}
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-600">
                   Guest
@@ -418,29 +377,19 @@ setLoading(false);
 
                 <select
                   value={guestFilter}
-                  onChange={(e) =>
-                    setGuestFilter(
-                      e.target.value
-                    )
-                  }
+                  onChange={(event) => setGuestFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                 >
-                  <option value="">
-                    All Guests
-                  </option>
+                  <option value="">All Guests</option>
 
                   {guests.map((guest) => (
-                    <option
-                      key={guest.id}
-                      value={guest.id}
-                    >
+                    <option key={guest.id} value={guest.id}>
                       {`${guest.first_name} ${guest.last_name}`.trim()}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Room */}
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-600">
                   Room
@@ -448,29 +397,19 @@ setLoading(false);
 
                 <select
                   value={roomFilter}
-                  onChange={(e) =>
-                    setRoomFilter(
-                      e.target.value
-                    )
-                  }
+                  onChange={(event) => setRoomFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                 >
-                  <option value="">
-                    All Rooms
-                  </option>
+                  <option value="">All Rooms</option>
 
                   {rooms.map((room) => (
-                    <option
-                      key={room.id}
-                      value={room.id}
-                    >
+                    <option key={room.id} value={room.id}>
                       Room {room.number}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Priority */}
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-600">
                   Priority
@@ -478,47 +417,25 @@ setLoading(false);
 
                 <select
                   value={priorityFilter}
-                  onChange={(e) =>
-                    setPriorityFilter(
-                      e.target.value
-                    )
-                  }
+                  onChange={(event) => setPriorityFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                 >
-                  <option value="">
-                    All Priorities
-                  </option>
-
-                  <option value="LOW">
-                    Low
-                  </option>
-
-                  <option value="MEDIUM">
-                    Medium
-                  </option>
-
-                  <option value="HIGH">
-                    High
-                  </option>
-
-                  <option value="URGENT">
-                    Urgent
-                  </option>
+                  <option value="">All Priorities</option>
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High</option>
+                  <option value="URGENT">Urgent</option>
                 </select>
-              </div>{/* Date */}
+              </div>
+
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-600">
                   Date
                 </label>
 
-                <input
-                  type="date"
+                <input type="date"
                   value={dateFilter}
-                  onChange={(e) =>
-                    setDateFilter(
-                      e.target.value
-                    )
-                  }
+                  onChange={(event) => setDateFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                 />
               </div>
@@ -550,8 +467,8 @@ setLoading(false);
             {hasFilters
               ? "No guest requests match the selected filters."
               : activeTab === "ACTIVE"
-              ? "No active guest requests found."
-              : "No guest request history found."}
+                ? "No active guest requests found."
+                : "No guest request history found."}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -561,169 +478,129 @@ setLoading(false);
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">
                     Guest
                   </th>
-
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">
                     Room
                   </th>
-
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">
                     Request
                   </th>
-
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">
                     Description
                   </th>
-
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">
                     Priority
                   </th>
-
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">
                     Status
                   </th>
-
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">
                     Created
                   </th>
-
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">
-                    {activeTab === "ACTIVE"
-                      ? "Actions"
-                      : "Completed"}
+                    {activeTab === "ACTIVE" ? "Actions" : "Completed"}
                   </th>
                 </tr>
               </thead>
 
               <tbody>
-                {displayedRequests.map(
-                  (request) => (
-                    <tr
-                      key={request.id}
-                      className="border-b border-slate-100 last:border-b-0"
-                    >
-                      <td className="px-4 py-4 text-sm font-medium text-slate-900">
-                        {getGuestName(
-                          request.guest
-                        )}
-                      </td>
+                {displayedRequests.map((request) => (
+                  <tr
+                    key={request.id}
+                    className="border-b border-slate-100 last:border-b-0"
+                  >
+                    <td className="px-4 py-4 text-sm font-medium text-slate-900">
+                      {getGuestName(request.guest)}
+                    </td>
 
-                      <td className="px-4 py-4 text-sm text-slate-600">
-                        {getRoomNumber(
-                          request.room
-                        )}
-                      </td><td className="px-4 py-4 text-sm text-slate-700">
-                        {formatRequestType(
-                          request.request_type
-                        )}
-                      </td>
+                    <td className="px-4 py-4 text-sm text-slate-600">
+                      {getRoomNumber(request.room)}
+                    </td>
 
-                      <td className="max-w-xs px-4 py-4 text-sm text-slate-600">
-                        {request.description}
-                      </td>
+                    <td className="px-4 py-4 text-sm text-slate-700">
+                      {formatRequestType(request.request_type)}
+                    </td>
 
-                      <td className="px-4 py-4">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-medium ${priorityClass(
-                            request.priority
-                          )}`}
-                        >
-                          {request.priority}
-                        </span>
-                      </td>
+                    <td className="max-w-xs px-4 py-4 text-sm text-slate-600">
+                      {request.description}
+                    </td><td className="px-4 py-4">
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${priorityClass(
+                          request.priority
+                        )}`}
+                      >
+                        {request.priority}
+                      </span>
+                    </td>
 
-                      <td className="px-4 py-4">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(
-                            request.status
-                          )}`}
-                        >
-                          {formatStatus(
-                            request.status
+                    <td className="px-4 py-4">
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(
+                          request.status
+                        )}`}
+                      >
+                        {formatStatus(request.status)}
+                      </span>
+                    </td>
+
+                    <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+                      {formatDateTime(request.created_at)}
+                    </td>
+
+                    <td className="px-4 py-4">
+                      {activeTab === "ACTIVE" ? (
+                        <div className="flex flex-wrap gap-2">
+                          {request.status === "PENDING" && (
+                            <button
+                              type="button"
+                              disabled={actionLoading === request.id}
+                              onClick={() =>
+                                void handleAction(request.id, "start")
+                              }
+                              className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                            >
+                              {actionLoading === request.id
+                                ? "Processing..."
+                                : "Start"}
+                            </button>
                           )}
-                        </span>
-                      </td>
 
-                      <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
-                        {formatDateTime(
-                          request.created_at
-                        )}
-                      </td>
+                          {request.status === "IN_PROGRESS" && (
+                            <button
+                              type="button"
+                              disabled={actionLoading === request.id}
+                              onClick={() =>
+                                void handleAction(request.id, "complete")
+                              }
+                              className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                            >
+                              {actionLoading === request.id
+                                ? "Processing..."
+                                : "Complete"}
+                            </button>
+                          )}
 
-                      <td className="px-4 py-4">
-                        {activeTab ===
-                        "ACTIVE" ? (
-                          <div className="flex flex-wrap gap-2">
-                            {request.status ===
-                              "PENDING" && (
-                              <button
-                                type="button"
-                                disabled={
-                                  actionLoading ===
-                                  request.id
-                                }
-                                onClick={() =>
-                                  handleAction(
-                                    request.id,
-                                    "start"
-                                  )
-                                }
-                                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                              >
-                                Start
-                              </button>
-                            )}
-
-                            {request.status ===
-                              "IN_PROGRESS" && (
-                              <button
-                                type="button"
-                                disabled={
-                                  actionLoading ===
-                                  request.id
-                                }
-                                onClick={() =>
-                                  handleAction(
-                                    request.id,
-                                    "complete"
-                                  )
-                                }
-                                className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
-                              >
-                                Complete
-                              </button>
-                            )}
-
-                            {(request.status ===
-                              "PENDING" ||
-                              request.status ===
-                                "IN_PROGRESS") && (
-                              <button
-                                type="button"
-                                disabled={
-                                  actionLoading ===request.id
-                                }
-                                onClick={() =>
-                                  cancelRequest(
-                                    request.id
-                                  )
-                                }
-                                className="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-orange-600 disabled:opacity-50"
-                              >
-                                Cancel
-                              </button>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="whitespace-nowrap text-sm text-slate-600">
-                            {formatDateTime(
-                              request.completed_at
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                )}
+                          {(request.status === "PENDING" ||
+                            request.status === "IN_PROGRESS") && (
+                            <button
+                              type="button"
+                              disabled={actionLoading === request.id}
+                              onClick={() =>
+                                void cancelRequest(request.id)
+                              }
+                              className="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-orange-600 disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="whitespace-nowrap text-sm text-slate-600">
+                          {formatDateTime(request.completed_at)}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

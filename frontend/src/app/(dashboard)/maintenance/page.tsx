@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
+import { useGlobalError } from "@/components/GlobalErrorProvider";
 
 interface Room {
   id: number;
@@ -50,31 +56,31 @@ interface MaintenanceTicket {
 }
 
 interface GeneralTask {
-id: number;
-title: string;
-description: string;
-room_number: string | null;
-asset: number | null;
-asset_name: string | null;
-skill: number | null;
-skill_name: string | null;
-assigned_to: number | null;
-assigned_to_name: string | null;
-priority: string;
-status: string;
-created_at: string;
-completed_at: string | null;
+  id: number;
+  title: string;
+  description: string;
+  room_number: string | null;
+  asset: number | null;
+  asset_name: string | null;
+  skill: number | null;
+  skill_name: string | null;
+  assigned_to: number | null;
+  assigned_to_name: string | null;
+  priority: string;
+  status: string;
+  created_at: string;
+  completed_at: string | null;
 }
 
 type DisplayTask =
   | {
-      kind: "MAINTENANCE";
-      task: MaintenanceTicket;
-    }
+    kind: "MAINTENANCE";
+    task: MaintenanceTicket;
+  }
   | {
-      kind: "GENERAL";
-      task: GeneralTask;
-    };
+    kind: "GENERAL";
+    task: GeneralTask;
+  };
 
 type MaintenanceTab = "ACTIVE" | "HISTORY";
 type UserRole = "MANAGER" | "MAINTENANCE" | string;
@@ -100,11 +106,25 @@ function getList<T>(data: unknown): T[] {
   return [];
 }
 
-export default function MaintenancePage() {
-  const [currentRole, setCurrentRole] = useState<UserRole | null>(null);
+function getErrorMessage(
+  error: unknown,
+  fallback: string
+): string {
+  return error instanceof Error && error.message
+    ? error.message
+    : fallback;
+}
 
-  const [tickets, setTickets] = useState<MaintenanceTicket[]>([]);
-  const [generalTasks, setGeneralTasks] = useState<GeneralTask[]>([]);
+export default function MaintenancePage() {
+  const { showGlobalError } = useGlobalError();
+
+  const [currentRole, setCurrentRole] =
+    useState<UserRole | null>(null);
+
+  const [tickets, setTickets] =
+    useState<MaintenanceTicket[]>([]);
+  const [generalTasks, setGeneralTasks] =
+    useState<GeneralTask[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -114,7 +134,6 @@ export default function MaintenancePage() {
   const [creating, setCreating] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
   const [activeTab, setActiveTab] =
@@ -150,28 +169,32 @@ export default function MaintenancePage() {
       const decoded = jwtDecode<DecodedToken>(token);
 
       setCurrentRole(decoded.role ?? "UNKNOWN");
-    } catch {
+    } catch (error) {
+      console.error("Failed to read the access token:", error);
       setCurrentRole("UNKNOWN");
       setLoading(false);
     }
+
   }, []);
 
   async function loadData() {
     if (!hasPageAccess) {
+      setLoading(false);
       return;
     }
 
     try {
       setLoading(true);
-      setError("");
 
       const ticketRequest = apiFetch("/maintenance/");
       const roomRequest = apiFetch("/rooms/");
-      const skillRequest = apiFetch("/users/maintenance-skills/");
-
-      const taskRequest = isMaintenance
+      const skillRequest = apiFetch(
+        "/users/maintenance-skills/"
+      ); const taskRequest = isMaintenance
         ? apiFetch("/tasks/")
-        : Promise.resolve([]);const [
+        : Promise.resolve([]);
+
+      const [
         ticketsData,
         roomsData,
         skillsData,
@@ -194,14 +217,16 @@ export default function MaintenancePage() {
       }
 
       if (isManager) {
-        const [assetsData, employeesData] = await Promise.all([
-          apiFetch("/assets/"),
-          apiFetch("/users/"),
-        ]);
+        const [assetsData, employeesData] =
+          await Promise.all([
+            apiFetch("/assets/"),
+            apiFetch("/users/"),
+          ]);
 
         setAssets(getList<Asset>(assetsData));
 
-        const employeeList = getList<Employee>(employeesData);
+        const employeeList =
+          getList<Employee>(employeesData);
 
         setEmployees(
           employeeList.filter(
@@ -214,12 +239,19 @@ export default function MaintenancePage() {
         setAssets([]);
         setEmployees([]);
       }
-    } catch (err) {
-      console.error(err);
-      setError("Failed to load maintenance data. Please try again.");
+    } catch (error) {
+      console.error("Maintenance page load failed:", error);
+
+      showGlobalError(
+        getErrorMessage(
+          error,
+          "Failed to load maintenance data. Please try again."
+        )
+      );
     } finally {
       setLoading(false);
     }
+
   }
 
   useEffect(() => {
@@ -235,6 +267,7 @@ export default function MaintenancePage() {
     } else {
       setLoading(false);
     }
+
   }, [currentRole]);
 
   const selectedRoomId = room ? Number(room) : null;
@@ -245,11 +278,13 @@ export default function MaintenancePage() {
       item.room === selectedRoomId
   );
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  async function handleCreate(
+    event: FormEvent<HTMLFormElement>
+  ) {
     event.preventDefault();
 
     if (!isManager) {
-      setError(
+      showGlobalError(
         "You do not have permission to create maintenance tickets."
       );
       return;
@@ -257,7 +292,6 @@ export default function MaintenancePage() {
 
     try {
       setCreating(true);
-      setError("");
       setSuccess("");
 
       await apiFetch("/maintenance/", {
@@ -266,7 +300,9 @@ export default function MaintenancePage() {
           room: Number(room),
           asset: asset ? Number(asset) : null,
           skill: skill ? Number(skill) : null,
-          assigned_to: assignedTo ? Number(assignedTo) : null,
+          assigned_to: assignedTo
+            ? Number(assignedTo)
+            : null,
           title,
           description,
           priority,
@@ -281,15 +317,25 @@ export default function MaintenancePage() {
       setDescription("");
       setPriority("MEDIUM");
       setShowCreateForm(false);
-      setSuccess("Maintenance ticket created successfully.");
+
+      setSuccess(
+        "Maintenance ticket created successfully."
+      );
 
       await loadData();
-    } catch (err) {
-      console.error(err);
-      setError("Failed to create maintenance ticket.");
+    } catch (error) {
+      console.error("Failed to create maintenance ticket:", error);
+
+      showGlobalError(
+        getErrorMessage(
+          error,
+          "Failed to create maintenance ticket."
+        )
+      );
     } finally {
       setCreating(false);
     }
+
   }
 
   async function handleStart(id: number) {
@@ -298,7 +344,6 @@ export default function MaintenancePage() {
     }
 
     try {
-      setError("");
       setSuccess("");
 
       await apiFetch(`/maintenance/${id}/start/`, {
@@ -306,11 +351,19 @@ export default function MaintenancePage() {
       });
 
       setSuccess("Maintenance ticket started.");
+
       await loadData();
-    } catch (err) {
-      console.error(err);
-      setError("Failed to start maintenance ticket.");
+    } catch (error) {
+      console.error("Failed to start maintenance ticket:", error);
+
+      showGlobalError(
+        getErrorMessage(
+          error,
+          "Failed to start maintenance ticket."
+        )
+      );
     }
+
   }
 
   async function handleResolve(id: number) {
@@ -319,41 +372,57 @@ export default function MaintenancePage() {
     }
 
     try {
-      setError("");
       setSuccess("");
 
-      await apiFetch(`/maintenance/${id}/resolve/`, {
+      await apiFetch(`/maintenance/${id} / resolve /`, {
         method: "POST",
       });
 
       setSuccess("Maintenance ticket resolved.");
+
       await loadData();
-    } catch (err) {
-      console.error(err);
-      setError("Failed to resolve maintenance ticket.");
+    } catch (error) {
+      console.error("Failed to resolve maintenance ticket:", error);
+
+      showGlobalError(
+        getErrorMessage(
+          error,
+          "Failed to resolve maintenance ticket."
+        )
+      );
     }
+
   }
 
   async function handleClose(id: number) {
     if (!isManager) {
-      setError("Only the manager can close maintenance tickets.");
+      showGlobalError(
+        "Only the manager can close maintenance tickets."
+      );
       return;
     }
 
     try {
-      setError("");
       setSuccess("");
 
-      await apiFetch(`/maintenance/${id}/close/`, {
+      await apiFetch(`/maintenance/${id} / close /`, {
         method: "POST",
       });
 
       setSuccess("Maintenance ticket closed.");
+
       await loadData();
-    } catch (err) {
-      console.error(err);
-      setError("Failed to close maintenance ticket.");
+    } catch (error) {
+      console.error("Failed to close maintenance ticket:", error);
+
+      showGlobalError(
+        getErrorMessage(
+          error,
+          "Failed to close maintenance ticket."
+        )
+      );
     }
+
   }// Start a general task created through Reviews.
   async function handleStartGeneralTask(id: number) {
     if (!isMaintenance) {
@@ -361,10 +430,9 @@ export default function MaintenancePage() {
     }
 
     try {
-      setError("");
       setSuccess("");
 
-      await apiFetch(`/tasks/${id}/`, {
+      await apiFetch(`/tasks/${id} /`, {
         method: "PATCH",
         body: JSON.stringify({
           status: "IN_PROGRESS",
@@ -372,11 +440,16 @@ export default function MaintenancePage() {
       });
 
       setSuccess("Task started successfully.");
+
       await loadData();
-    } catch (err) {
-      console.error(err);
-      setError("Failed to start task.");
+    } catch (error) {
+      console.error("Failed to start task:", error);
+
+      showGlobalError(
+        getErrorMessage(error, "Failed to start task.")
+      );
     }
+
   }
 
   // Complete the same general Task record.
@@ -386,19 +459,23 @@ export default function MaintenancePage() {
     }
 
     try {
-      setError("");
       setSuccess("");
 
-      await apiFetch(`/tasks/${id}/complete/`, {
+      await apiFetch(`/tasks/${id} / complete /`, {
         method: "POST",
       });
 
       setSuccess("Task completed successfully.");
+
       await loadData();
-    } catch (err) {
-      console.error(err);
-      setError("Failed to complete task.");
+    } catch (error) {
+      console.error("Failed to complete task:", error);
+
+      showGlobalError(
+        getErrorMessage(error, "Failed to complete task.")
+      );
     }
+
   }
 
   const activeTickets = tickets.filter(
@@ -473,16 +550,17 @@ export default function MaintenancePage() {
           ? activeTab === "ACTIVE"
             ? item.task.created_at.startsWith(dateFilter)
             : Boolean(
-                item.task.resolved_at?.startsWith(dateFilter)
-              )
+              item.task.resolved_at?.startsWith(dateFilter)
+            )
           : activeTab === "ACTIVE"
             ? item.task.created_at.startsWith(dateFilter)
             : Boolean(
-                item.task.completed_at?.startsWith(dateFilter)
-              );
+              item.task.completed_at?.startsWith(dateFilter)
+            );
 
       return matchesRoom && matchesAsset && matchesDate;
     });
+
   }, [
     activeTab,
     tickets,
@@ -531,10 +609,11 @@ export default function MaintenancePage() {
       hour: "2-digit",
       minute: "2-digit",
     });
-  }function getTaskTitle(item: DisplayTask) {
-    return item.kind === "GENERAL"
-      ? item.task.title
-      : item.task.title;
+
+  }
+
+  function getTaskTitle(item: DisplayTask) {
+    return item.task.title;
   }
 
   function getAssignedName(item: DisplayTask) {
@@ -542,9 +621,7 @@ export default function MaintenancePage() {
   }
 
   function getDescription(item: DisplayTask) {
-    return item.kind === "GENERAL"
-      ? item.task.description
-      : item.task.description;
+    return item.task.description;
   }
 
   function getPriority(item: DisplayTask) {
@@ -563,9 +640,7 @@ export default function MaintenancePage() {
     return item.kind === "GENERAL"
       ? item.task.completed_at
       : item.task.resolved_at;
-  }
-
-  if (loading || currentRole === null) {
+  } if (loading || currentRole === null) {
     return (
       <main className="p-6">
         <p className="text-sm text-slate-500">
@@ -587,6 +662,7 @@ export default function MaintenancePage() {
         </div>
       </main>
     );
+
   }
 
   return (
@@ -610,7 +686,6 @@ export default function MaintenancePage() {
             type="button"
             onClick={() => {
               setShowCreateForm((current) => !current);
-              setError("");
               setSuccess("");
             }}
             className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
@@ -622,14 +697,11 @@ export default function MaintenancePage() {
         )}
       </div>
 
-      {error && (
-        <div className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
       {success && (
-        <div className="mt-6 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div
+          role="status"
+          className="mt-6 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+        >
           {success}
         </div>
       )}
@@ -652,8 +724,8 @@ export default function MaintenancePage() {
 
               <select
                 value={room}
-                onChange={(e) => {
-                  setRoom(e.target.value);
+                onChange={(event) => {
+                  setRoom(event.target.value);
                   setAsset("");
                 }}
                 required
@@ -672,9 +744,11 @@ export default function MaintenancePage() {
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Asset
-              </label><select
+              </label>
+
+              <select
                 value={asset}
-                onChange={(e) => setAsset(e.target.value)}
+                onChange={(event) => setAsset(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
                 <option value="">No specific asset</option>
@@ -694,7 +768,7 @@ export default function MaintenancePage() {
 
               <select
                 value={skill}
-                onChange={(e) => setSkill(e.target.value)}
+                onChange={(event) => setSkill(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
                 <option value="">Select skill</option>
@@ -714,13 +788,11 @@ export default function MaintenancePage() {
 
               <select
                 value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
+                onChange={(event) => setAssignedTo(event.target.value)}
                 required
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
-                <option value="">Select employee</option>
-
-                {employees.map((employee) => (
+                <option value="">Select employee</option>{employees.map((employee) => (
                   <option key={employee.id} value={employee.id}>
                     {employee.first_name} {employee.last_name} (
                     {employee.username})
@@ -737,7 +809,7 @@ export default function MaintenancePage() {
               <input
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(event) => setTitle(event.target.value)}
                 required
                 placeholder="e.g. AC not working"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
@@ -751,7 +823,7 @@ export default function MaintenancePage() {
 
               <select
                 value={priority}
-                onChange={(e) => setPriority(e.target.value)}
+                onChange={(event) => setPriority(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               >
                 <option value="LOW">Low</option>
@@ -768,7 +840,9 @@ export default function MaintenancePage() {
 
               <textarea
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(event) =>
+                  setDescription(event.target.value)
+                }
                 required
                 rows={4}
                 placeholder="Describe the maintenance problem..."
@@ -783,7 +857,9 @@ export default function MaintenancePage() {
                 className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {creating ? "Creating..." : "Create Ticket"}
-              </button><button
+              </button>
+
+              <button
                 type="button"
                 onClick={() => setShowCreateForm(false)}
                 className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -800,11 +876,10 @@ export default function MaintenancePage() {
         <button
           type="button"
           onClick={() => setActiveTab("ACTIVE")}
-          className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
-            activeTab === "ACTIVE"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
+          className={`border - b - 2 px-4 py-3 text-sm font-medium transition ${activeTab === "ACTIVE"
+            ? "border-slate-900 text-slate-900"
+            : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
         >
           Active
           <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
@@ -815,21 +890,20 @@ export default function MaintenancePage() {
         <button
           type="button"
           onClick={() => setActiveTab("HISTORY")}
-          className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
-            activeTab === "HISTORY"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
+          className={`border - b - 2 px-4 py-3 text-sm font-medium transition ${activeTab === "HISTORY"
+            ? "border-slate-900 text-slate-900"
+            : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
         >
           History
           <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
             {historyTickets.length + historyGeneralTasks.length}
           </span>
         </button>
-      </div>
+      </div >
 
       {/* Search & Filter */}
-      <div className="mt-6 rounded-xl border border-slate-200 bg-white">
+      <div className="mt-6 rounded-xl border border-slate-200 bg-white" >
         <button
           type="button"
           onClick={() => setShowFilters((current) => !current)}
@@ -838,9 +912,7 @@ export default function MaintenancePage() {
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-slate-700">
               🔍 Search & Filter
-            </span>
-
-            {hasFilters && (
+            </span>{hasFilters && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
                 Active
               </span>
@@ -852,297 +924,304 @@ export default function MaintenancePage() {
           </span>
         </button>
 
-        {showFilters && (
-          <div className="border-t border-slate-100 px-5 py-5">
-            <div className="grid gap-4 md:grid-cols-3">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                  Room
-                </label>
+        {
+          showFilters && (
+            <div className="border-t border-slate-100 px-5 py-5">
+              <div className="grid gap-4 md:grid-cols-3">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Room
+                  </label>
 
-                <select
-                  value={roomFilter}
-                  onChange={(e) => setRoomFilter(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                >
-                  <option value="">All Rooms</option>
+                  <select
+                    value={roomFilter}
+                    onChange={(event) =>
+                      setRoomFilter(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  >
+                    <option value="">All Rooms</option>
 
-                  {rooms.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      Room {item.number}
-                    </option>
-                  ))}
-                </select>
+                    {rooms.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        Room {item.number}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Asset
+                  </label>
+
+                  <select
+                    value={assetFilter}
+                    onChange={(event) =>
+                      setAssetFilter(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  >
+                    <option value="">All Assets</option>
+
+                    {filterAssets.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Date
+                  </label>
+
+                  <input
+                    type="date"
+                    value={dateFilter}
+                    onChange={(event) =>
+                      setDateFilter(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                  Asset
-                </label>
-
-                <select
-                  value={assetFilter}
-                  onChange={(e) => setAssetFilter(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                >
-                  <option value="">All Assets</option>
-
-                  {filterAssets.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </div><div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                  Date
-                </label>
-
-                <input
-                  type="date"
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                />
-              </div>
+              {hasFilters && (
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                  >
+                    Clear Filters
+                  </button>
+                </div>
+              )}
             </div>
-
-            {hasFilters && (
-              <div className="mt-4 flex justify-end">
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
-                >
-                  Clear Filters
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+          )
+        }
+      </div >
 
       {/* Shared table for maintenance tickets and general tasks */}
-      {loading ? (
-        <p className="mt-6 text-sm text-slate-500">
-          Loading...
-        </p>
-      ) : (
-        <section className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            {displayedItems.length === 0 ? (
-              <div className="px-6 py-10 text-center text-sm text-slate-500">
-                {hasFilters
-                  ? "No tasks match the selected filters."
-                  : activeTab === "ACTIVE"
-                    ? "No active maintenance tickets or tasks found."
-                    : "No maintenance history found."}
-              </div>
-            ) : (
-              <table className="w-full text-left">
-                <thead className="border-b border-slate-200 bg-slate-50">
-                  <tr>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Room
-                    </th>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Title
-                    </th>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Asset
-                    </th>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Skill
-                    </th>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Priority
-                    </th>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Status
-                    </th>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Assigned To
-                    </th>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      Created
-                    </th>
-                    <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                      {activeTab === "ACTIVE" ? "Actions" : "Completed"}
-                    </th>
-                  </tr>
-                </thead>
+      {
+        loading ? (
+          <p className="mt-6 text-sm text-slate-500">
+            Loading...
+          </p>
+        ) : (
+          <section className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="overflow-x-auto">
+              {displayedItems.length === 0 ? (
+                <div className="px-6 py-10 text-center text-sm text-slate-500">
+                  {hasFilters
+                    ? "No tasks match the selected filters."
+                    : activeTab === "ACTIVE"
+                      ? "No active maintenance tickets or tasks found."
+                      : "No maintenance history found."}
+                </div>
+              ) : (
+                <table className="w-full text-left">
+                  <thead className="border-b border-slate-200 bg-slate-50">
+                    <tr>
+                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                        Room
+                      </th>
+                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                        Title</th>
+                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                        Asset
+                      </th>
+                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                        Skill
+                      </th>
+                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                        Priority
+                      </th>
+                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                        Status
+                      </th>
+                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                        Assigned To
+                      </th>
+                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                        Created
+                      </th>
+                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
+                        {activeTab === "ACTIVE" ? "Actions" : "Completed"}
+                      </th>
+                    </tr>
+                  </thead>
 
-                <tbody>
-                  {displayedItems.map((item) => {
-                    const isGeneral = item.kind === "GENERAL";
+                  <tbody>
+                    {displayedItems.map((item) => {
+                      const isGeneral = item.kind === "GENERAL";
 
-                    const rowKey = isGeneral
-                      ? `general-${item.task.id}`
-                      : `maintenance-${item.task.id}`;
+                      const rowKey = isGeneral
+                        ? `general-${item.task.id}`
+                        : `maintenance-${item.task.id}`;
 
-                    const roomNumber = isGeneral
-                      ? item.task.room_number
-                        ? `Room ${item.task.room_number}`
-                        : "-"
-                      : `Room ${item.task.room_number}`;
+                      const roomNumber =
+                        item.kind === "GENERAL"
+                          ? item.task.room_number
+                            ? `Room ${item.task.room_number}`
+                            : "-"
+                          : `Room ${item.task.room_number}`;
 
-                    const assetName = item.task.asset_name || "-";
+                      const assetName = item.task.asset_name || "-";
+                      const skillName = item.task.skill_name || "-";
 
-const skillName = item.task.skill_name || "-";
                       return (
-                      <tr
-                        key={rowKey}
-                        className="border-b border-slate-100 last:border-b-0"
-                      >
-                        <td className="px-4 py-4 text-sm text-slate-900">
-                          {roomNumber}
-                        </td>
+                        <tr
+                          key={rowKey}
+                          className="border-b border-slate-100 last:border-b-0"
+                        >
+                          <td className="px-4 py-4 text-sm text-slate-900">
+                            {roomNumber}
+                          </td>
 
-                        <td className="px-4 py-4 text-sm text-slate-900">
-                          <div className="font-medium">
-                            {getTaskTitle(item)}
-                          </div>
+                          <td className="px-4 py-4 text-sm text-slate-900">
+                            <div className="font-medium">
+                              {getTaskTitle(item)}
+                            </div>
 
-                          {isGeneral && (
-                            <span className="mt-1 inline-block rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-700">
-                              Review Task
+                            {isGeneral && (
+                              <span className="mt-1 inline-block rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-700">
+                                Review Task
+                              </span>
+                            )}
+
+                            {isGeneral && item.task.description && (
+                              <p className="mt-1 max-w-xs text-xs text-slate-500">
+                                {getDescription(item)}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-4 text-sm text-slate-600">
+                            {assetName}
+                          </td>
+
+                          <td className="px-4 py-4 text-sm text-slate-600">
+                            {skillName}
+                          </td>
+
+                          <td className="px-4 py-4 text-sm">
+                            <span
+                              className={`rounded - full px-2.5 py-1 text-xs font-medium ${getPriority(item) === "URGENT"
+                                  ? "bg-red-100 text-red-700"
+                                  : getPriority(item) === "HIGH"
+                                    ? "bg-orange-100 text-orange-700"
+                                    : getPriority(item) === "MEDIUM"
+                                      ? "bg-yellow-100 text-yellow-700"
+                                      : "bg-green-100 text-green-700"
+                                }`}
+                            >
+                              {getPriority(item)}
                             </span>
-                          )}
+                          </td>
 
-                          {isGeneral && item.task.description && (
-                            <p className="mt-1 max-w-xs text-xs text-slate-500">
-                              {getDescription(item)}
-                            </p>
-                          )}
-                        </td>
+                          <td className="px-4 py-4 text-sm text-slate-600">
+                            {getStatus(item)}
+                          </td>
 
-                        <td className="px-4 py-4 text-sm text-slate-600">
-                          {assetName}
-                        </td>
+                          <td className="px-4 py-4 text-sm text-slate-600">
+                            {getAssignedName(item)}
+                          </td>
 
-                        <td className="px-4 py-4 text-sm text-slate-600">
-                          {skillName}
-                        </td>
+                          <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+                            {formatDateTime(getCreatedAt(item))}
+                          </td>
 
-                        <td className="px-4 py-4 text-sm">
-                          <span
-                            className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                              getPriority(item) === "URGENT"
-                                ? "bg-red-100 text-red-700"
-                                : getPriority(item) === "HIGH"
-                                  ? "bg-orange-100 text-orange-700"
-                                  : getPriority(item) === "MEDIUM"
-                                    ? "bg-yellow-100 text-yellow-700"
-                                    : "bg-green-100 text-green-700"
-                            }`}
-                          >
-                            {getPriority(item)}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-4 text-sm text-slate-600">
-                          {getStatus(item)}
-                        </td>
-
-                        <td className="px-4 py-4 text-sm text-slate-600">
-                          {getAssignedName(item)}
-                        </td>
-
-                        <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
-                          {formatDateTime(getCreatedAt(item))}
-                        </td>
-
-                        <td className="px-4 py-4">
-                          {activeTab === "ACTIVE" ? (
-                            <div className="flex flex-wrap gap-2">
-                              {isGeneral ? (
-                                <>
-                                  {item.task.status === "PENDING" && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleStartGeneralTask(item.task.id)
-                                      }
-                                      className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                                    >
-                                      Start
-                                    </button>
-                                  )}
-
-                                  {item.task.status === "IN_PROGRESS" && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>handleCompleteGeneralTask(item.task.id)
-                                      }
-                                      className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
-                                    >
-                                      Complete
-                                    </button>
-                                  )}
-                                </>
-                              ) : (
-                                <>
-                                  {item.task.status === "OPEN" && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleStart(item.task.id)
-                                      }
-                                      className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                                    >
-                                      Start
-                                    </button>
-                                  )}
-
-                                  {item.task.status === "IN_PROGRESS" && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleResolve(item.task.id)
-                                      }
-                                      className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
-                                    >
-                                      Resolve
-                                    </button>
-                                  )}
-
-                                  {isManager &&
-                                    item.task.status === "RESOLVED" && (
+                          <td className="px-4 py-4">
+                            {activeTab === "ACTIVE" ? (
+                              <div className="flex flex-wrap gap-2">
+                                {isGeneral ? (
+                                  <>
+                                    {item.task.status === "PENDING" && (
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          handleClose(item.task.id)
+                                          handleStartGeneralTask(item.task.id)
                                         }
-                                        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                                        className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
                                       >
-                                        Close
+                                        Start
                                       </button>
                                     )}
 
-                                  {isMaintenance &&
-                                    item.task.status === "RESOLVED" && (
-                                      <span className="whitespace-nowrap text-xs text-slate-500">
-                                        Awaiting manager closure
-                                      </span>
+                                    {item.task.status === "IN_PROGRESS" && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleCompleteGeneralTask(item.task.id)
+                                        }
+                                        className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+                                      >
+                                        Complete
+                                      </button>
                                     )}
-                                </>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="whitespace-nowrap text-sm text-slate-600">
-                              {formatDateTime(getHistoryDate(item))}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </section>
-      )}
-    </main>
+                                  </>
+                                ) : (
+                                  <>
+                                    {item.task.status === "OPEN" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleStart(item.task.id)}
+                                        className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
+                                      >
+                                        Start
+                                      </button>
+                                    )}
+
+                                    {item.task.status === "IN_PROGRESS" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleResolve(item.task.id)}
+                                        className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+                                      >
+                                        Resolve
+                                      </button>
+                                    )}{isManager &&
+                                      item.task.status === "RESOLVED" && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleClose(item.task.id)}
+                                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                                        >
+                                          Close
+                                        </button>
+                                      )}
+
+                                    {isMaintenance &&
+                                      item.task.status === "RESOLVED" && (
+                                        <span className="whitespace-nowrap text-xs text-slate-500">
+                                          Awaiting manager closure
+                                        </span>
+                                      )}
+                                  </>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="whitespace-nowrap text-sm text-slate-600">
+                                {formatDateTime(getHistoryDate(item))}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+
+                    })}
+
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </section >
+        )
+      }
+    </main >
+
   );
 }

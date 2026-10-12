@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useGlobalError } from "@/components/GlobalErrorProvider";
 
 interface Expense {
   id: number;
@@ -13,6 +14,10 @@ interface Expense {
   expense_date: string;
   recorded_by: number | null;
   created_at: string;
+}
+
+interface PaginatedResponse<T> {
+  results: T[];
 }
 
 const categories = [
@@ -30,11 +35,39 @@ const paymentMethods = [
   { value: "TRANSFER", label: "Bank Transfer" },
 ];
 
-export default function ExpensesPage() {
-  const [expenses, setExpenses] = useState<Expense[]>([]);
+function getExpenseList(
+  data: Expense[] | PaginatedResponse<Expense>
+): Expense[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
 
+  if (
+    data &&
+    typeof data === "object" &&
+    Array.isArray(data.results)
+  ) {
+    return data.results;
+  }
+
+  return [];
+}
+
+function getErrorMessage(
+  error: unknown,
+  fallback: string
+): string {
+  return error instanceof Error && error.message.trim()
+    ? error.message
+    : fallback;
+}
+
+export default function ExpensesPage() {
+  const { showGlobalError } = useGlobalError();
+
+  const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [formError, setFormError] = useState("");
 
   const [showForm, setShowForm] = useState(false);
 
@@ -48,36 +81,36 @@ export default function ExpensesPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Search & Filter
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [paymentFilter, setPaymentFilter] = useState("ALL");
 
-  async function loadExpenses() {
+  const loadExpenses = useCallback(async () => {
     try {
       setLoading(true);
-      setError("");
 
       const data = await apiFetch("/expenses/");
 
-      setExpenses(data.results ?? data);
+      setExpenses(
+        getExpenseList(
+          data as Expense[] | PaginatedResponse<Expense>
+        )
+      );
     } catch (error) {
-      console.error(error);
-
-      if (error instanceof Error) {
-        setError(error.message);
-      } else {
-        setError("Failed to load expenses.");
-      }
+      showGlobalError(
+        getErrorMessage(error, "Failed to load expenses.")
+      );
     } finally {
       setLoading(false);
     }
-  }
+  }, [showGlobalError]);
 
   useEffect(() => {
-    loadExpenses();
-  }, []);
+    void loadExpenses();
+  }, [loadExpenses]);
 
   function resetForm() {
     setTitle("");
@@ -87,46 +120,51 @@ export default function ExpensesPage() {
     setPaymentMethod("CARD");
     setExpenseDate("");
     setEditingId(null);
+    setFormError("");
   }
 
   function startEdit(expense: Expense) {
     setTitle(expense.title);
     setCategory(expense.category);
     setAmount(expense.amount);
-    setDescription(expense.description);
+    setDescription(expense.description || "");
     setPaymentMethod(expense.payment_method);
     setExpenseDate(expense.expense_date);
     setEditingId(expense.id);
+    setFormError("");
     setShowForm(true);
   }
 
   async function saveExpense() {
+    if (saving) return;
+
+    setFormError("");
+
+    // Keep client-side validation errors inside the form.
+    if (!title.trim()) {
+      setFormError("Please enter a title.");
+      return;
+    }
+
+    if (!amount.trim()  ||!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+      setFormError("Please enter a valid amount.");
+      return;
+    }
+
+    if (!expenseDate) {
+      setFormError("Please select an expense date.");
+      return;
+    }const payload = {
+      title: title.trim(),
+      category,
+      amount,
+      description: description.trim(),
+      payment_method: paymentMethod,
+      expense_date: expenseDate,
+    };
+
     try {
-      setError("");
-
-      if (!title.trim()) {
-        setError("Please enter a title.");
-        return;
-      }
-
-      if (!amount || Number(amount) <= 0) {
-        setError("Please enter a valid amount.");
-        return;
-      }
-
-      if (!expenseDate) {
-        setError("Please select an expense date.");
-        return;
-      }
-
-      const payload = {
-        title: title.trim(),
-        category,
-        amount,
-        description: description.trim(),
-        payment_method: paymentMethod,
-        expense_date: expenseDate,
-      };
+      setSaving(true);
 
       if (editingId !== null) {
         await apiFetch(`/expenses/${editingId}/`, {
@@ -143,36 +181,33 @@ export default function ExpensesPage() {
       resetForm();
       setShowForm(false);
 
+      // Loading errors are handled by loadExpenses itself.
       await loadExpenses();
     } catch (error) {
-      console.error(error);
-
-      if (error instanceof Error) {
-        setError(error.message);
-      } else {
-        setError("Failed to save expense.");
-      }
+      showGlobalError(
+        getErrorMessage(error, "Failed to save expense.")
+      );
+    } finally {
+      setSaving(false);
     }
   }
 
   async function deleteExpense(id: number) {
     try {
       setActionLoading(id);
-      setError("");
 
       await apiFetch(`/expenses/${id}/`, {
         method: "DELETE",
       });
 
-      setDeleteId(null);await loadExpenses();
-    } catch (error) {
-      console.error(error);
+      setDeleteId(null);
 
-      if (error instanceof Error) {
-        setError(error.message);
-      } else {
-        setError("Failed to delete expense.");
-      }
+      // Loading errors are handled by loadExpenses itself.
+      await loadExpenses();
+    } catch (error) {
+      showGlobalError(
+        getErrorMessage(error, "Failed to delete expense.")
+      );
     } finally {
       setActionLoading(null);
     }
@@ -194,31 +229,33 @@ export default function ExpensesPage() {
     return item ? item.label : value;
   }
 
-  const filteredExpenses = expenses.filter((expense) => {
-    const searchText = search.toLowerCase();
+  const filteredExpenses = useMemo(() => {
+    const searchText = search.trim().toLowerCase();
 
-    const matchesSearch =
-      expense.title.toLowerCase().includes(searchText) ||
-      expense.description?.toLowerCase().includes(searchText);
+    return expenses.filter((expense) => {
+      const matchesSearch =
+        expense.title.toLowerCase().includes(searchText) ||
+        (expense.description || "").toLowerCase().includes(searchText);
 
-    const matchesCategory =
-      categoryFilter === "ALL" ||
-      expense.category === categoryFilter;
+      const matchesCategory =
+        categoryFilter === "ALL" ||
+        expense.category === categoryFilter;
 
-    const matchesPayment =
-      paymentFilter === "ALL" ||
-      expense.payment_method === paymentFilter;
+      const matchesPayment =
+        paymentFilter === "ALL" ||
+        expense.payment_method === paymentFilter;
 
-    return (
-      matchesSearch &&
-      matchesCategory &&
-      matchesPayment
-    );
-  });
+      return matchesSearch && matchesCategory && matchesPayment;
+    });
+  }, [expenses, search, categoryFilter, paymentFilter]);
 
-  const totalExpenses = expenses.reduce(
-    (total, expense) => total + Number(expense.amount),
-    0
+  const totalExpenses = useMemo(
+    () =>
+      expenses.reduce(
+        (total, expense) => total + Number(expense.amount || 0),
+        0
+      ),
+    [expenses]
   );
 
   return (
@@ -256,12 +293,6 @@ export default function ExpensesPage() {
         </p>
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
       {showForm && (
         <div className="rounded-xl bg-white p-6 shadow-sm">
           <div className="mb-5 flex items-center justify-between">
@@ -279,7 +310,14 @@ export default function ExpensesPage() {
             >
               Cancel
             </button>
-          </div>
+          </div>{formError && (
+            <div
+              role="alert"
+              className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
+              {formError}
+            </div>
+          )}
 
           <div className="grid gap-4 md:grid-cols-2">
             <div>
@@ -303,7 +341,8 @@ export default function ExpensesPage() {
 
               <input
                 type="number"
-                min="0"step="0.01"
+                min="0"
+                step="0.01"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
@@ -336,9 +375,7 @@ export default function ExpensesPage() {
 
               <select
                 value={paymentMethod}
-                onChange={(event) =>
-                  setPaymentMethod(event.target.value)
-                }
+                onChange={(event) => setPaymentMethod(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
               >
                 {paymentMethods.map((item) => (
@@ -357,9 +394,7 @@ export default function ExpensesPage() {
               <input
                 type="date"
                 value={expenseDate}
-                onChange={(event) =>
-                  setExpenseDate(event.target.value)
-                }
+                onChange={(event) => setExpenseDate(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
               />
             </div>
@@ -372,9 +407,7 @@ export default function ExpensesPage() {
               <input
                 type="text"
                 value={description}
-                onChange={(event) =>
-                  setDescription(event.target.value)
-                }
+                onChange={(event) => setDescription(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
                 placeholder="Optional"
               />
@@ -384,10 +417,14 @@ export default function ExpensesPage() {
           <div className="mt-5 flex justify-end">
             <button
               type="button"
-              onClick={saveExpense}
-              className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+              disabled={saving}
+              onClick={saveExpense}className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {editingId !== null ? "Save Changes" : "Add Expense"}
+              {saving
+                ? "Saving..."
+                : editingId !== null
+                  ? "Save Changes"
+                  : "Add Expense"}
             </button>
           </div>
         </div>
@@ -407,12 +444,14 @@ export default function ExpensesPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search by title or description..."
+                  aria-label="Search expenses"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
-                /><select
+                />
+
+                <select
                   value={categoryFilter}
-                  onChange={(event) =>
-                    setCategoryFilter(event.target.value)
-                  }
+                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  aria-label="Filter by category"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
                 >
                   <option value="ALL">All Categories</option>
@@ -426,9 +465,8 @@ export default function ExpensesPage() {
 
                 <select
                   value={paymentFilter}
-                  onChange={(event) =>
-                    setPaymentFilter(event.target.value)
-                  }
+                  onChange={(event) => setPaymentFilter(event.target.value)}
+                  aria-label="Filter by payment method"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
                 >
                   <option value="ALL">All Payment Methods</option>
@@ -475,14 +513,9 @@ export default function ExpensesPage() {
                         Actions
                       </th>
                     </tr>
-                  </thead>
-
-                  <tbody className="divide-y divide-slate-100">
+                  </thead><tbody className="divide-y divide-slate-100">
                     {filteredExpenses.map((expense) => (
-                      <tr
-                        key={expense.id}
-                        className="hover:bg-slate-50"
-                      >
+                      <tr key={expense.id} className="hover:bg-slate-50">
                         <td className="px-4 py-4">
                           <div className="font-medium text-slate-800">
                             {expense.title}
@@ -504,10 +537,10 @@ export default function ExpensesPage() {
                         </td>
 
                         <td className="px-4 py-4 text-sm text-slate-600">
-                          {formatPaymentMethod(
-                            expense.payment_method
-                          )}
-                        </td><td className="px-4 py-4 text-sm text-slate-600">
+                          {formatPaymentMethod(expense.payment_method)}
+                        </td>
+
+                        <td className="px-4 py-4 text-sm text-slate-600">
                           {expense.expense_date}
                         </td>
 
@@ -515,9 +548,7 @@ export default function ExpensesPage() {
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
-                              disabled={
-                                actionLoading === expense.id
-                              }
+                              disabled={actionLoading === expense.id}
                               onClick={() => startEdit(expense)}
                               className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-300 disabled:opacity-50"
                             >
@@ -526,12 +557,8 @@ export default function ExpensesPage() {
 
                             <button
                               type="button"
-                              disabled={
-                                actionLoading === expense.id
-                              }
-                              onClick={() =>
-                                setDeleteId(expense.id)
-                              }
+                              disabled={actionLoading === expense.id}
+                              onClick={() => setDeleteId(expense.id)}
                               className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
                             >
                               Delete
@@ -550,8 +577,16 @@ export default function ExpensesPage() {
 
       {deleteId !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-slate-800">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-expense-title"
+            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="delete-expense-title"
+              className="text-lg font-semibold text-slate-800"
+            >
               Delete Expense
             </h2>
 
@@ -562,16 +597,16 @@ export default function ExpensesPage() {
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
+                disabled={actionLoading !== null}
                 onClick={() => setDeleteId(null)}
-                className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200"
+                className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200 disabled:opacity-50"
               >
                 Cancel
               </button>
 
               <button
                 type="button"
-                disabled={actionLoading === deleteId}
-                onClick={() => deleteExpense(deleteId)}
+                disabled={actionLoading === deleteId}onClick={() => void deleteExpense(deleteId)}
                 className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {actionLoading === deleteId

@@ -1,4 +1,5 @@
 import Sidebar from "@/components/Sidebar";
+import GlobalErrorProvider from "@/components/GlobalErrorProvider";
 
 export default function DashboardLayout({
   children,
@@ -6,12 +7,14 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="flex min-h-screen bg-slate-100">
-      <Sidebar />
+    <GlobalErrorProvider>
+      <div className="flex min-h-screen bg-slate-100">
+        <Sidebar />
 
-      <main className="flex-1 min-w-0">
-        {children}
-      </main>
-    </div>
+        <main className="flex-1 min-w-0">
+          {children}
+        </main>
+      </div>
+    </GlobalErrorProvider>
   );
 }

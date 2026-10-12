@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useGlobalError } from "@/components/GlobalErrorProvider";
 
 type Task = {
 id: number;
@@ -19,6 +20,8 @@ created_by: number | null;
 type TaskTab = "ACTIVE" | "HISTORY";
 
 export default function TasksPage() {
+const { showGlobalError } = useGlobalError();
+
 const [tasks, setTasks] = useState<Task[]>([]);
 const [loading, setLoading] = useState(true);
 const [error, setError] = useState("");
@@ -36,12 +39,10 @@ const [creating, setCreating] = useState(false);
 const [completingTaskId, setCompletingTaskId] =
 useState<number | null>(null);
 
-const [editingTask, setEditingTask] =
-useState<Task | null>(null);
+const [editingTask, setEditingTask] = useState<Task | null>(null);
 const [editTitle, setEditTitle] = useState("");
 
-const [deletingTask, setDeletingTask] =
-useState<Task | null>(null);
+const [deletingTask, setDeletingTask] = useState<Task | null>(null);
 const [deleting, setDeleting] = useState(false);
 
 const [currentUserRole, setCurrentUserRole] =
@@ -49,18 +50,13 @@ useState<string | null>(null);
 
 const [accessDenied, setAccessDenied] = useState(false);
 
-const [activeTab, setActiveTab] =
-useState<TaskTab>("ACTIVE");
+const [activeTab, setActiveTab] = useState<TaskTab>("ACTIVE");
 
 // Search & Filter
-const [showFilters, setShowFilters] =
-useState(false);
-const [priorityFilter, setPriorityFilter] =
-useState("");
-const [assignedToFilter, setAssignedToFilter] =
-useState("");
-const [dateFilter, setDateFilter] =
-useState("");
+const [showFilters, setShowFilters] = useState(false);
+const [priorityFilter, setPriorityFilter] = useState("");
+const [assignedToFilter, setAssignedToFilter] = useState("");
+const [dateFilter, setDateFilter] = useState("");
 
 useEffect(() => {
 const token = localStorage.getItem("access_token");
@@ -72,17 +68,12 @@ if (!token) {
 }
 
 try {
-  const payload = JSON.parse(
-    atob(token.split(".")[1])
-  );
-
+  const payload = JSON.parse(atob(token.split(".")[1]));
   const role = payload.role ?? null;
 
   setCurrentUserRole(role);
 
-  if (
-    !["MANAGER", "RECEPTION"].includes(
-      role ?? "")) {
+  if (!["MANAGER", "RECEPTION"].includes(role ?? "")) {
     setAccessDenied(true);
     setLoading(false);
     return;
@@ -93,7 +84,7 @@ try {
       const data = await apiFetch("/tasks/");
       setTasks(data.results ?? data);
     } catch (err) {
-      setError(
+      showGlobalError(
         err instanceof Error
           ? err.message
           : "Failed to load tasks."
@@ -109,6 +100,12 @@ try {
       setUsers(data.results ?? data);
     } catch (err) {
       console.error("Failed to load users:", err);
+
+      showGlobalError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load users."
+      );
     }
   };
 
@@ -118,11 +115,13 @@ try {
     void loadUsers();
   }
 } catch {
-  setError("Unable to verify your permissions. Please log in again.");
+  setError(
+    "Unable to verify your permissions. Please log in again."
+  );
   setLoading(false);
 }
 
-}, []);
+}, [showGlobalError]);
 
 const resetForm = () => {
 setTitle("");
@@ -133,7 +132,10 @@ setDueDate("");
 };
 
 const handleCreateTask = async () => {
-if (!title.trim()) return;
+if (!title.trim()) {
+setError("Please enter a task title.");
+return;
+}
 
 try {
   setCreating(true);
@@ -154,8 +156,10 @@ try {
   setShowAddModal(false);
   resetForm();
 } catch (err) {
-  setError(
-    err instanceof Error ? err.message : "Failed to create task."
+  showGlobalError(
+    err instanceof Error
+      ? err.message
+      : "Failed to create task."
   );
 } finally {
   setCreating(false);
@@ -177,8 +181,10 @@ setError("");
     )
   );
 } catch (err) {
-  setError(
-    err instanceof Error ? err.message : "Failed to complete task."
+  showGlobalError(
+    err instanceof Error
+      ? err.message
+      : "Failed to complete task."
   );
 } finally {
   setCompletingTaskId(null);
@@ -200,15 +206,20 @@ setError("");
 
   setDeletingTask(null);
 } catch (err) {
-  setError(
-    err instanceof Error ? err.message : "Failed to delete task."
+  showGlobalError(
+    err instanceof Error
+      ? err.message
+      : "Failed to delete task."
   );
 }
 
 };
 
 const handleEditTask = async (taskId: number) => {
-if (!editTitle.trim()) return;
+if (!editTitle.trim()) {
+setError("Please enter a task title.");
+return;
+}
 
 try {
   setError("");
@@ -229,8 +240,10 @@ try {
   setEditingTask(null);
   setEditTitle("");
 } catch (err) {
-  setError(
-    err instanceof Error ? err.message : "Failed to edit task."
+  showGlobalError(
+    err instanceof Error
+      ? err.message
+      : "Failed to edit task."
   );
 }
 
@@ -332,6 +345,7 @@ Manage and track hotel tasks
       <button
         type="button"
         onClick={() => {
+          setError("");
           resetForm();
           setShowAddModal(true);
         }}
@@ -342,9 +356,12 @@ Manage and track hotel tasks
     )}
   </div>
 
-  {/* Error */}
+  {/* Local Error */}
   {error && (
-    <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+    <div
+      role="alert"
+      className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600"
+    >
       {error}
     </div>
   )}
@@ -353,8 +370,7 @@ Manage and track hotel tasks
   <div className="flex items-center gap-2 border-b border-slate-200">
     <button
       type="button"
-      onClick={() => setActiveTab("ACTIVE")}
-      className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
+      onClick={() => setActiveTab("ACTIVE")}className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
         activeTab === "ACTIVE"
           ? "border-slate-900 text-slate-900"
           : "border-transparent text-slate-500 hover:text-slate-800"
@@ -364,7 +380,9 @@ Manage and track hotel tasks
       <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
         {activeTasks.length}
       </span>
-    </button><button
+    </button>
+
+    <button
       type="button"
       onClick={() => setActiveTab("HISTORY")}
       className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
@@ -411,6 +429,7 @@ Manage and track hotel tasks
             <label className="mb-1.5 block text-xs font-medium text-slate-600">
               Priority
             </label>
+
             <select
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value)}
@@ -428,12 +447,14 @@ Manage and track hotel tasks
             <label className="mb-1.5 block text-xs font-medium text-slate-600">
               Assigned To
             </label>
+
             <select
               value={assignedToFilter}
               onChange={(e) => setAssignedToFilter(e.target.value)}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
             >
               <option value="">All Employees</option>
+
               {users.map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.first_name || user.last_name
@@ -448,6 +469,7 @@ Manage and track hotel tasks
             <label className="mb-1.5 block text-xs font-medium text-slate-600">
               Date
             </label>
+
             <input
               type="date"
               value={dateFilter}
@@ -459,8 +481,7 @@ Manage and track hotel tasks
 
         {hasFilters && (
           <div className="mt-4 flex justify-end">
-            <button
-              type="button"
+            <button type="button"
               onClick={clearFilters}
               className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
             >
@@ -473,7 +494,8 @@ Manage and track hotel tasks
   </div>
 
   {/* Tasks */}
-  <div className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">{loading ? (
+  <div className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
+    {loading ? (
       <div className="p-6 text-center text-slate-500">
         Loading tasks...
       </div>
@@ -482,8 +504,8 @@ Manage and track hotel tasks
         {hasFilters
           ? "No tasks match the selected filters."
           : activeTab === "ACTIVE"
-          ? "No active tasks found."
-          : "No task history found."}
+            ? "No active tasks found."
+            : "No task history found."}
       </div>
     ) : (
       <div className="divide-y divide-slate-200">
@@ -519,10 +541,10 @@ Manage and track hotel tasks
                       task.priority === "HIGH"
                         ? "bg-red-100 text-red-700"
                         : task.priority === "URGENT"
-                        ? "bg-red-200 text-red-800"
-                        : task.priority === "MEDIUM"
-                        ? "bg-yellow-100 text-yellow-700"
-                        : "bg-green-100 text-green-700"
+                          ? "bg-red-200 text-red-800"
+                          : task.priority === "MEDIUM"
+                            ? "bg-yellow-100 text-yellow-700"
+                            : "bg-green-100 text-green-700"
                     }`}
                   >
                     Priority: {task.priority}
@@ -533,10 +555,10 @@ Manage and track hotel tasks
                       task.status === "COMPLETED"
                         ? "bg-green-100 text-green-700"
                         : task.status === "IN_PROGRESS"
-                        ? "bg-blue-100 text-blue-700"
-                        : task.status === "CANCELLED"
-                        ? "bg-red-100 text-red-700"
-                        : "bg-yellow-100 text-yellow-700"
+                          ? "bg-blue-100 text-blue-700"
+                          : task.status === "CANCELLED"
+                            ? "bg-red-100 text-red-700"
+                            : "bg-yellow-100 text-yellow-700"
                     }`}
                   >
                     {task.status.replace("_", " ")}
@@ -552,6 +574,7 @@ Manage and track hotel tasks
                         <div className="text-xs text-slate-400">
                           Due date
                         </div>
+
                         <div className="mt-1 text-sm font-medium text-slate-700">
                           {formatDateTime(task.due_date)}
                         </div>
@@ -562,8 +585,7 @@ Manage and track hotel tasks
                       </div>
                     )}
 
-                    <div className="mt-3 flex justify-end gap-2">
-                      <button
+                    <div className="mt-3 flex justify-end gap-2"><button
                         type="button"
                         onClick={() => handleCompleteTask(task.id)}
                         disabled={completingTaskId === task.id}
@@ -572,7 +594,9 @@ Manage and track hotel tasks
                         {completingTaskId === task.id
                           ? "Completing..."
                           : "Complete"}
-                      </button>{currentUserRole === "MANAGER" && (
+                      </button>
+
+                      {currentUserRole === "MANAGER" && (
                         <>
                           <button
                             type="button"
@@ -587,6 +611,7 @@ Manage and track hotel tasks
                             onClick={() => {
                               setEditingTask(task);
                               setEditTitle(task.title);
+                              setError("");
                             }}
                             className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700 transition hover:bg-slate-50"
                           >
@@ -601,6 +626,7 @@ Manage and track hotel tasks
                     <div className="text-xs text-slate-400">
                       Completed
                     </div>
+
                     <div className="mt-1 whitespace-nowrap text-sm font-medium text-slate-700">
                       {formatDateTime(task.completed_at)}
                     </div>
@@ -616,7 +642,7 @@ Manage and track hotel tasks
 
   {/* Edit Task Modal */}
   {editingTask && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="mx-4 w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
         <div className="mb-6 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-800">
@@ -628,12 +654,22 @@ Manage and track hotel tasks
             onClick={() => {
               setEditingTask(null);
               setEditTitle("");
+              setError("");
             }}
             className="text-xl text-slate-400 hover:text-slate-700"
           >
             ×
           </button>
         </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+          >
+            {error}
+          </div>
+        )}
 
         <label className="mb-1 block text-sm font-medium text-slate-700">
           Title
@@ -642,7 +678,10 @@ Manage and track hotel tasks
         <input
           type="text"
           value={editTitle}
-          onChange={(e) => setEditTitle(e.target.value)}
+          onChange={(e) => {
+            setEditTitle(e.target.value);
+            setError("");
+          }}
           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-300"
         />
 
@@ -652,13 +691,12 @@ Manage and track hotel tasks
             onClick={() => {
               setEditingTask(null);
               setEditTitle("");
+              setError("");
             }}
             className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50"
           >
             Cancel
-          </button>
-
-          <button
+          </button><button
             type="button"
             onClick={() => handleEditTask(editingTask.id)}
             className="rounded-lg bg-slate-800 px-4 py-2 text-sm text-white transition hover:bg-slate-700"
@@ -672,7 +710,7 @@ Manage and track hotel tasks
 
   {/* Delete Confirmation Modal */}
   {deletingTask && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="mx-4 w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
         <h2 className="text-lg font-semibold text-slate-800">
           Delete Task
@@ -683,7 +721,8 @@ Manage and track hotel tasks
           action cannot be undone.
         </p>
 
-        <div className="flex justify-end gap-3 pt-6"><button
+        <div className="flex justify-end gap-3 pt-6">
+          <button
             type="button"
             onClick={() => setDeletingTask(null)}
             disabled={deleting}
@@ -714,7 +753,7 @@ Manage and track hotel tasks
 
   {/* Add Task Modal */}
   {showAddModal && currentUserRole === "MANAGER" && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="mx-4 w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
         <div className="mb-6 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-800">
@@ -726,6 +765,7 @@ Manage and track hotel tasks
             onClick={() => {
               setShowAddModal(false);
               resetForm();
+              setError("");
             }}
             className="text-xl text-slate-400 hover:text-slate-700"
           >
@@ -733,16 +773,29 @@ Manage and track hotel tasks
           </button>
         </div>
 
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+          >
+            {error}
+          </div>
+        )}
+
         <div className="space-y-4">
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">
               Title
             </label>
+
             <input
               type="text"
               placeholder="Enter task title"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setError("");
+              }}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-300"
             />
           </div>
@@ -751,6 +804,7 @@ Manage and track hotel tasks
             <label className="mb-1 block text-sm font-medium text-slate-700">
               Description
             </label>
+
             <textarea
               placeholder="Enter task description"
               rows={3}
@@ -763,8 +817,7 @@ Manage and track hotel tasks
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">
               Priority
-            </label>
-            <select
+            </label><select
               value={priority}
               onChange={(e) => setPriority(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-300"
@@ -780,12 +833,14 @@ Manage and track hotel tasks
             <label className="mb-1 block text-sm font-medium text-slate-700">
               Assign To
             </label>
+
             <select
               value={assignedTo}
               onChange={(e) => setAssignedTo(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-300"
             >
               <option value="">Not assigned</option>
+
               {users.map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.first_name || user.last_name
@@ -794,10 +849,13 @@ Manage and track hotel tasks
                 </option>
               ))}
             </select>
-          </div><div>
+          </div>
+
+          <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">
               Due Date
             </label>
+
             <input
               type="datetime-local"
               value={dueDate}
@@ -812,6 +870,7 @@ Manage and track hotel tasks
               onClick={() => {
                 setShowAddModal(false);
                 resetForm();
+                setError("");
               }}
               className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50"
             >
