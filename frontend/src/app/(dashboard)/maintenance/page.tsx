@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -74,16 +75,16 @@ interface GeneralTask {
 
 type DisplayTask =
   | {
-    kind: "MAINTENANCE";
-    task: MaintenanceTicket;
-  }
+      kind: "MAINTENANCE";
+      task: MaintenanceTicket;
+    }
   | {
-    kind: "GENERAL";
-    task: GeneralTask;
-  };
+      kind: "GENERAL";
+      task: GeneralTask;
+    };
 
 type MaintenanceTab = "ACTIVE" | "HISTORY";
-type UserRole = "MANAGER" | "MAINTENANCE" | string;
+type UserRole = string;
 
 interface DecodedToken {
   role?: string;
@@ -110,18 +111,89 @@ function getErrorMessage(
   error: unknown,
   fallback: string
 ): string {
-  return error instanceof Error && error.message
+  return error instanceof Error && error.message.trim()
     ? error.message
     : fallback;
+}
+
+function isToday(value: string | null): boolean {
+  if (!value) return false;
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return false;
+  }
+
+  const today = new Date();
+
+  return (
+    date.getFullYear() === today.getFullYear() &&
+    date.getMonth() === today.getMonth() &&
+    date.getDate() === today.getDate()
+  );
+}
+
+function formatDateTime(value: string | null) {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+
+  return date.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatLabel(value: string) {
+  return value.replace(/_/g, " ");
+}
+
+function priorityClass(priority: string) {
+  switch (priority) {
+    case "URGENT":
+      return "bg-red-50 text-red-700 ring-1 ring-inset ring-red-200";
+    case "HIGH":
+      return "bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-200";
+    case "MEDIUM":
+      return "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200";
+    case "LOW":
+      return "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200";
+    default:
+      return "bg-slate-100 text-slate-700";
+  }
+}
+
+function statusClass(status: string) {
+  switch (status) {
+    case "OPEN":
+    case "PENDING":
+      return "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200";
+    case "IN_PROGRESS":
+      return "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200";
+    case "RESOLVED":
+    case "COMPLETED":
+      return "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200";
+    case "CLOSED":
+    case "CANCELLED":
+      return "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200";
+    default:
+      return "bg-slate-100 text-slate-700";
+  }
 }
 
 export default function MaintenancePage() {
   const { showGlobalError } = useGlobalError();
 
   const [currentRole, setCurrentRole] =
-    useState<UserRole | null>(null);
-
-  const [tickets, setTickets] =
+    useState<UserRole | null>(null);const [tickets, setTickets] =
     useState<MaintenanceTicket[]>([]);
   const [generalTasks, setGeneralTasks] =
     useState<GeneralTask[]>([]);
@@ -132,8 +204,10 @@ export default function MaintenancePage() {
 
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [actionLoading, setActionLoading] =
+    useState<string | null>(null);
 
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [success, setSuccess] = useState("");
 
   const [activeTab, setActiveTab] =
@@ -169,16 +243,17 @@ export default function MaintenancePage() {
       const decoded = jwtDecode<DecodedToken>(token);
 
       setCurrentRole(decoded.role ?? "UNKNOWN");
-    } catch (error) {
-      console.error("Failed to read the access token:", error);
+    } catch {
       setCurrentRole("UNKNOWN");
       setLoading(false);
     }
-
   }, []);
 
-  async function loadData() {
-    if (!hasPageAccess) {
+  const loadData = useCallback(async () => {
+    if (
+      currentRole !== "MANAGER" &&
+      currentRole !== "MAINTENANCE"
+    ) {
       setLoading(false);
       return;
     }
@@ -186,35 +261,29 @@ export default function MaintenancePage() {
     try {
       setLoading(true);
 
-      const ticketRequest = apiFetch("/maintenance/");
-      const roomRequest = apiFetch("/rooms/");
-      const skillRequest = apiFetch(
-        "/users/maintenance-skills/"
-      ); const taskRequest = isMaintenance
-        ? apiFetch("/tasks/")
-        : Promise.resolve([]);
+      const requests = [
+        apiFetch("/maintenance/"),
+        apiFetch("/rooms/"),
+        apiFetch("/users/maintenance-skills/"),
+        isMaintenance ? apiFetch("/tasks/") : Promise.resolve([]),
+      ] as const;
 
       const [
         ticketsData,
         roomsData,
         skillsData,
         tasksData,
-      ] = await Promise.all([
-        ticketRequest,
-        roomRequest,
-        skillRequest,
-        taskRequest,
-      ]);
+      ] = await Promise.all(requests);
 
       setTickets(getList<MaintenanceTicket>(ticketsData));
       setRooms(getList<Room>(roomsData));
       setSkills(getList<Skill>(skillsData));
 
-      if (isMaintenance) {
-        setGeneralTasks(getList<GeneralTask>(tasksData));
-      } else {
-        setGeneralTasks([]);
-      }
+      setGeneralTasks(
+        isMaintenance
+          ? getList<GeneralTask>(tasksData)
+          : []
+      );
 
       if (isManager) {
         const [assetsData, employeesData] =
@@ -225,14 +294,11 @@ export default function MaintenancePage() {
 
         setAssets(getList<Asset>(assetsData));
 
-        const employeeList =
-          getList<Employee>(employeesData);
-
         setEmployees(
-          employeeList.filter(
-            (user) =>
-              user.role === "MAINTENANCE" &&
-              user.is_active
+          getList<Employee>(employeesData).filter(
+            (employee) =>
+              employee.role === "MAINTENANCE" &&
+              employee.is_active
           )
         );
       } else {
@@ -240,8 +306,6 @@ export default function MaintenancePage() {
         setEmployees([]);
       }
     } catch (error) {
-      console.error("Maintenance page load failed:", error);
-
       showGlobalError(
         getErrorMessage(
           error,
@@ -251,32 +315,37 @@ export default function MaintenancePage() {
     } finally {
       setLoading(false);
     }
-
-  }
+  }, [currentRole, isManager, isMaintenance, showGlobalError]);
 
   useEffect(() => {
-    if (currentRole === null) {
-      return;
-    }
+    if (currentRole === null) return;
 
-    if (
-      currentRole === "MANAGER" ||
-      currentRole === "MAINTENANCE"
-    ) {
-      void loadData();
-    } else {
-      setLoading(false);
-    }
-
-  }, [currentRole]);
+    void loadData();
+  }, [currentRole, loadData]);
 
   const selectedRoomId = room ? Number(room) : null;
 
-  const filteredAssets = assets.filter(
-    (item) =>
-      item.room === null ||
-      item.room === selectedRoomId
+  const availableAssets = useMemo(
+    () =>
+      assets.filter(
+        (item) =>
+          item.room === null ||
+          item.room === selectedRoomId
+      ),
+    [assets, selectedRoomId]
   );
+
+  const filterAssets = useMemo(() => {
+    const uniqueAssets = new Map<number, string>();
+
+    tickets.forEach((ticket) => {
+      if (ticket.asset !== null) {
+        uniqueAssets.set(ticket.asset, ticket.asset_name);
+      }
+    });return Array.from(uniqueAssets.entries()).map(
+      ([id, name]) => ({ id, name })
+    );
+  }, [tickets]);
 
   async function handleCreate(
     event: FormEvent<HTMLFormElement>
@@ -303,8 +372,8 @@ export default function MaintenancePage() {
           assigned_to: assignedTo
             ? Number(assignedTo)
             : null,
-          title,
-          description,
+          title: title.trim(),
+          description: description.trim(),
           priority,
         }),
       });
@@ -318,14 +387,10 @@ export default function MaintenancePage() {
       setPriority("MEDIUM");
       setShowCreateForm(false);
 
-      setSuccess(
-        "Maintenance ticket created successfully."
-      );
+      setSuccess("Maintenance ticket created successfully.");
 
       await loadData();
     } catch (error) {
-      console.error("Failed to create maintenance ticket:", error);
-
       showGlobalError(
         getErrorMessage(
           error,
@@ -335,245 +400,223 @@ export default function MaintenancePage() {
     } finally {
       setCreating(false);
     }
-
   }
 
-  async function handleStart(id: number) {
-    if (!hasPageAccess) {
+  async function handleTicketAction(
+    id: number,
+    action: "start" | "resolve" | "close"
+  ) {
+    if (
+      !hasPageAccess ||
+      (action === "close" && !isManager)
+    ) {
       return;
     }
 
+    const actionKey = `maintenance-${id}`;
+
     try {
+      setActionLoading(actionKey);
       setSuccess("");
 
-      await apiFetch(`/maintenance/${id}/start/`, {
+      await apiFetch(`/maintenance/${id}/${action}/`, {
         method: "POST",
       });
 
-      setSuccess("Maintenance ticket started.");
+      const messages = {
+        start: "Maintenance ticket started.",
+        resolve: "Maintenance ticket resolved.",
+        close: "Maintenance ticket closed.",
+      };
+
+      setSuccess(messages[action]);
 
       await loadData();
     } catch (error) {
-      console.error("Failed to start maintenance ticket:", error);
-
       showGlobalError(
         getErrorMessage(
           error,
-          "Failed to start maintenance ticket."
+          `Failed to ${action} maintenance ticket.`
         )
       );
+    } finally {
+      setActionLoading(null);
     }
-
   }
 
-  async function handleResolve(id: number) {
-    if (!hasPageAccess) {
-      return;
-    }
+  async function handleGeneralTaskAction(
+    id: number,
+    action: "start" | "complete"
+  ) {
+    if (!isMaintenance) return;
+
+    const actionKey = `task-${id}`;
 
     try {
+      setActionLoading(actionKey);
       setSuccess("");
 
-      await apiFetch(`/maintenance/${id} / resolve /`, {
-        method: "POST",
-      });
+      if (action === "start") {
+        await apiFetch(`/tasks/${id}/`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: "IN_PROGRESS",
+          }),
+        });
+      } else {
+        await apiFetch(`/tasks/${id}/complete/`, {
+          method: "POST",
+        });
+      }
 
-      setSuccess("Maintenance ticket resolved.");
+      setSuccess(
+        action === "start"
+          ? "Task started successfully."
+          : "Task completed successfully."
+      );
 
       await loadData();
     } catch (error) {
-      console.error("Failed to resolve maintenance ticket:", error);
-
       showGlobalError(
         getErrorMessage(
           error,
-          "Failed to resolve maintenance ticket."
+          `Failed to ${action} task.`
         )
       );
+    } finally {
+      setActionLoading(null);
     }
-
   }
 
-  async function handleClose(id: number) {
-    if (!isManager) {
-      showGlobalError(
-        "Only the manager can close maintenance tickets."
-      );
-      return;
-    }
-
-    try {
-      setSuccess("");
-
-      await apiFetch(`/maintenance/${id} / close /`, {
-        method: "POST",
-      });
-
-      setSuccess("Maintenance ticket closed.");
-
-      await loadData();
-    } catch (error) {
-      console.error("Failed to close maintenance ticket:", error);
-
-      showGlobalError(
-        getErrorMessage(
-          error,
-          "Failed to close maintenance ticket."
-        )
-      );
-    }
-
-  }// Start a general task created through Reviews.
-  async function handleStartGeneralTask(id: number) {
-    if (!isMaintenance) {
-      return;
-    }
-
-    try {
-      setSuccess("");
-
-      await apiFetch(`/tasks/${id} /`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          status: "IN_PROGRESS",
-        }),
-      });
-
-      setSuccess("Task started successfully.");
-
-      await loadData();
-    } catch (error) {
-      console.error("Failed to start task:", error);
-
-      showGlobalError(
-        getErrorMessage(error, "Failed to start task.")
-      );
-    }
-
-  }
-
-  // Complete the same general Task record.
-  async function handleCompleteGeneralTask(id: number) {
-    if (!isMaintenance) {
-      return;
-    }
-
-    try {
-      setSuccess("");
-
-      await apiFetch(`/tasks/${id} / complete /`, {
-        method: "POST",
-      });
-
-      setSuccess("Task completed successfully.");
-
-      await loadData();
-    } catch (error) {
-      console.error("Failed to complete task:", error);
-
-      showGlobalError(
-        getErrorMessage(error, "Failed to complete task.")
-      );
-    }
-
-  }
-
-  const activeTickets = tickets.filter(
-    (ticket) =>
-      ticket.status === "OPEN" ||
-      ticket.status === "IN_PROGRESS" ||
-      ticket.status === "RESOLVED"
+  const activeTickets = useMemo(
+    () =>
+      tickets.filter(
+        (ticket) =>
+          ticket.status === "OPEN" ||
+          ticket.status === "IN_PROGRESS" ||
+          ticket.status === "RESOLVED"
+      ),
+    [tickets]
   );
 
-  const historyTickets = tickets.filter(
-    (ticket) => ticket.status === "CLOSED"
+  const historyTickets = useMemo(
+    () => tickets.filter((ticket) => ticket.status === "CLOSED"),
+    [tickets]
   );
 
-  const activeGeneralTasks = generalTasks.filter(
-    (task) =>
-      task.status === "PENDING" ||
-      task.status === "IN_PROGRESS"
+  const activeGeneralTasks = useMemo(
+    () =>
+      generalTasks.filter(
+        (task) =>
+          task.status === "PENDING" ||
+          task.status === "IN_PROGRESS"
+      ),
+    [generalTasks]
   );
 
-  const historyGeneralTasks = generalTasks.filter(
-    (task) =>
-      task.status === "COMPLETED" ||
-      task.status === "CANCELLED"
+  const historyGeneralTasks = useMemo(
+    () =>
+      generalTasks.filter(
+        (task) =>
+          task.status === "COMPLETED" ||
+          task.status === "CANCELLED"
+      ),
+    [generalTasks]
+  );const activeItems = useMemo<DisplayTask[]>(
+    () => [
+      ...activeTickets.map((task) => ({
+        kind: "MAINTENANCE" as const,
+        task,
+      })),
+      ...activeGeneralTasks.map((task) => ({
+        kind: "GENERAL" as const,
+        task,
+      })),
+    ],
+    [activeTickets, activeGeneralTasks]
   );
 
-  const activeItems: DisplayTask[] = [
-    ...activeTickets.map((task) => ({
-      kind: "MAINTENANCE" as const,
-      task,
-    })),
-    ...activeGeneralTasks.map((task) => ({
-      kind: "GENERAL" as const,
-      task,
-    })),
-  ];
-
-  const historyItems: DisplayTask[] = [
-    ...historyTickets.map((task) => ({
-      kind: "MAINTENANCE" as const,
-      task,
-    })),
-    ...historyGeneralTasks.map((task) => ({
-      kind: "GENERAL" as const,
-      task,
-    })),
-  ];
+  const historyItems = useMemo<DisplayTask[]>(
+    () => [
+      ...historyTickets.map((task) => ({
+        kind: "MAINTENANCE" as const,
+        task,
+      })),
+      ...historyGeneralTasks.map((task) => ({
+        kind: "GENERAL" as const,
+        task,
+      })),
+    ],
+    [historyTickets, historyGeneralTasks]
+  );
 
   const displayedItems = useMemo(() => {
     const source =
-      activeTab === "ACTIVE"
-        ? activeItems
-        : historyItems;
+      activeTab === "ACTIVE" ? activeItems : historyItems;
 
     return source.filter((item) => {
       const matchesRoom =
         !roomFilter ||
-        (
-          item.kind === "MAINTENANCE" &&
-          String(item.task.room) === roomFilter
-        );
+        (item.kind === "MAINTENANCE"
+          ? String(item.task.room) === roomFilter
+          : item.task.room_number ===
+            rooms.find((r) => String(r.id) === roomFilter)?.number);
 
       const matchesAsset =
         !assetFilter ||
-        (
-          item.kind === "MAINTENANCE" &&
-          String(item.task.asset) === assetFilter
-        );
+        String(item.task.asset ?? "") === assetFilter;
 
-      const matchesDate = !dateFilter
-        ? true
-        : item.kind === "MAINTENANCE"
-          ? activeTab === "ACTIVE"
-            ? item.task.created_at.startsWith(dateFilter)
-            : Boolean(
-              item.task.resolved_at?.startsWith(dateFilter)
-            )
-          : activeTab === "ACTIVE"
-            ? item.task.created_at.startsWith(dateFilter)
-            : Boolean(
-              item.task.completed_at?.startsWith(dateFilter)
-            );
+      const dateValue =
+        activeTab === "ACTIVE"
+          ? item.task.created_at
+          : item.kind === "MAINTENANCE"
+            ? item.task.resolved_at || item.task.created_at
+            : item.task.completed_at || item.task.created_at;
+
+      const matchesDate =
+        !dateFilter || dateValue?.startsWith(dateFilter);
 
       return matchesRoom && matchesAsset && matchesDate;
     });
-
   }, [
     activeTab,
-    tickets,
-    generalTasks,
+    activeItems,
+    historyItems,
     roomFilter,
     assetFilter,
     dateFilter,
+    rooms,
   ]);
 
-  const hasFilters =
-    Boolean(roomFilter) ||
-    Boolean(assetFilter) ||
-    Boolean(dateFilter);
+  const pendingCount = useMemo(
+    () =>
+      tickets.filter((ticket) => ticket.status === "OPEN").length +
+      activeGeneralTasks.filter((task) => task.status === "PENDING")
+        .length,
+    [tickets, activeGeneralTasks]
+  );
+
+  const inProgressCount = useMemo(
+    () =>
+      tickets.filter(
+        (ticket) => ticket.status === "IN_PROGRESS"
+      ).length +
+      activeGeneralTasks.filter(
+        (task) => task.status === "IN_PROGRESS"
+      ).length,
+    [tickets, activeGeneralTasks]
+  );
+
+  const resolvedCount = useMemo(
+    () =>
+      tickets.filter((ticket) => ticket.status === "RESOLVED")
+        .length,
+    [tickets]
+  );
+
+  const hasFilters = Boolean(
+    roomFilter || assetFilter || dateFilter
+  );
 
   function clearFilters() {
     setRoomFilter("");
@@ -581,35 +624,14 @@ export default function MaintenancePage() {
     setDateFilter("");
   }
 
-  const filterAssets = useMemo(() => {
-    return Array.from(
-      new Map(
-        tickets
-          .filter((ticket) => ticket.asset !== null)
-          .map((ticket) => [
-            ticket.asset,
-            {
-              id: ticket.asset as number,
-              name: ticket.asset_name,
-            },
-          ])
-      ).values()
-    );
-  }, [tickets]);
-
-  function formatDateTime(value: string | null) {
-    if (!value) {
-      return "-";
-    }
-
-    return new Date(value).toLocaleString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
+  function resetCreateForm() {
+    setRoom("");
+    setAsset("");
+    setSkill("");
+    setAssignedTo("");
+    setTitle("");
+    setDescription("");
+    setPriority("MEDIUM");
   }
 
   function getTaskTitle(item: DisplayTask) {
@@ -638,14 +660,19 @@ export default function MaintenancePage() {
 
   function getHistoryDate(item: DisplayTask) {
     return item.kind === "GENERAL"
-      ? item.task.completed_at
-      : item.task.resolved_at;
-  } if (loading || currentRole === null) {
+      ? item.task.completed_at || item.task.created_at
+      : item.task.resolved_at || item.task.created_at;
+  }
+
+  if (loading || currentRole === null) {
     return (
       <main className="p-6">
-        <p className="text-sm text-slate-500">
-          Loading maintenance data...
-        </p>
+        <div className="flex min-h-48 flex-col items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-700" />
+          <p className="mt-3 text-sm text-slate-500">
+            Loading maintenance data...
+          </p>
+        </div>
       </main>
     );
   }
@@ -653,24 +680,21 @@ export default function MaintenancePage() {
   if (!hasPageAccess) {
     return (
       <main className="p-6">
-        <h1 className="text-2xl font-semibold text-slate-900">
+        <h1 className="text-2xl font-bold text-slate-900">
           Maintenance
-        </h1>
-
-        <div className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+        </h1><div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           You do not have permission to access this page.
         </div>
       </main>
     );
-
   }
 
   return (
-    <main className="p-6">
+    <main className="space-y-6 p-4 sm:p-6">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">
+          <h1 className="text-2xl font-bold text-slate-900">
             Maintenance
           </h1>
 
@@ -685,234 +709,168 @@ export default function MaintenancePage() {
           <button
             type="button"
             onClick={() => {
-              setShowCreateForm((current) => !current);
+              setShowCreateForm(true);
               setSuccess("");
             }}
-            className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
           >
-            {showCreateForm
-              ? "Close Form"
-              : "+ New Maintenance Ticket"}
+            <span className="text-lg leading-none">+</span>
+            New Maintenance Ticket
           </button>
         )}
       </div>
 
+      {/* Success Message */}
       {success && (
         <div
           role="status"
-          className="mt-6 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+          className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
         >
-          {success}
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 font-bold">
+            ✓
+          </span>
+
+          <p className="flex-1 pt-0.5">{success}</p>
+
+          <button
+            type="button"
+            onClick={() => setSuccess("")}
+            aria-label="Dismiss success message"
+            className="text-emerald-700 hover:text-emerald-900"
+          >
+            ×
+          </button>
         </div>
       )}
 
-      {/* Create Ticket: Manager only */}
-      {isManager && showCreateForm && (
-        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-          <h2 className="text-lg font-semibold text-slate-900">
-            Create Maintenance Ticket
-          </h2>
-
-          <form
-            onSubmit={handleCreate}
-            className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2"
-          >
+      {/* Statistics */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Room
-              </label>
+              <p className="text-sm font-medium text-slate-500">
+                Open / Pending
+              </p>
 
-              <select
-                value={room}
-                onChange={(event) => {
-                  setRoom(event.target.value);
-                  setAsset("");
-                }}
-                required
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">Select room</option>
+              <p className="mt-3 text-3xl font-bold text-slate-900">
+                {pendingCount}
+              </p>
 
-                {rooms.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    Room {item.number}
-                  </option>
-                ))}
-              </select>
+              <p className="mt-1 text-xs text-slate-500">
+                Waiting to be started
+              </p>
             </div>
 
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-xl text-amber-600">
+              ◷
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Asset
-              </label>
+              <p className="text-sm font-medium text-slate-500">
+                In Progress
+              </p>
 
-              <select
-                value={asset}
-                onChange={(event) => setAsset(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">No specific asset</option>
+              <p className="mt-3 text-3xl font-bold text-slate-900">
+                {inProgressCount}
+              </p>
 
-                {filteredAssets.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.code} — {item.name}
-                  </option>
-                ))}
-              </select>
+              <p className="mt-1 text-xs text-slate-500">
+                Currently being handled
+              </p>
             </div>
 
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl text-blue-600">
+              ↻
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Maintenance Skill
-              </label>
+              <p className="text-sm font-medium text-slate-500">
+                Resolved / Awaiting Closure
+              </p>
 
-              <select
-                value={skill}
-                onChange={(event) => setSkill(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">Select skill</option>
-
-                {skills.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
+              <p className="mt-3 text-3xl font-bold text-slate-900">
+                {resolvedCount}
+              </p><p className="mt-1 text-xs text-slate-500">
+                Awaiting manager closure
+              </p>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Assign To
-              </label>
-
-              <select
-                value={assignedTo}
-                onChange={(event) => setAssignedTo(event.target.value)}
-                required
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">Select employee</option>{employees.map((employee) => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.first_name} {employee.last_name} (
-                    {employee.username})
-                  </option>
-                ))}
-              </select>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-xl text-emerald-600">
+              ✓
             </div>
-
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Title
-              </label>
-
-              <input
-                type="text"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                required
-                placeholder="e.g. AC not working"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Priority
-              </label>
-
-              <select
-                value={priority}
-                onChange={(event) => setPriority(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-                <option value="URGENT">Urgent</option>
-              </select>
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Description
-              </label>
-
-              <textarea
-                value={description}
-                onChange={(event) =>
-                  setDescription(event.target.value)
-                }
-                required
-                rows={4}
-                placeholder="Describe the maintenance problem..."
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
-            </div>
-
-            <div className="flex gap-3 md:col-span-2">
-              <button
-                type="submit"
-                disabled={creating}
-                className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {creating ? "Creating..." : "Create Ticket"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowCreateForm(false)}
-                className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
+          </div>
+        </div>
+      </div>
 
       {/* Tabs */}
-      <div className="mt-6 flex items-center gap-2 border-b border-slate-200">
+      <div className="flex items-center gap-2 border-b border-slate-200">
         <button
           type="button"
           onClick={() => setActiveTab("ACTIVE")}
-          className={`border - b - 2 px-4 py-3 text-sm font-medium transition ${activeTab === "ACTIVE"
-            ? "border-slate-900 text-slate-900"
-            : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
+          className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
+            activeTab === "ACTIVE"
+              ? "border-slate-900 text-slate-900"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
         >
           Active
-          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
-            {activeTickets.length + activeGeneralTasks.length}
+
+          <span
+            className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
+              activeTab === "ACTIVE"
+                ? "bg-slate-900 text-white"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {activeItems.length}
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("HISTORY")}
-          className={`border - b - 2 px-4 py-3 text-sm font-medium transition ${activeTab === "HISTORY"
-            ? "border-slate-900 text-slate-900"
-            : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
+          className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
+            activeTab === "HISTORY"
+              ? "border-slate-900 text-slate-900"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
         >
           History
-          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
-            {historyTickets.length + historyGeneralTasks.length}
+
+          <span
+            className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
+              activeTab === "HISTORY"
+                ? "bg-slate-900 text-white"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {historyItems.length}
           </span>
         </button>
-      </div >
+      </div>
 
-      {/* Search & Filter */}
-      <div className="mt-6 rounded-xl border border-slate-200 bg-white" >
+      {/* Search & Filter — matching Rooms */}
+      <div className="rounded-2xl border border-slate-200 bg-white">
         <button
           type="button"
-          onClick={() => setShowFilters((current) => !current)}
+          onClick={() => setShowFilters((previous) => !previous)}
+          aria-expanded={showFilters}
           className="flex w-full items-center justify-between px-5 py-4 text-left"
         >
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-slate-700">
               🔍 Search & Filter
-            </span>{hasFilters && (
+            </span>
+
+            {hasFilters && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
                 Active
               </span>
@@ -924,72 +882,96 @@ export default function MaintenancePage() {
           </span>
         </button>
 
-        {
-          showFilters && (
-            <div className="border-t border-slate-100 px-5 py-5">
-              <div className="grid gap-4 md:grid-cols-3">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Room
-                  </label>
+        {showFilters && (
+          <div className="border-t border-slate-100 px-5 py-5">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="maintenance-room-filter"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Room
+                </label>
 
-                  <select
-                    value={roomFilter}
-                    onChange={(event) =>
-                      setRoomFilter(event.target.value)
-                    }
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                  >
-                    <option value="">All Rooms</option>
+                <select
+                  id="maintenance-room-filter"
+                  value={roomFilter}
+                  onChange={(event) =>
+                    setRoomFilter(event.target.value)
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                >
+                  <option value="">All Rooms</option>
 
-                    {rooms.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        Room {item.number}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Asset
-                  </label>
-
-                  <select
-                    value={assetFilter}
-                    onChange={(event) =>
-                      setAssetFilter(event.target.value)
-                    }
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                  >
-                    <option value="">All Assets</option>
-
-                    {filterAssets.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Date
-                  </label>
-
-                  <input
-                    type="date"
-                    value={dateFilter}
-                    onChange={(event) =>
-                      setDateFilter(event.target.value)
-                    }
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                  />
-                </div>
+                  {rooms.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      Room {item.number}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              {hasFilters && (
-                <div className="mt-4 flex justify-end">
+              <div>
+                <label
+                  htmlFor="maintenance-asset-filter"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Asset
+                </label><select
+                  id="maintenance-asset-filter"
+                  value={assetFilter}
+                  onChange={(event) =>
+                    setAssetFilter(event.target.value)
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                >
+                  <option value="">All Assets</option>
+
+                  {filterAssets.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="maintenance-date-filter"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Date
+                </label>
+
+                <input
+                  id="maintenance-date-filter"
+                  type="date"
+                  value={dateFilter}
+                  onChange={(event) =>
+                    setDateFilter(event.target.value)
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate-500">
+                Showing{" "}
+                <span className="font-medium text-slate-700">
+                  {displayedItems.length}
+                </span>{" "}
+                of{" "}
+                <span className="font-medium text-slate-700">
+                  {activeTab === "ACTIVE"
+                    ? activeItems.length
+                    : historyItems.length}
+                </span>{" "}
+                items
+              </p>
+
+              <div className="flex items-center gap-2">
+                {hasFilters && (
                   <button
                     type="button"
                     onClick={clearFilters}
@@ -997,231 +979,554 @@ export default function MaintenancePage() {
                   >
                     Clear Filters
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
-          )
-        }
-      </div >
+          </div>
+        )}
+      </div>
 
-      {/* Shared table for maintenance tickets and general tasks */}
-      {
-        loading ? (
-          <p className="mt-6 text-sm text-slate-500">
-            Loading...
-          </p>
+      {/* Tasks Table */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        {displayedItems.length === 0 ? (
+          <div className="px-6 py-12 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 text-2xl text-slate-400">
+              {activeTab === "ACTIVE" ? "✓" : "◷"}
+            </div>
+
+            <h2 className="mt-4 text-sm font-semibold text-slate-800">
+              {hasFilters
+                ? "No matching items"
+                : activeTab === "ACTIVE"
+                  ? "No active maintenance tickets or tasks"
+                  : "No maintenance history"}
+            </h2>
+
+            <p className="mt-1 text-sm text-slate-500">
+              {hasFilters
+                ? "Try adjusting or clearing your filters."
+                : activeTab === "ACTIVE"
+                  ? "New tickets and assigned tasks will appear here."
+                  : "Closed and completed items will appear here."}
+            </p>{hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
         ) : (
-          <section className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="overflow-x-auto">
-              {displayedItems.length === 0 ? (
-                <div className="px-6 py-10 text-center text-sm text-slate-500">
-                  {hasFilters
-                    ? "No tasks match the selected filters."
-                    : activeTab === "ACTIVE"
-                      ? "No active maintenance tickets or tasks found."
-                      : "No maintenance history found."}
-                </div>
-              ) : (
-                <table className="w-full text-left">
-                  <thead className="border-b border-slate-200 bg-slate-50">
-                    <tr>
-                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                        Room
-                      </th>
-                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                        Title</th>
-                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                        Asset
-                      </th>
-                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                        Skill
-                      </th>
-                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                        Priority
-                      </th>
-                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                        Status
-                      </th>
-                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                        Assigned To
-                      </th>
-                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                        Created
-                      </th>
-                      <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                        {activeTab === "ACTIVE" ? "Actions" : "Completed"}
-                      </th>
-                    </tr>
-                  </thead>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1250px]">
+              <thead className="bg-slate-50">
+                <tr className="border-b border-slate-200">
+                  {[
+                    "Room",
+                    "Title",
+                    "Asset",
+                    "Skill",
+                    "Priority",
+                    "Status",
+                    "Assigned To",
+                    "Created",
+                    activeTab === "ACTIVE" ? "Actions" : "Completed",
+                  ].map((heading) => (
+                    <th
+                      key={heading}
+                      className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"
+                    >
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
 
-                  <tbody>
-                    {displayedItems.map((item) => {
-                      const isGeneral = item.kind === "GENERAL";
+              <tbody className="divide-y divide-slate-100">
+                {displayedItems.map((item) => {
+                  const isGeneral = item.kind === "GENERAL";
 
-                      const rowKey = isGeneral
-                        ? `general-${item.task.id}`
-                        : `maintenance-${item.task.id}`;
+                  const rowKey = isGeneral
+                    ? `general-${item.task.id}`
+                    : `maintenance-${item.task.id}`;
 
-                      const roomNumber =
-                        item.kind === "GENERAL"
-                          ? item.task.room_number
-                            ? `Room ${item.task.room_number}`
-                            : "-"
-                          : `Room ${item.task.room_number}`;
+                  const roomNumber =
+                    item.kind === "GENERAL"
+                      ? item.task.room_number
+                        ? `Room ${item.task.room_number}`
+                        : "—"
+                      : `Room ${item.task.room_number}`;
 
-                      const assetName = item.task.asset_name || "-";
-                      const skillName = item.task.skill_name || "-";
+                  const assetName = item.task.asset_name || "—";
+                  const skillName = item.task.skill_name || "—";
 
-                      return (
-                        <tr
-                          key={rowKey}
-                          className="border-b border-slate-100 last:border-b-0"
+                  const actionKey = isGeneral
+                    ? `task-${item.task.id}`
+                    : `maintenance-${item.task.id}`;
+
+                  const rowActionLoading =
+                    actionLoading === actionKey;
+
+                  return (
+                    <tr
+                      key={rowKey}
+                      className="transition hover:bg-slate-50/70"
+                    >
+                      <td className="whitespace-nowrap px-5 py-4 text-sm font-medium text-slate-700">
+                        {roomNumber}
+                      </td>
+
+                      <td className="max-w-xs px-5 py-4">
+                        <p
+                          className="font-medium text-slate-900"
+                          title={getTaskTitle(item)}
                         >
-                          <td className="px-4 py-4 text-sm text-slate-900">
-                            {roomNumber}
-                          </td>
+                          {getTaskTitle(item)}
+                        </p>
 
-                          <td className="px-4 py-4 text-sm text-slate-900">
-                            <div className="font-medium">
-                              {getTaskTitle(item)}
-                            </div>
+                        {isGeneral && (
+                          <span className="mt-1.5 inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                            Review Task
+                          </span>
+                        )}
 
-                            {isGeneral && (
-                              <span className="mt-1 inline-block rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-700">
-                                Review Task
-                              </span>
-                            )}
+                        {getDescription(item) && (
+                          <p
+                            className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500"
+                            title={getDescription(item)}
+                          >
+                            {getDescription(item)}
+                          </p>
+                        )}
+                      </td>
 
-                            {isGeneral && item.task.description && (
-                              <p className="mt-1 max-w-xs text-xs text-slate-500">
-                                {getDescription(item)}
-                              </p>
-                            )}
-                          </td>
+                      <td className="px-5 py-4 text-sm text-slate-600">
+                        {assetName}
+                      </td>
 
-                          <td className="px-4 py-4 text-sm text-slate-600">
-                            {assetName}
-                          </td>
+                      <td className="px-5 py-4 text-sm text-slate-600">
+                        {skillName}
+                      </td><td className="whitespace-nowrap px-5 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${priorityClass(
+                            getPriority(item)
+                          )}`}
+                        >
+                          {formatLabel(getPriority(item))}
+                        </span>
+                      </td>
 
-                          <td className="px-4 py-4 text-sm text-slate-600">
-                            {skillName}
-                          </td>
+                      <td className="whitespace-nowrap px-5 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(
+                            getStatus(item)
+                          )}`}
+                        >
+                          {formatLabel(getStatus(item))}
+                        </span>
+                      </td>
 
-                          <td className="px-4 py-4 text-sm">
-                            <span
-                              className={`rounded - full px-2.5 py-1 text-xs font-medium ${getPriority(item) === "URGENT"
-                                  ? "bg-red-100 text-red-700"
-                                  : getPriority(item) === "HIGH"
-                                    ? "bg-orange-100 text-orange-700"
-                                    : getPriority(item) === "MEDIUM"
-                                      ? "bg-yellow-100 text-yellow-700"
-                                      : "bg-green-100 text-green-700"
-                                }`}
-                            >
-                              {getPriority(item)}
-                            </span>
-                          </td>
+                      <td className="px-5 py-4 text-sm text-slate-600">
+                        {getAssignedName(item)}
+                      </td>
 
-                          <td className="px-4 py-4 text-sm text-slate-600">
-                            {getStatus(item)}
-                          </td>
+                      <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
+                        {formatDateTime(getCreatedAt(item))}
+                      </td>
 
-                          <td className="px-4 py-4 text-sm text-slate-600">
-                            {getAssignedName(item)}
-                          </td>
-
-                          <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
-                            {formatDateTime(getCreatedAt(item))}
-                          </td>
-
-                          <td className="px-4 py-4">
-                            {activeTab === "ACTIVE" ? (
-                              <div className="flex flex-wrap gap-2">
-                                {isGeneral ? (
-                                  <>
-                                    {item.task.status === "PENDING" && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleStartGeneralTask(item.task.id)
-                                        }
-                                        className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                                      >
-                                        Start
-                                      </button>
-                                    )}
-
-                                    {item.task.status === "IN_PROGRESS" && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleCompleteGeneralTask(item.task.id)
-                                        }
-                                        className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
-                                      >
-                                        Complete
-                                      </button>
-                                    )}
-                                  </>
-                                ) : (
-                                  <>
-                                    {item.task.status === "OPEN" && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleStart(item.task.id)}
-                                        className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                                      >
-                                        Start
-                                      </button>
-                                    )}
-
-                                    {item.task.status === "IN_PROGRESS" && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleResolve(item.task.id)}
-                                        className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
-                                      >
-                                        Resolve
-                                      </button>
-                                    )}{isManager &&
-                                      item.task.status === "RESOLVED" && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleClose(item.task.id)}
-                                          className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                                        >
-                                          Close
-                                        </button>
-                                      )}
-
-                                    {isMaintenance &&
-                                      item.task.status === "RESOLVED" && (
-                                        <span className="whitespace-nowrap text-xs text-slate-500">
-                                          Awaiting manager closure
-                                        </span>
-                                      )}
-                                  </>
+                      <td className="px-5 py-4">
+                        {activeTab === "ACTIVE" ? (
+                          <div className="flex flex-wrap gap-2">
+                            {isGeneral ? (
+                              <>
+                                {item.task.status === "PENDING" && (
+                                  <button
+                                    type="button"
+                                    disabled={rowActionLoading}
+                                    onClick={() =>
+                                      void handleGeneralTaskAction(
+                                        item.task.id,
+                                        "start"
+                                      )
+                                    }
+                                    className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {rowActionLoading
+                                      ? "Processing..."
+                                      : "Start"}
+                                  </button>
                                 )}
-                              </div>
+
+                                {item.task.status === "IN_PROGRESS" && (
+                                  <button
+                                    type="button"
+                                    disabled={rowActionLoading}
+                                    onClick={() =>
+                                      void handleGeneralTaskAction(
+                                        item.task.id,
+                                        "complete"
+                                      )
+                                    }
+                                    className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {rowActionLoading
+                                      ? "Processing..."
+                                      : "Complete"}
+                                  </button>
+                                )}
+                              </>
                             ) : (
-                              <span className="whitespace-nowrap text-sm text-slate-600">
-                                {formatDateTime(getHistoryDate(item))}
-                              </span>
+                              <>
+                                {item.task.status === "OPEN" && (
+                                  <button
+                                    type="button"
+                                    disabled={rowActionLoading}
+                                    onClick={() =>void handleTicketAction(
+                                        item.task.id,
+                                        "start"
+                                      )
+                                    }
+                                    className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {rowActionLoading
+                                      ? "Processing..."
+                                      : "Start"}
+                                  </button>
+                                )}
+
+                                {item.task.status === "IN_PROGRESS" && (
+                                  <button
+                                    type="button"
+                                    disabled={rowActionLoading}
+                                    onClick={() =>
+                                      void handleTicketAction(
+                                        item.task.id,
+                                        "resolve"
+                                      )
+                                    }
+                                    className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {rowActionLoading
+                                      ? "Processing..."
+                                      : "Resolve"}
+                                  </button>
+                                )}
+
+                                {isManager &&
+                                  item.task.status === "RESOLVED" && (
+                                    <button
+                                      type="button"
+                                      disabled={rowActionLoading}
+                                      onClick={() =>
+                                        void handleTicketAction(
+                                          item.task.id,
+                                          "close"
+                                        )
+                                      }
+                                      className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      {rowActionLoading
+                                        ? "Processing..."
+                                        : "Close"}
+                                    </button>
+                                  )}
+
+                                {isMaintenance &&
+                                  item.task.status === "RESOLVED" && (
+                                    <span className="whitespace-nowrap text-xs text-slate-500">
+                                      Awaiting manager closure
+                                    </span>
+                                  )}
+                              </>
                             )}
-                          </td>
-                        </tr>
-                      );
+                          </div>
+                        ) : (
+                          <span className="whitespace-nowrap text-sm text-slate-600">
+                            {formatDateTime(getHistoryDate(item))}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-                    })}
+        {!loading && displayedItems.length > 0 && (
+          <div className="flex flex-col gap-2 border-t border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-slate-500">
+              Showing{" "}
+              <span className="font-medium text-slate-700">
+                {displayedItems.length}
+              </span>{" "}
+              items
+            </p><p className="text-xs text-slate-400">
+              {activeTab === "ACTIVE"
+                ? "Active tickets and tasks"
+                : "Maintenance and task history"}
+            </p>
+          </div>
+        )}
+      </section>
 
-                  </tbody>
-                </table>
-              )}
+      {/* Create Maintenance Ticket Modal */}
+      {isManager && showCreateForm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !creating
+            ) {
+              setShowCreateForm(false);
+              resetCreateForm();
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="maintenance-modal-title"
+            className="my-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-6">
+              <div>
+                <h2
+                  id="maintenance-modal-title"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  New Maintenance Ticket
+                </h2>
+
+                <p className="mt-1 text-sm text-slate-500">
+                  Enter the maintenance details and assign an employee.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => {
+                  setShowCreateForm(false);
+                  resetCreateForm();
+                }}
+                aria-label="Close modal"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+              >
+                ×
+              </button>
             </div>
-          </section >
-        )
-      }
-    </main >
 
+            <form onSubmit={handleCreate}>
+              <div className="max-h-[calc(100dvh-220px)] space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="maintenance-room"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Room <span className="text-red-500">*</span>
+                    </label>
+
+                    <select
+                      id="maintenance-room"
+                      value={room}
+                      onChange={(event) => {
+                        setRoom(event.target.value);
+                        setAsset("");
+                      }}
+                      required
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    >
+                      <option value="">Select room</option>
+
+                      {rooms.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          Room {item.number}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="maintenance-asset"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Asset
+                    </label>
+
+                    <select
+                      id="maintenance-asset"
+                      value={asset}
+                      onChange={(event) =>setAsset(event.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    >
+                      <option value="">No specific asset</option>
+
+                      {availableAssets.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.code} — {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="maintenance-skill"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Maintenance Skill
+                    </label>
+
+                    <select
+                      id="maintenance-skill"
+                      value={skill}
+                      onChange={(event) =>
+                        setSkill(event.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    >
+                      <option value="">Select skill</option>
+
+                      {skills.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="maintenance-assignee"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Assign To{" "}
+                      <span className="text-red-500">*</span>
+                    </label>
+
+                    <select
+                      id="maintenance-assignee"
+                      value={assignedTo}
+                      onChange={(event) =>
+                        setAssignedTo(event.target.value)
+                      }
+                      required
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    >
+                      <option value="">Select employee</option>
+
+                      {employees.map((employee) => (
+                        <option
+                          key={employee.id}
+                          value={employee.id}
+                        >
+                          {`${employee.first_name} ${employee.last_name}`.trim()}{" "}
+                          ({employee.username})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="maintenance-title"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Title <span className="text-red-500">*</span>
+                    </label>
+
+                    <input
+                      id="maintenance-title"
+                      type="text"
+                      value={title}
+                      onChange={(event) =>
+                        setTitle(event.target.value)
+                      }
+                      required
+                      maxLength={200}
+                      placeholder="e.g. AC not working"
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    />
+                  </div><div>
+                    <label
+                      htmlFor="maintenance-priority"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Priority
+                    </label>
+
+                    <select
+                      id="maintenance-priority"
+                      value={priority}
+                      onChange={(event) =>
+                        setPriority(event.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    >
+                      <option value="LOW">Low</option>
+                      <option value="MEDIUM">Medium</option>
+                      <option value="HIGH">High</option>
+                      <option value="URGENT">Urgent</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="maintenance-description"
+                    className="mb-1.5 block text-sm font-medium text-slate-700"
+                  >
+                    Description{" "}
+                    <span className="text-red-500">*</span>
+                  </label>
+
+                  <textarea
+                    id="maintenance-description"
+                    value={description}
+                    onChange={(event) =>
+                      setDescription(event.target.value)
+                    }
+                    required
+                    rows={4}
+                    placeholder="Describe the maintenance problem..."
+                    className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+                <button
+                  type="button"
+                  disabled={creating}
+                  onClick={() => {
+                    setShowCreateForm(false);
+                    resetCreateForm();
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {creating ? "Creating..." : "Create Ticket"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </main>
   );
 }

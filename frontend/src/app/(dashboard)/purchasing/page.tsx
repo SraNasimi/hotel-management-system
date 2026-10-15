@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
@@ -38,6 +38,103 @@ interface DecodedToken {
   role?: UserRole;
 }
 
+interface ListResponse<T> {
+  results: T[];
+}
+
+function getList<T>(data: T[] | ListResponse<T>): T[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  if (
+    data &&
+    typeof data === "object" &&
+    "results" in data &&
+    Array.isArray(data.results)
+  ) {
+    return data.results;
+  }
+
+  return [];
+}
+
+const inputClass =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100";
+
+const buttonClass =
+  "inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
+
+function getPriorityLabel(value: string) {
+  switch (value) {
+    case "LOW":
+      return "Low";
+    case "MEDIUM":
+      return "Medium";
+    case "HIGH":
+      return "High";
+    case "URGENT":
+      return "Urgent";
+    default:
+      return value.replaceAll("_", " ");
+  }
+}
+
+function getStatusLabel(value: string) {
+  switch (value) {
+    case "PENDING":
+      return "Pending";
+    case "APPROVED":
+      return "Approved";
+    case "REJECTED":
+      return "Rejected";
+    case "COMPLETED":
+      return "Completed";
+    default:
+      return value.replaceAll("_", " ");
+  }
+}
+
+function getStatusClass(status: string) {
+  switch (status) {
+    case "PENDING":
+      return "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200";
+    case "APPROVED":
+      return "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200";
+    case "REJECTED":
+      return "bg-red-50 text-red-700 ring-1 ring-inset ring-red-200";
+    case "COMPLETED":
+      return "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200";
+    default:
+      return "bg-slate-100 text-slate-600";
+  }
+}
+
+function getPriorityClass(priority: string) {
+  switch (priority) {
+    case "LOW":
+      return "bg-slate-100 text-slate-600";
+    case "MEDIUM":
+      return "bg-blue-50 text-blue-700";
+    case "HIGH":
+      return "bg-orange-50 text-orange-700";
+    case "URGENT":
+      return "bg-red-50 text-red-700";
+    default:
+      return "bg-slate-100 text-slate-600";
+  }
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "-";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "-";
+
+  return date.toLocaleDateString();
+}
+
 export default function PurchasingPage() {
   const { showGlobalError } = useGlobalError();
 
@@ -52,18 +149,16 @@ export default function PurchasingPage() {
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
 
+  const [showFilters, setShowFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
-
-  const [itemId, setItemId] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [priority, setPriority] = useState("MEDIUM");
-  const [reason, setReason] = useState("");
-
   const [rejectPurchaseId, setRejectPurchaseId] = useState<number | null>(
     null
   );
 
-  const [search, setSearch] = useState("");
+  const [itemId, setItemId] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [priority, setPriority] = useState("MEDIUM");
+  const [reason, setReason] = useState("");const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [priorityFilter, setPriorityFilter] = useState("ALL");
 
@@ -81,48 +176,12 @@ export default function PurchasingPage() {
 
       const decoded = jwtDecode<DecodedToken>(token);
       setRole(decoded.role ?? null);
-    } catch (error) {
-      console.error("Failed to read user role:", error);
+    } catch {
       setRole(null);
     } finally {
       setRoleLoaded(true);
     }
   }, []);
-
-  function getItemName(id: number) {
-    const item = inventoryItems.find((item) => item.id === id);
-    return item ? item.name : `Item #${id}`;
-  }
-
-  function getPriorityLabel(value: string) {
-    switch (value) {
-      case "LOW":
-        return "Low";
-      case "MEDIUM":
-        return "Medium";
-      case "HIGH":
-        return "High";
-      case "URGENT":
-        return "Urgent";
-      default:
-        return value;
-    }
-  }
-
-  function getStatusLabel(value: string) {
-    switch (value) {
-      case "PENDING":
-        return "Pending";
-      case "APPROVED":
-        return "Approved";
-      case "REJECTED":
-        return "Rejected";
-      case "COMPLETED":
-        return "Completed";
-      default:
-        return value;
-    }
-  }
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -133,13 +192,20 @@ export default function PurchasingPage() {
         apiFetch("/inventory-items/"),
       ]);
 
-      setPurchases(purchaseData.results ?? purchaseData);
-      setInventoryItems(inventoryData.results ?? inventoryData);
-    } catch (error) {
-      console.error("Failed to load purchasing data:", error);
+      setPurchases(
+        getList(
+          purchaseData as Purchase[] | ListResponse<Purchase>
+        )
+      );
 
+      setInventoryItems(
+        getList(
+          inventoryData as InventoryItem[] | ListResponse<InventoryItem>
+        )
+      );
+    } catch (error) {
       showGlobalError(
-        error instanceof Error
+        error instanceof Error && error.message.trim()
           ? error.message
           : "Failed to load purchasing data."
       );
@@ -149,10 +215,84 @@ export default function PurchasingPage() {
   }, [showGlobalError]);
 
   useEffect(() => {
-    if (roleLoaded) {
+    if (roleLoaded && role) {
       void loadData();
     }
-  }, [roleLoaded, loadData]);
+  }, [roleLoaded, role, loadData]);
+
+  const getItemName = useCallback(
+    (id: number) => {
+      const item = inventoryItems.find((entry) => entry.id === id);
+      return item ? item.name : `Item #${id}`;
+    },
+    [inventoryItems]
+  );
+
+  const filteredPurchases = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+
+    return purchases.filter((purchase) => {
+      const itemName = getItemName(purchase.item).toLowerCase();
+      const reasonText = (purchase.reason || "").toLowerCase();
+
+      const matchesSearch =
+        !normalizedSearch ||
+        itemName.includes(normalizedSearch) ||
+        reasonText.includes(normalizedSearch);
+
+      const matchesStatus =
+        statusFilter === "ALL" || purchase.status === statusFilter;
+
+      const matchesPriority =
+        priorityFilter === "ALL" ||
+        purchase.priority === priorityFilter;
+
+      return matchesSearch && matchesStatus && matchesPriority;
+    });
+  }, [
+    purchases,
+    getItemName,
+    search,
+    statusFilter,
+    priorityFilter,
+  ]);
+
+  const stats = useMemo(
+    () => ({
+      total: purchases.length,
+      pending: purchases.filter((p) => p.status === "PENDING").length,
+      approved: purchases.filter((p) => p.status === "APPROVED").length,
+      completed: purchases.filter((p) => p.status === "COMPLETED").length,
+    }),
+    [purchases]
+  );
+
+  const hasFilters = Boolean(
+    search.trim() ||
+      statusFilter !== "ALL" ||
+      priorityFilter !== "ALL"
+  );
+
+  function clearFilters() {
+    setSearch("");
+    setStatusFilter("ALL");
+    setPriorityFilter("ALL");
+  }
+
+  function resetForm() {
+    setItemId("");
+    setQuantity("");
+    setPriority("MEDIUM");
+    setReason("");
+    setError("");
+  }
+
+  function closeForm() {
+    if (creating) return;
+
+    setShowForm(false);
+    resetForm();
+  }
 
   async function createPurchase() {
     if (!canCreateRequest) {
@@ -165,12 +305,16 @@ export default function PurchasingPage() {
     if (!itemId) {
       setError("Please select an item.");
       return;
-    }if (
-      !quantity ||
-      !Number.isFinite(Number(quantity)) ||
-      Number(quantity) <= 0
+    }
+
+    const parsedQuantity = Number(quantity);
+
+    if (
+      !quantity.trim() ||
+      !Number.isFinite(parsedQuantity) ||
+      parsedQuantity <= 0
     ) {
-      setError("Please enter a valid quantity.");
+      setError("Please enter a valid quantity greater than zero.");
       return;
     }
 
@@ -181,24 +325,17 @@ export default function PurchasingPage() {
         method: "POST",
         body: JSON.stringify({
           item: Number(itemId),
-          quantity: Number(quantity),
+          quantity: parsedQuantity,
           priority,
-          reason,
+          reason: reason.trim(),
         }),
       });
 
-      setItemId("");
-      setQuantity("");
-      setPriority("MEDIUM");
-      setReason("");
       setShowForm(false);
-
-      await loadData();
+      resetForm();await loadData();
     } catch (error) {
-      console.error("Failed to create purchase request:", error);
-
       showGlobalError(
-        error instanceof Error
+        error instanceof Error && error.message.trim()
           ? error.message
           : "Failed to create purchase request."
       );
@@ -227,10 +364,8 @@ export default function PurchasingPage() {
 
       await loadData();
     } catch (error) {
-      console.error("Failed to update purchase request:", error);
-
       showGlobalError(
-        error instanceof Error
+        error instanceof Error && error.message.trim()
           ? error.message
           : "Failed to update purchase request."
       );
@@ -239,48 +374,32 @@ export default function PurchasingPage() {
     }
   }
 
-  const filteredPurchases = purchases.filter((purchase) => {
-    const itemName = getItemName(purchase.item).toLowerCase();
-    const reasonText = purchase.reason?.toLowerCase() || "";
-    const searchText = search.toLowerCase();
-
-    const matchesSearch =
-      itemName.includes(searchText) ||
-      reasonText.includes(searchText);
-
-    const matchesStatus =
-      statusFilter === "ALL" || purchase.status === statusFilter;
-
-    const matchesPriority =
-      priorityFilter === "ALL" || purchase.priority === priorityFilter;
-
-    return matchesSearch && matchesStatus && matchesPriority;
-  });
-
   if (!roleLoaded || loading) {
     return (
-      <main className="p-6">
-        <p className="text-sm text-slate-500">
-          Loading purchasing data...
-        </p>
+      <main className="p-6 lg:p-8">
+        <div className="mx-auto max-w-7xl">
+          <p className="text-sm text-slate-500">
+            Loading purchasing data...
+          </p>
+        </div>
       </main>
     );
   }
 
   if (!role) {
     return (
-      <main className="p-6">
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+      <main className="p-6 lg:p-8">
+        <div className="mx-auto max-w-7xl rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
           Unable to identify your role. Please sign in again.
         </div>
       </main>
     );
   }
 
-  if (!canCreateRequest && !isManager) {
+  if (!canCreateRequest) {
     return (
-      <main className="p-6">
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+      <main className="p-6 lg:p-8">
+        <div className="mx-auto max-w-7xl rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
           You do not have permission to access Purchasing.
         </div>
       </main>
@@ -288,54 +407,646 @@ export default function PurchasingPage() {
   }
 
   return (
-    <main className="p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">
-            Purchasing
-          </h1>
+    <main className="min-h-full p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-7xl">
+        {/* Header */}
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="mb-1 text-sm text-slate-500">
+              Hotel Operations
+            </p>
 
-          <p className="mt-1 text-sm text-slate-500">
-            Manage hotel purchase requests.
-          </p>
+            <h1 className="text-3xl font-bold text-slate-800">
+              Purchasing
+            </h1>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Manage purchase requests, approvals, and order status.
+            </p>
+          </div>
+
+          {canCreateRequest && (
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setShowForm(true);
+              }}
+              className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
+            >
+              <span className="mr-2 text-lg leading-none">+</span>
+              New Purchase Request
+            </button>
+          )}
         </div>
 
-        {canCreateRequest && (
+        {/* Statistics */}
+        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500">
+                Total Requests
+              </p>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-lg">
+                📋
+              </span>
+            </div>
+            <p className="mt-4 text-3xl font-bold text-slate-800">
+              {stats.total}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500">
+                Pending
+              </p>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-lg">
+                ⏳
+              </span>
+            </div>
+            <p className="mt-4 text-3xl font-bold text-slate-800">
+              {stats.pending}
+            </p>
+          </div><div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500">
+                Approved
+              </p>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-lg">
+                ✓
+              </span>
+            </div>
+            <p className="mt-4 text-3xl font-bold text-slate-800">
+              {stats.approved}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500">
+                Completed
+              </p>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-lg">
+                ✓
+              </span>
+            </div>
+            <p className="mt-4 text-3xl font-bold text-slate-800">
+              {stats.completed}
+            </p>
+          </div>
+        </div>
+
+        {/* Search & Filter */}
+        <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
           <button
             type="button"
-            onClick={() => {
-              setError("");
-              setShowForm(true);
-            }}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            onClick={() => setShowFilters((previous) => !previous)}
+            aria-expanded={showFilters}
+            className="flex w-full items-center justify-between px-5 py-4 text-left"
           >
-            New Purchase Request
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-slate-700">
+                🔍 Search & Filter
+              </span>
+
+              {hasFilters && (
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                  Active
+                </span>
+              )}
+            </div>
+
+            <span className="text-sm text-slate-400">
+              {showFilters ? "⌃" : "⌄"}
+            </span>
           </button>
+
+          {showFilters && (
+            <div className="border-t border-slate-100 px-5 py-5">
+              <div className="grid gap-4 md:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="purchase-search"
+                    className="mb-1.5 block text-xs font-medium text-slate-600"
+                  >
+                    Search
+                  </label>
+
+                  <input
+                    id="purchase-search"
+                    type="search"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Item name or reason..."
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="purchase-status"
+                    className="mb-1.5 block text-xs font-medium text-slate-600"
+                  >
+                    Status
+                  </label>
+
+                  <select
+                    id="purchase-status"
+                    value={statusFilter}
+                    onChange={(event) =>
+                      setStatusFilter(event.target.value)
+                    }
+                    className={inputClass}
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="APPROVED">Approved</option>
+                    <option value="REJECTED">Rejected</option>
+                    <option value="COMPLETED">Completed</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="purchase-priority"
+                    className="mb-1.5 block text-xs font-medium text-slate-600"
+                  >
+                    Priority
+                  </label><select
+                    id="purchase-priority"
+                    value={priorityFilter}
+                    onChange={(event) =>
+                      setPriorityFilter(event.target.value)
+                    }
+                    className={inputClass}
+                  >
+                    <option value="ALL">All Priorities</option>
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                    <option value="URGENT">Urgent</option>
+                  </select>
+                </div>
+              </div>
+
+              {hasFilters && (
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className={`${buttonClass} border border-slate-200 text-slate-600 hover:bg-slate-50`}
+                  >
+                    Clear Filters
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Local Validation Error */}
+        {error && (
+          <div
+            role="alert"
+            className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            <p>{error}</p>
+
+            <button
+              type="button"
+              onClick={() => setError("")}
+              aria-label="Dismiss error"
+              className="shrink-0 text-red-500 hover:text-red-700"
+            >
+              ✕
+            </button>
+          </div>
         )}
+
+        {/* Requests Table */}
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="flex flex-col gap-1 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="font-semibold text-slate-800">
+              Purchase Requests
+            </h2>
+
+            <p className="text-sm text-slate-500">
+              Showing {filteredPurchases.length} of {purchases.length} requests
+            </p>
+          </div>
+
+          {filteredPurchases.length === 0 ? (
+            <div className="px-6 py-14 text-center">
+              <div className="mb-3 text-4xl">
+                {purchases.length === 0 ? "📦" : "🔍"}
+              </div>
+
+              <h3 className="font-semibold text-slate-800">
+                {purchases.length === 0
+                  ? "No purchase requests yet"
+                  : "No requests match your filters"}
+              </h3>
+
+              <p className="mt-2 text-sm text-slate-500">
+                {purchases.length === 0
+                  ? "Create a purchase request when your hotel needs supplies."
+                  : "Try changing or clearing the selected filters."}
+              </p>
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className={`${buttonClass} mt-4 border border-slate-200 text-slate-700 hover:bg-slate-50`}
+                >
+                  Clear Filters
+                </button>
+              )}
+
+              {purchases.length === 0 && canCreateRequest && (
+                <button
+                  type="button"
+                  onClick={() => setShowForm(true)}
+                  className={`${buttonClass} mt-4 bg-slate-900 text-white hover:bg-slate-800`}
+                >
+                  New Purchase Request
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[950px] text-left">
+                <thead className="border-b border-slate-200 bg-slate-50"><tr>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Item
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Quantity
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Priority
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Status
+                    </th>
+                    <th className="w-64 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Reason
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Created
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {filteredPurchases.map((purchase) => (
+                    <tr
+                      key={purchase.id}
+                      className="border-b border-slate-100 align-top transition last:border-b-0 hover:bg-slate-50/70"
+                    >
+                      <td className="px-4 py-4 text-sm font-medium text-slate-900">
+                        {getItemName(purchase.item)}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+                        {purchase.quantity}{" "}
+                        {inventoryItems.find(
+                          (item) => item.id === purchase.item
+                        )?.unit || ""}
+                      </td>
+
+                      <td className="px-4 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${getPriorityClass(
+                            purchase.priority
+                          )}`}
+                        >
+                          {getPriorityLabel(purchase.priority)}
+                        </span>
+                      </td>
+
+                      <td className="px-4 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${getStatusClass(
+                            purchase.status
+                          )}`}
+                        >
+                          {getStatusLabel(purchase.status)}
+                        </span>
+                      </td>
+
+                      <td className="max-w-xs px-4 py-4 text-sm leading-6 text-slate-600">
+                        <p className="whitespace-pre-wrap break-words">
+                          {purchase.reason || "-"}
+                        </p>
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+                        {formatDate(purchase.created_at)}
+                      </td>
+
+                      <td className="px-4 py-4">
+                        <div className="flex min-w-32 flex-wrap gap-2">
+                          {isManager &&
+                            purchase.status === "PENDING" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    actionLoading === purchase.id
+                                  }
+                                  onClick={() =>void handlePurchaseAction(
+                                      purchase.id,
+                                      "approve"
+                                    )
+                                  }
+                                  className={`${buttonClass} bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800`}
+                                >
+                                  {actionLoading === purchase.id
+                                    ? "Processing..."
+                                    : "Approve"}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={
+                                    actionLoading === purchase.id
+                                  }
+                                  onClick={() => {
+                                    setError("");
+                                    setRejectPurchaseId(purchase.id);
+                                  }}
+                                  className={`${buttonClass} border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50`}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+
+                          {isManager &&
+                            purchase.status === "APPROVED" && (
+                              <button
+                                type="button"
+                                disabled={
+                                  actionLoading === purchase.id
+                                }
+                                onClick={() =>
+                                  void handlePurchaseAction(
+                                    purchase.id,
+                                    "complete"
+                                  )
+                                }
+                                className={`${buttonClass} bg-emerald-600 px-3 py-1.5 text-xs text-white hover:bg-emerald-700`}
+                              >
+                                {actionLoading === purchase.id
+                                  ? "Processing..."
+                                  : "Complete"}
+                              </button>
+                            )}
+
+                          {purchase.status === "COMPLETED" && (
+                            <span className="text-xs font-medium text-emerald-700">
+                              Completed
+                            </span>
+                          )}
+
+                          {purchase.status === "REJECTED" && (
+                            <span className="text-xs font-medium text-red-600">
+                              Rejected
+                            </span>
+                          )}
+
+                          {!isManager &&
+                            purchase.status !== "COMPLETED" &&
+                            purchase.status !== "REJECTED" && (
+                              <span className="text-xs text-slate-500">
+                                View status
+                              </span>
+                            )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
 
-      {error && (
-        <div className="mt-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
-          {error}
+      {/* New Purchase Request Modal */}
+      {showForm && canCreateRequest && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeForm();
+            }}}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="purchase-modal-title"
+            className="my-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white shadow-xl"
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
+              <div>
+                <h2
+                  id="purchase-modal-title"
+                  className="text-xl font-semibold text-slate-800"
+                >
+                  New Purchase Request
+                </h2>
+
+                <p className="mt-1 text-sm text-slate-500">
+                  Enter the item and quantity you need.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeForm}
+                disabled={creating}
+                aria-label="Close modal"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-5 px-6 py-6">
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                >
+                  {error}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="purchase-item"
+                  className="mb-1.5 block text-sm font-medium text-slate-700"
+                >
+                  Item <span className="text-red-500">*</span>
+                </label>
+
+                <select
+                  id="purchase-item"
+                  value={itemId}
+                  onChange={(event) => setItemId(event.target.value)}
+                  className={inputClass}
+                  required
+                >
+                  <option value="">Select an item</option>
+
+                  {inventoryItems.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} — Available: {item.quantity}{" "}
+                      {item.unit}
+                    </option>
+                  ))}
+                </select>
+
+                {inventoryItems.length === 0 && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    No inventory items are available to select.
+                  </p>
+                )}
+              </div>
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="purchase-quantity"
+                    className="mb-1.5 block text-sm font-medium text-slate-700"
+                  >
+                    Quantity <span className="text-red-500">*</span>
+                  </label>
+
+                  <input
+                    id="purchase-quantity"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={quantity}
+                    onChange={(event) =>
+                      setQuantity(event.target.value)
+                    }
+                    placeholder="Enter quantity"
+                    className={inputClass}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="purchase-new-priority"
+                    className="mb-1.5 block text-sm font-medium text-slate-700"
+                  >
+                    Priority
+                  </label>
+
+                  <select
+                    id="purchase-new-priority"
+                    value={priority}
+                    onChange={(event) =>
+                      setPriority(event.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                    <option value="URGENT">Urgent</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="purchase-reason"
+                  className="mb-1.5 block text-sm font-medium text-slate-700"
+                >
+                  Reason
+                </label>
+
+                <textarea
+                  id="purchase-reason"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="Why is this purchase needed?"
+                  rows={3}
+                  className={`${inputClass} resize-y`}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={closeForm}
+                disabled={creating}
+                className={`${buttonClass} border border-slate-200 text-slate-700 hover:bg-slate-50`}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={creating || inventoryItems.length === 0}
+                onClick={() => void createPurchase()}
+                className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
+              >
+                {creating ? "Creating..." : "Create Request"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Reject Confirmation */}{rejectPurchaseId !== null && isManager && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-slate-900">
+      {/* Reject Confirmation Modal */}
+      {rejectPurchaseId !== null && isManager && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setRejectPurchaseId(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reject-purchase-title"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+          >
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-xl">
+              !
+            </div>
+
+            <h2
+              id="reject-purchase-title"
+              className="mt-4 text-lg font-semibold text-slate-900"
+            >
               Reject Purchase Request
             </h2>
 
-            <p className="mt-2 text-sm text-slate-600">
-              Are you sure you want to reject this purchase request?
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Are you sure you want to reject this purchase request? This
+              action will update its status.
             </p>
 
-            <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
+                disabled={actionLoading === rejectPurchaseId}
                 onClick={() => setRejectPurchaseId(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className={`${buttonClass} border border-slate-200 text-slate-700 hover:bg-slate-50`}
               >
                 Cancel
               </button>
@@ -344,10 +1055,13 @@ export default function PurchasingPage() {
                 type="button"
                 disabled={actionLoading === rejectPurchaseId}
                 onClick={async () => {
-                  await handlePurchaseAction(rejectPurchaseId, "reject");
+                  await handlePurchaseAction(
+                    rejectPurchaseId,
+                    "reject"
+                  );
                   setRejectPurchaseId(null);
                 }}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                className={`${buttonClass} bg-red-600 text-white hover:bg-red-700`}
               >
                 {actionLoading === rejectPurchaseId
                   ? "Processing..."
@@ -355,275 +1069,6 @@ export default function PurchasingPage() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* New Purchase Form */}
-      {showForm && canCreateRequest && (
-        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-          <h2 className="text-lg font-semibold text-slate-900">
-            New Purchase Request
-          </h2>
-
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Item
-              </label>
-
-              <select
-                value={itemId}
-                onChange={(event) => setItemId(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="">Select an item</option>
-
-                {inventoryItems.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Quantity
-              </label>
-
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={quantity}
-                onChange={(event) => setQuantity(event.target.value)}
-                placeholder="Enter quantity"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Priority
-              </label>
-
-              <select
-                value={priority}
-                onChange={(event) => setPriority(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-                <option value="URGENT">Urgent</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Reason
-              </label>
-
-              <input
-                type="text"value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="Why is this purchase needed?"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="mt-5 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setShowForm(false);
-                setError("");
-              }}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="button"
-              disabled={creating}
-              onClick={createPurchase}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {creating ? "Creating..." : "Create Request"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Purchase Requests */}
-      {!error && (
-        <div className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="border-b border-slate-200 p-4">
-            <div className="grid gap-3 md:grid-cols-3">
-              <input
-                type="text"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search by item or reason..."
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-
-              <select
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="ALL">All Statuses</option>
-                <option value="PENDING">Pending</option>
-                <option value="APPROVED">Approved</option>
-                <option value="REJECTED">Rejected</option>
-                <option value="COMPLETED">Completed</option>
-              </select>
-
-              <select
-                value={priorityFilter}
-                onChange={(event) => setPriorityFilter(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="ALL">All Priorities</option>
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-                <option value="URGENT">Urgent</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="border-b border-slate-200 bg-slate-50">
-                <tr>
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Item
-                  </th>
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Quantity
-                  </th>
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Priority
-                  </th>
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Status
-                  </th>
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Reason
-                  </th>
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Created
-                  </th>
-                  <th className="px-4 py-3 text-sm font-medium text-slate-600">
-                    Actions
-                  </th>
-                </tr>
-              </thead><tbody>
-                {filteredPurchases.map((purchase) => (
-                  <tr
-                    key={purchase.id}
-                    className="border-b border-slate-100 last:border-b-0"
-                  >
-                    <td className="px-4 py-4 text-sm font-medium text-slate-900">
-                      {getItemName(purchase.item)}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {purchase.quantity}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {getPriorityLabel(purchase.priority)}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {getStatusLabel(purchase.status)}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {purchase.reason || "-"}
-                    </td>
-
-                    <td className="px-4 py-4 text-sm text-slate-600">
-                      {new Date(purchase.created_at).toLocaleDateString()}
-                    </td>
-
-                    <td className="px-4 py-4">
-                      <div className="flex flex-wrap gap-2">
-                        {isManager && purchase.status === "PENDING" && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={actionLoading === purchase.id}
-                              onClick={() =>
-                                handlePurchaseAction(purchase.id, "approve")
-                              }
-                              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-                            >
-                              Approve
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={actionLoading === purchase.id}
-                              onClick={() =>
-                                setRejectPurchaseId(purchase.id)
-                              }
-                              className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 disabled:opacity-50"
-                            >
-                              Reject
-                            </button>
-                          </>
-                        )}
-
-                        {isManager && purchase.status === "APPROVED" && (
-                          <button
-                            type="button"
-                            disabled={actionLoading === purchase.id}
-                            onClick={() =>
-                              handlePurchaseAction(purchase.id, "complete")
-                            }
-                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-                          >
-                            Complete
-                          </button>
-                        )}
-
-                        {purchase.status === "COMPLETED" && (
-                          <span className="text-xs font-medium text-emerald-600">
-                            Completed
-                          </span>
-                        )}
-
-                        {purchase.status === "REJECTED" && (
-                          <span className="text-xs font-medium text-red-600">
-                            Rejected
-                          </span>
-                        )}
-
-                        {!isManager &&
-                          purchase.status !== "COMPLETED" &&
-                          purchase.status !== "REJECTED" && (
-                            <span className="text-xs text-slate-500">View status
-                            </span>
-                          )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {filteredPurchases.length === 0 && (
-            <div className="px-6 py-10 text-center text-sm text-slate-500">
-              No purchase requests found.
-            </div>
-          )}
         </div>
       )}
     </main>

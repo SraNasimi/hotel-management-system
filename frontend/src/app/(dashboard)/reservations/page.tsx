@@ -26,6 +26,71 @@ interface ReservationResponse {
 
 type ReservationTab = "ACTIVE" | "HISTORY";
 
+function getReservationList(
+  data: ReservationResponse | Reservation[]
+): Reservation[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  if (data && Array.isArray(data.results)) {
+    return data.results;
+  }
+
+  return [];
+}
+
+function formatDate(value: string): string {
+  if (!value) return "-";
+
+  const parts = value.split("-");
+
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+
+  return value;
+}
+
+function formatAmount(value: string): string {
+  const amount = Number(value);
+
+  if (!Number.isFinite(amount)) {
+    return value || "0";
+  }
+
+  return amount.toLocaleString("en-US", {
+    maximumFractionDigits: 2,
+  });
+}
+
+function getStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    PENDING: "Pending",
+    CONFIRMED: "Confirmed",
+    CHECKED_IN: "Checked In",
+    CHECKED_OUT: "Checked Out",
+    CANCELLED: "Cancelled",
+  };
+
+  return labels[status] ?? status.replaceAll("_", " ");
+}
+
+function getStatusClasses(status: string): string {
+  const classes: Record<string, string> = {
+    PENDING: "bg-amber-50 text-amber-700 ring-amber-600/20",
+    CONFIRMED: "bg-blue-50 text-blue-700 ring-blue-600/20",
+    CHECKED_IN: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+    CHECKED_OUT: "bg-slate-100 text-slate-600 ring-slate-500/20",
+    CANCELLED: "bg-red-50 text-red-700 ring-red-600/20",
+  };
+
+  return (
+    classes[status] ??
+    "bg-slate-100 text-slate-600 ring-slate-500/20"
+  );
+}
+
 export default function ReservationsPage() {
   const { showGlobalError } = useGlobalError();
 
@@ -39,7 +104,9 @@ export default function ReservationsPage() {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [reservationToCancel, setReservationToCancel] =
     useState<number | null>(null);
+
   const [cancelling, setCancelling] = useState(false);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] =
     useState<ReservationTab>("ACTIVE");
@@ -56,14 +123,12 @@ export default function ReservationsPage() {
       const data: ReservationResponse | Reservation[] =
         await apiFetch("/reservations/");
 
-      const results = Array.isArray(data) ? data : data.results;
-
-      setReservations(results ?? []);
+      setReservations(getReservationList(data));
     } catch (error) {
       console.error(error);
 
       showGlobalError(
-        error instanceof Error
+        error instanceof Error && error.message.trim()
           ? error.message
           : "Failed to load reservations."
       );
@@ -76,58 +141,61 @@ export default function ReservationsPage() {
     void loadReservations();
   }, [loadReservations]);
 
+  const runReservationAction = useCallback(
+    async (
+      id: number,
+      action: string,
+      endpoint: string,
+      fallbackMessage: string
+    ) => {
+      const key = `${id}-${action}`;
+
+      try {
+        setActionLoading(key);
+
+        await apiFetch(endpoint, {
+          method: "POST",
+        });
+
+        await loadReservations();
+      } catch (error) {
+        console.error(error);showGlobalError(
+          error instanceof Error && error.message.trim()
+            ? error.message
+            : fallbackMessage
+        );
+      } finally {
+        setActionLoading(null);
+      }
+    },
+    [loadReservations, showGlobalError]
+  );
+
   async function handleCheckIn(id: number) {
-    try {
-      await apiFetch(`/reservations/${id}/check-in/`, {
-        method: "POST",
-      });
-
-      await loadReservations();
-    } catch (error) {
-      console.error(error);
-
-      showGlobalError(
-        error instanceof Error
-          ? error.message
-          : "Failed to check in guest."
-      );
-    }
+    await runReservationAction(
+      id,
+      "check-in",
+      `/reservations/${id}/check-in/`,
+      "Failed to check in guest."
+    );
   }
 
   async function handleConfirm(id: number) {
-    try {
-      await apiFetch(`/reservations/${id}/confirm/`, {
-        method: "POST",
-      });
-
-      await loadReservations();
-    } catch (error) {
-      console.error(error);
-
-      showGlobalError(
-        error instanceof Error
-          ? error.message
-          : "Failed to confirm reservation."
-      );
-    }
+    await runReservationAction(
+      id,
+      "confirm",
+      `/reservations/${id}/confirm/`,
+      "Failed to confirm reservation."
+    );
   }
 
   async function handleCheckOut(id: number) {
-    try {
-      await apiFetch(`/reservations/${id}/check-out/`, {
-        method: "POST",
-      });
-
-      await loadReservations();
-    } catch (error) {
-      console.error(error);
-
-      showGlobalError(
-        error instanceof Error
-          ? error.message
-          : "Failed to check out guest."
-      );
-    }
+    await runReservationAction(
+      id,
+      "check-out",
+      `/reservations/${id}/check-out/`,
+      "Failed to check out guest."
+    );
   }
 
   async function handleCancelReservation(id: number) {
@@ -146,7 +214,7 @@ export default function ReservationsPage() {
       console.error(error);
 
       showGlobalError(
-        error instanceof Error
+        error instanceof Error && error.message.trim()
           ? error.message
           : "Failed to cancel reservation. Please try again."
       );
@@ -157,20 +225,43 @@ export default function ReservationsPage() {
 
   const activeReservations = useMemo(
     () =>
-      reservations.filter(
-        (reservation) =>
-          reservation.status === "PENDING" ||
-          reservation.status === "CONFIRMED" ||
-          reservation.status === "CHECKED_IN"
+      reservations.filter((reservation) =>
+        ["PENDING", "CONFIRMED", "CHECKED_IN"].includes(
+          reservation.status
+        )
       ),
     [reservations]
-  );const historyReservations = useMemo(
+  );
+
+  const historyReservations = useMemo(
+    () =>
+      reservations.filter((reservation) =>
+        ["CHECKED_OUT", "CANCELLED"].includes(reservation.status)
+      ),
+    [reservations]
+  );
+
+  const pendingCount = useMemo(
     () =>
       reservations.filter(
-        (reservation) =>
-          reservation.status === "CHECKED_OUT" ||
-          reservation.status === "CANCELLED"
-      ),
+        (reservation) => reservation.status === "PENDING"
+      ).length,
+    [reservations]
+  );
+
+  const confirmedCount = useMemo(
+    () =>
+      reservations.filter(
+        (reservation) => reservation.status === "CONFIRMED"
+      ).length,
+    [reservations]
+  );
+
+  const checkedInCount = useMemo(
+    () =>
+      reservations.filter(
+        (reservation) => reservation.status === "CHECKED_IN"
+      ).length,
     [reservations]
   );
 
@@ -185,7 +276,7 @@ export default function ReservationsPage() {
     return source.filter((reservation) => {
       const matchesGuest =
         !normalizedGuestSearch ||
-        reservation.guest_name
+        (reservation.guest_name || "")
           .toLowerCase()
           .includes(normalizedGuestSearch);
 
@@ -225,7 +316,7 @@ export default function ReservationsPage() {
   }, [reservations]);
 
   const hasFilters = Boolean(
-    guestSearch  ||roomFilter || dateFilter
+    guestSearch.trim() || roomFilter || dateFilter
   );
 
   function clearFilters() {
@@ -242,38 +333,97 @@ export default function ReservationsPage() {
   function openEditForm(reservation: Reservation) {
     setShowAddForm(false);
     setReservationToEdit(reservation);
-  }
-
-  function closeReservationForm() {
+  }function closeReservationForm() {
     setShowAddForm(false);
     setReservationToEdit(null);
   }
 
-  return (
-    <main className="p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-800">
-            Reservations
-          </h1>
+  function openCancelModal(id: number) {
+    setReservationToCancel(id);
+    setShowCancelModal(true);
+  }
 
-          <p className="mt-2 text-sm text-slate-500">
-            Manage hotel reservations.
+  function closeCancelModal() {
+    if (cancelling) return;
+
+    setShowCancelModal(false);
+    setReservationToCancel(null);
+  }
+
+  return (
+    <main className="min-h-full bg-slate-50/50 p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-7xl">
+        {/* Header */}
+        <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="mb-1 text-sm font-medium text-slate-500">
+              Hotel Operations
+            </p>
+
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              Reservations
+            </h1>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Manage bookings, guest arrivals and departures.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={openAddForm}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
+          >
+            <span className="text-lg leading-none">+</span>
+            Add Reservation
+          </button>
+        </div>
+
+        {/* Add / Edit Reservation Modal */}
+{(showAddForm || reservationToEdit !== null) && (
+  <div
+    className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
+    onMouseDown={(event) => {
+      if (event.target === event.currentTarget) {
+        closeReservationForm();
+      }
+    }}
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reservation-modal-title"
+      className="my-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-2xl"
+    >
+      <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
+        <div>
+          <h2
+            id="reservation-modal-title"
+            className="text-xl font-bold text-slate-900"
+          >
+            {reservationToEdit
+              ? "Edit Reservation"
+              : "Add Reservation"}
+          </h2>
+
+          <p className="mt-1 text-sm text-slate-500">
+            {reservationToEdit
+              ? "Update the reservation details."
+              : "Enter the details to create a new reservation."}
           </p>
         </div>
 
         <button
           type="button"
-          onClick={openAddForm}
-          className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
+          onClick={closeReservationForm}
+          aria-label="Close reservation form"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
         >
-          + Add Reservation
+          ×
         </button>
       </div>
 
-      {/* Add / Edit Reservation Form */}
-      {(showAddForm || reservationToEdit !== null) && (
+      <div className="max-h-[calc(100vh-10rem)] overflow-y-auto p-6">
         <AddReservationForm
           reservation={reservationToEdit ?? undefined}
           onSuccess={() => {
@@ -282,362 +432,655 @@ export default function ReservationsPage() {
           }}
           onCancel={closeReservationForm}
         />
-      )}
-
-      {/* Tabs */}
-      <div className="mt-6 flex items-center gap-2 border-b border-slate-200">
-        <button
-          type="button"
-          onClick={() => setActiveTab("ACTIVE")}
-          className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
-            activeTab === "ACTIVE"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          Active
-          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
-            {activeReservations.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("HISTORY")}
-          className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
-            activeTab === "HISTORY"? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          History
-          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
-            {historyReservations.length}
-          </span>
-        </button>
       </div>
+    </div>
+  </div>
+)}
+        {/* Statistics */}
+        <section className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {/* Total */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-500">
+                  Total Reservations
+                </p>
 
-      {/* Search & Filter */}
-      <div className="mt-6 rounded-xl border border-slate-200 bg-white">
-        <button
-          type="button"
-          onClick={() => setShowFilters(!showFilters)}
-          className="flex w-full items-center justify-between px-5 py-4 text-left"
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-slate-700">
-              🔍 Search & Filter
+                <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+                  {reservations.length.toLocaleString("en-US")}
+                </p>
+
+                <p className="mt-2 text-xs text-slate-400">
+                  All recorded bookings
+                </p>
+              </div>
+
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-xl">
+                📋
+              </div>
+            </div>
+          </div>
+
+          {/* Pending */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-500">
+                  Pending
+                </p>
+
+                <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+                  {pendingCount.toLocaleString("en-US")}
+                </p>
+
+                <p className="mt-2 text-xs text-slate-400">
+                  Awaiting confirmation
+                </p>
+              </div>
+
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-xl">
+                ⏳
+              </div>
+            </div>
+          </div>
+
+          {/* Confirmed */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-500">
+                  Confirmed
+                </p>
+
+                <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+                  {confirmedCount.toLocaleString("en-US")}
+                </p><p className="mt-2 text-xs text-slate-400">
+                  Ready for check-in
+                </p>
+              </div>
+
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl">
+                ✓
+              </div>
+            </div>
+          </div>
+
+          {/* Checked In */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-500">
+                  Checked In
+                </p>
+
+                <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+                  {checkedInCount.toLocaleString("en-US")}
+                </p>
+
+                <p className="mt-2 text-xs text-slate-400">
+                  Currently checked-in guests
+                </p>
+              </div>
+
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-xl">
+                🛎️
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Active / History Tabs */}
+        <div className="mb-6 flex items-center gap-5 border-b border-slate-200">
+          <button
+            type="button"
+            onClick={() => setActiveTab("ACTIVE")}
+            className={`-mb-px inline-flex items-center gap-2 border-b-2 px-1 pb-3 pt-2 text-sm font-semibold transition ${
+              activeTab === "ACTIVE"
+                ? "border-slate-900 text-slate-900"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Active
+
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                activeTab === "ACTIVE"
+                  ? "bg-slate-900 text-white"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {activeReservations.length}
             </span>
+          </button>
 
-            {hasFilters && (
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                Active
+          <button
+            type="button"
+            onClick={() => setActiveTab("HISTORY")}
+            className={`-mb-px inline-flex items-center gap-2 border-b-2 px-1 pb-3 pt-2 text-sm font-semibold transition ${
+              activeTab === "HISTORY"
+                ? "border-slate-900 text-slate-900"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            History
+
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                activeTab === "HISTORY"
+                  ? "bg-slate-900 text-white"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {historyReservations.length}
+            </span>
+          </button>
+        </div>
+
+        {/* Search & Filter */}
+        <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <button
+            type="button"
+            onClick={() => setShowFilters((previous) => !previous)}
+            aria-expanded={showFilters}
+            className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-slate-50/70"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-slate-700">
+                🔍 Search &amp; Filter
               </span>
+
+              {hasFilters && (
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                  Active
+                </span>
+              )}
+            </div>
+
+            <span className="text-sm text-slate-400">
+              {showFilters ? "⌃" : "⌄"}
+            </span>
+          </button>{showFilters && (
+            <div className="border-t border-slate-100 px-5 py-5">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {/* Guest Filter */}
+                <div>
+                  <label
+                    htmlFor="reservation-guest-search"
+                    className="mb-1.5 block text-xs font-semibold text-slate-600"
+                  >
+                    Guest
+                  </label>
+
+                  <input
+                    id="reservation-guest-search"
+                    type="text"
+                    value={guestSearch}
+                    onChange={(event) =>
+                      setGuestSearch(event.target.value)
+                    }
+                    placeholder="Search guest name..."
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  />
+                </div>
+
+                {/* Room Filter */}
+                <div>
+                  <label
+                    htmlFor="reservation-room-filter"
+                    className="mb-1.5 block text-xs font-semibold text-slate-600"
+                  >
+                    Room
+                  </label>
+
+                  <select
+                    id="reservation-room-filter"
+                    value={roomFilter}
+                    onChange={(event) =>
+                      setRoomFilter(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  >
+                    <option value="">All Rooms</option>
+
+                    {roomOptions.map((room) => (
+                      <option key={room.id} value={room.id}>
+                        Room {room.number}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Date Filter */}
+                <div>
+                  <label
+                    htmlFor="reservation-date-filter"
+                    className="mb-1.5 block text-xs font-semibold text-slate-600"
+                  >
+                    Check-in / Check-out Date
+                  </label>
+
+                  <input
+                    id="reservation-date-filter"
+                    type="date"
+                    value={dateFilter}
+                    onChange={(event) =>
+                      setDateFilter(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  />
+                </div>
+              </div>
+
+              {hasFilters && (
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+                  >
+                    Clear Filters
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Reservations Results */}
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {/* Table Header */}
+          <div className="flex flex-col gap-1 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                {activeTab === "ACTIVE"
+                  ? "Active Reservations"
+                  : "Reservation History"}
+              </h2><p className="mt-1 text-xs text-slate-500">
+                {loading
+                  ? "Loading reservations..."
+                  : `Showing ${displayedReservations.length.toLocaleString(
+                      "en-US"
+                    )} of ${
+                      activeTab === "ACTIVE"
+                        ? activeReservations.length
+                        : historyReservations.length
+                    } reservations`}
+              </p>
+            </div>
+
+            {hasFilters && !loading && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="self-start text-xs font-semibold text-slate-600 underline underline-offset-4 transition hover:text-slate-900 sm:self-auto"
+              >
+                Clear active filters
+              </button>
             )}
           </div>
 
-          <span className="text-sm text-slate-400">
-            {showFilters ? "⌃" : "⌄"}
-          </span>
-        </button>
+          {loading ? (
+            <div className="flex flex-col items-center justify-center px-6 py-16">
+              <div
+                className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-800"
+                aria-label="Loading"
+              />
 
-        {showFilters && (
-          <div className="border-t border-slate-100 px-5 py-5">
-            <div className="grid gap-4 md:grid-cols-3">
-              {/* Guest Filter */}
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                  Guest
-                </label>
-
-                <input
-                  type="text"
-                  value={guestSearch}
-                  onChange={(event) =>
-                    setGuestSearch(event.target.value)
-                  }
-                  placeholder="Search guest..."
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                />
-              </div>
-
-              {/* Room Filter */}
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                  Room
-                </label>
-
-                <select
-                  value={roomFilter}
-                  onChange={(event) =>
-                    setRoomFilter(event.target.value)
-                  }
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                >
-                  <option value="">All Rooms</option>
-
-                  {roomOptions.map((room) => (
-                    <option key={room.id} value={room.id}>
-                      Room {room.number}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Date Filter */}
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                  Check-in / Check-out Date
-                </label>
-
-                <input
-                  type="date"
-                  value={dateFilter}
-                  onChange={(event) =>
-                    setDateFilter(event.target.value)
-                  }
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                />
-              </div>
+              <p className="mt-4 text-sm text-slate-500">
+                Loading reservations...
+              </p>
             </div>
+          ) : displayedReservations.length === 0 ? (
+            <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-2xl">
+                {hasFilters ? "🔍" : activeTab === "ACTIVE" ? "📅" : "📋"}
+              </div>
 
-            {hasFilters && (
-              <div className="mt-4 flex justify-end">
+              <h3 className="text-base font-semibold text-slate-800">
+                {hasFilters
+                  ? "No matching reservations"
+                  : activeTab === "ACTIVE"
+                    ? "No active reservations"
+                    : "No reservation history"}
+              </h3>
+
+              <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
+                {hasFilters
+                  ? "Try adjusting your search criteria or clearing the selected filters."
+                  : activeTab === "ACTIVE"
+                    ? "New reservations will appear here when they are created."
+                    : "Completed and cancelled reservations will appear here."}
+              </p>
+
+              {hasFilters && (
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                  className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   Clear Filters
                 </button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>{/* Reservations Table */}
-      <div className="mt-6 rounded-xl border border-slate-200 bg-white">
-        {loading ? (
-          <div className="p-6 text-sm text-slate-500">
-            Loading reservations...
-          </div>
-        ) : displayedReservations.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">
-            {hasFilters
-              ? "No reservations match the selected filters."
-              : activeTab === "ACTIVE"
-                ? "No active reservations found."
-                : "No reservation history found."}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50">
-                <tr>
-                  <th className="px-6 py-4 font-medium text-slate-600">
-                    Guest
-                  </th>
-                  <th className="px-6 py-4 font-medium text-slate-600">
-                    Room
-                  </th>
-                  <th className="px-6 py-4 font-medium text-slate-600">
-                    Check-in
-                  </th>
-                  <th className="px-6 py-4 font-medium text-slate-600">
-                    Check-out
-                  </th>
-                  <th className="px-6 py-4 font-medium text-slate-600">
-                    Guests
-                  </th>
-                  <th className="px-6 py-4 font-medium text-slate-600">
-                    Total
-                  </th>
-                  <th className="px-6 py-4 font-medium text-slate-600">
-                    Status
-                  </th>
-                  <th className="px-6 py-4 font-medium text-slate-600">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
+              )}
 
-              <tbody>
-                {displayedReservations.map((reservation) => (
-                  <tr
-                    key={reservation.id}
-                    className="border-b border-slate-100 last:border-0"
-                  >
-                    <td className="px-6 py-4 text-slate-800">
-                      {reservation.guest_name}
-                    </td>
+              {!hasFilters && activeTab === "ACTIVE" && (
+                <button
+                  type="button"
+                  onClick={openAddForm}
+                  className="mt-4 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+                >
+                  + Add Reservation
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1050px] text-left">
+                <thead className="border-b border-slate-200 bg-slate-50/80">
+                  <tr>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Guest
+                    </th>
 
-                    <td className="px-6 py-4 text-slate-600">
-                      {reservation.room_number}
-                    </td>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Room
+                    </th>
 
-                    <td className="px-6 py-4 text-slate-600">
-                      {reservation.check_in}
-                    </td>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Check-in
+                    </th>
 
-                    <td className="px-6 py-4 text-slate-600">
-                      {reservation.check_out}
-                    </td>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Check-out
+                    </th><th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Guests
+                    </th>
 
-                    <td className="px-6 py-4 text-slate-600">
-                      {reservation.number_of_guests}
-                    </td>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Total
+                    </th>
 
-                    <td className="px-6 py-4 text-slate-600">
-                      {Number(
-                        reservation.total_amount
-                      ).toLocaleString()}
-                    </td>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Status
+                    </th>
 
-                    <td className="px-6 py-4 text-slate-600">
-                      {reservation.status}
-                    </td>
-
-                    <td className="px-6 py-4">
-                      {activeTab === "ACTIVE" && (
-                        <div className="flex flex-wrap gap-2">
-                          {reservation.status === "PENDING" && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openEditForm(reservation)
-                                }
-                                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                              >
-                                Edit
-                              </button><button
-                                type="button"
-                                onClick={() =>
-                                  handleConfirm(reservation.id)
-                                }
-                                className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
-                              >
-                                Confirm
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReservationToCancel(
-                                    reservation.id
-                                  );
-                                  setShowCancelModal(true);
-                                }}
-                                className="rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          )}
-
-                          {reservation.status === "CONFIRMED" && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openEditForm(reservation)
-                                }
-                                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                              >
-                                Edit
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleCheckIn(reservation.id)
-                                }
-                                className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                              >
-                                Check-in
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReservationToCancel(
-                                    reservation.id
-                                  );
-                                  setShowCancelModal(true);
-                                }}
-                                className="rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          )}
-
-                          {reservation.status === "CHECKED_IN" && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCheckOut(reservation.id)
-                              }
-                              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                            >
-                              Check-out
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </td>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Actions
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+
+                <tbody className="divide-y divide-slate-100">
+                  {displayedReservations.map((reservation) => {
+                    const isBusy = (action: string) =>
+                      actionLoading === `${reservation.id}-${action}`;
+
+                    const anyActionLoading =
+                      actionLoading?.startsWith(
+                        `${reservation.id}-`
+                      ) ?? false;
+
+                    return (
+                      <tr
+                        key={reservation.id}
+                        className="transition hover:bg-slate-50/70"
+                      >
+                        {/* Guest */}
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-700">
+                              {(reservation.guest_name || "?")
+                                .trim()
+                                .charAt(0)
+                                .toUpperCase()}
+                            </div>
+
+                            <div>
+                              <p className="font-semibold text-slate-800">
+                                {reservation.guest_name || "Unknown Guest"}
+                              </p>
+
+                              <p className="mt-1 text-xs text-slate-400">
+                                Reservation #{reservation.id}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Room */}
+                        <td className="px-5 py-4">
+                          <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+                            {reservation.room_number
+                              ? `Room ${reservation.room_number}`
+                              : "-"}
+                          </span>
+                        </td>
+
+                        {/* Check-in */}
+                        <td className="px-5 py-4 text-sm text-slate-600">
+                          {formatDate(reservation.check_in)}
+                        </td>
+
+                        {/* Check-out */}
+                        <td className="px-5 py-4 text-sm text-slate-600">
+                          {formatDate(reservation.check_out)}
+                        </td>
+
+                        {/* Guests */}
+                        <td className="px-5 py-4 text-sm text-slate-600">
+                          <span className="font-medium text-slate-800">
+                            {reservation.number_of_guests}
+                          </span>
+                          <span className="ml-1 text-xs text-slate-400">
+                            {reservation.number_of_guests === 1
+                              ? "guest"
+                              : "guests"}
+                          </span>
+                        </td>{/* Total */}
+                        <td className="px-5 py-4">
+                          <span className="font-semibold tabular-nums text-slate-900">
+                            {formatAmount(reservation.total_amount)}
+                          </span>
+                        </td>
+
+                        {/* Status */}
+                        <td className="px-5 py-4">
+                          <span
+                            className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold ring-1 ring-inset ${getStatusClasses(
+                              reservation.status
+                            )}`}
+                          >
+                            <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
+                            {getStatusLabel(reservation.status)}
+                          </span>
+                        </td>
+
+                        {/* Actions */}
+                        <td className="px-5 py-4">
+                          {activeTab === "ACTIVE" ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              {reservation.status === "PENDING" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={anyActionLoading}
+                                    onClick={() =>
+                                      openEditForm(reservation)
+                                    }
+                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    Edit
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={anyActionLoading}
+                                    onClick={() =>
+                                      void handleConfirm(reservation.id)
+                                    }
+                                    className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {isBusy("confirm")
+                                      ? "Confirming..."
+                                      : "Confirm"}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={anyActionLoading}
+                                    onClick={() =>
+                                      openCancelModal(reservation.id)
+                                    }
+                                    className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              )}
+
+                              {reservation.status === "CONFIRMED" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={anyActionLoading}
+                                    onClick={() =>
+                                      openEditForm(reservation)
+                                    }className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    Edit
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={anyActionLoading}
+                                    onClick={() =>
+                                      void handleCheckIn(reservation.id)
+                                    }
+                                    className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {isBusy("check-in")
+                                      ? "Checking in..."
+                                      : "Check-in"}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={anyActionLoading}
+                                    onClick={() =>
+                                      openCancelModal(reservation.id)
+                                    }
+                                    className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              )}
+
+                              {reservation.status === "CHECKED_IN" && (
+                                <button
+                                  type="button"
+                                  disabled={anyActionLoading}
+                                  onClick={() =>
+                                    void handleCheckOut(reservation.id)
+                                  }
+                                  className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {isBusy("check-out")
+                                    ? "Checking out..."
+                                    : "Check-out"}
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">
+                              No actions
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Table Footer */}
+          {!loading && displayedReservations.length > 0 && (
+            <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-3">
+              <p className="text-xs text-slate-500">
+                {displayedReservations.length.toLocaleString("en-US")}{" "}
+                reservation
+                {displayedReservations.length !== 1 ? "s" : ""} displayed
+              </p>
+            </div>
+          )}
+        </section>
+
+        {/* Cancel Reservation Confirmation Modal */}
+        {showCancelModal && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
+            onMouseDown={(event) => {if (event.target === event.currentTarget) {
+                closeCancelModal();
+              }
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="cancel-reservation-title"
+              className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            >
+              <div className="flex items-start gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-50 text-xl">
+                  ⚠️
+                </div>
+
+                <div>
+                  <h2
+                    id="cancel-reservation-title"
+                    className="text-lg font-bold text-slate-900"
+                  >
+                    Cancel Reservation?
+                  </h2>
+
+                  <p className="mt-2 text-sm leading-6 text-slate-500">
+                    Are you sure you want to cancel this reservation? The
+                    reservation will remain in the system as cancelled and
+                    will be available in History.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  disabled={cancelling}
+                  onClick={closeCancelModal}
+                  className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Keep Reservation
+                </button>
+
+                <button
+                  type="button"
+                  disabled={
+                    cancelling || reservationToCancel === null
+                  }
+                  onClick={() => {
+                    if (reservationToCancel !== null) {
+                      void handleCancelReservation(reservationToCancel);
+                    }
+                  }}
+                  className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {cancelling ? "Cancelling..." : "Confirm Cancellation"}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
-
-      {/* Cancel Reservation Confirmation Modal */}
-      {showCancelModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-slate-900">
-              Cancel Reservation
-            </h2><p className="mt-2 text-sm text-slate-500">
-              Are you sure you want to cancel this reservation? The
-              reservation will remain in the system as cancelled.
-            </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={cancelling}
-                onClick={() => {
-                  setShowCancelModal(false);
-                  setReservationToCancel(null);
-                }}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Keep Reservation
-              </button>
-
-              <button
-                type="button"
-                disabled={
-                  cancelling || reservationToCancel === null
-                }
-                onClick={() => {
-                  if (reservationToCancel !== null) {
-                    void handleCancelReservation(
-                      reservationToCancel
-                    );
-                  }
-                }}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {cancelling
-                  ? "Cancelling..."
-                  : "Confirm Cancellation"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

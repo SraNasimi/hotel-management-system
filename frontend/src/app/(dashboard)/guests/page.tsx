@@ -29,11 +29,23 @@ return data;
 return Array.isArray(data?.results) ? data.results : [];
 }
 
+function getGuestName(guest: Guest) {
+return `${guest.first_name} ${guest.last_name}`.trim() || `Guest #${guest.id}`;
+}
+
+function getGuestInitials(guest: Guest) {
+const first = guest.first_name?.trim().charAt(0) || "";
+const last = guest.last_name?.trim().charAt(0) || "";
+
+return `${first}${last}`.toUpperCase() || "G";
+}
+
 export default function GuestsPage() {
 const { showGlobalError } = useGlobalError();
 
 const [guests, setGuests] = useState<Guest[]>([]);
 const [loading, setLoading] = useState(true);
+
 const [showAddForm, setShowAddForm] = useState(false);
 const [editingGuest, setEditingGuest] = useState<Guest | null>(null);
 const [deletingGuest, setDeletingGuest] = useState<Guest | null>(null);
@@ -50,9 +62,12 @@ setLoading(true);
   setGuests(getGuestList(data));
 } catch (error) {
   console.error("Failed to load guests:", error);
+
   showGlobalError(
-  error instanceof Error ? error.message : "An unexpected error occurred."
-);
+    error instanceof Error
+      ? error.message
+      : "An unexpected error occurred."
+  );
 } finally {
   setLoading(false);
 }
@@ -77,9 +92,12 @@ try {
   await loadGuests();
 } catch (error) {
   console.error("Failed to delete guest:", error);
+
   showGlobalError(
-  error instanceof Error ? error.message : "An unexpected error occurred."
-);
+    error instanceof Error
+      ? error.message
+      : "An unexpected error occurred."
+  );
 } finally {
   setDeleting(false);
 }
@@ -93,13 +111,35 @@ if (!query) {
   return guests;
 }
 
-return guests.filter((guest) =>
-  `${guest.first_name} ${guest.last_name}`
-    .toLowerCase()
-    .includes(query)
-);
+return guests.filter((guest) => {
+  const searchableValues = [
+    guest.first_name,
+    guest.last_name,
+    getGuestName(guest),
+    guest.phone,
+    guest.email,
+    guest.national_id,
+    guest.nationality,
+  ];
+
+  return searchableValues.some((value) =>
+    (value || "").toLowerCase().includes(query)
+  );
+});
 
 }, [guests, search]);
+
+const guestsWithContact = guests.filter(
+(guest) => Boolean(guest.phone?.trim() || guest.email?.trim())
+).length;
+
+const nationalityCount = new Set(
+guests
+.map((guest) => guest.nationality?.trim().toLowerCase())
+.filter(Boolean)
+).size;
+
+const hasSearch = Boolean(search.trim());
 
 function clearSearch() {
 setSearch("");
@@ -111,232 +151,380 @@ setEditingGuest(null);
 }
 
 return (
-<main className="p-6 lg:p-8">
-<div className="mx-auto max-w-6xl">
+<main className="min-w-0 p-4 sm:p-6 lg:p-8">
+<div className="mx-auto max-w-7xl space-y-6 sm:space-y-8">
 {/* Header */}
-<div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-<div>
-<p className="mb-1 text-sm text-slate-500">
+<header className="flex flex-col gap-4 border-b border-gray-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
+<div className="min-w-0">
+<p className="mb-1 text-sm font-medium text-gray-500">
 Hotel Operations
 </p>
 
-        <h1 className="text-3xl font-bold text-slate-800">
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
           Guests
         </h1>
 
-        <p className="mt-2 text-slate-500">
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-500 sm:text-base">
           Manage hotel guests and their contact information.
         </p>
-      </div>
-
-      <button
+      </div><button
         type="button"
         onClick={() => {
           setEditingGuest(null);
           setShowAddForm(true);
         }}
-        className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
+        className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl bg-slate-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
       >
-        + Add Guest
+        <span className="text-lg" aria-hidden="true">
+          +
+        </span>
+        Add Guest
       </button>
-    </div>
+    </header>
 
-    {/* Search */}
+    {/* Summary Cards */}
+    <section
+      aria-label="Guest summary"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+    >
+      <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-gray-500">
+              Total Guests
+            </p>
+
+            <p className="mt-3 text-3xl font-bold tracking-tight text-gray-900">
+              {guests.length}
+            </p>
+          </div>
+
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl text-blue-600">
+            <span aria-hidden="true">♙</span>
+          </div>
+        </div>
+
+        <p className="mt-3 text-sm leading-5 text-gray-500">
+          All registered guest records
+        </p>
+      </article>
+
+      <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-gray-500">
+              Contact Information
+            </p>
+
+            <p className="mt-3 text-3xl font-bold tracking-tight text-gray-900">
+              {guestsWithContact}
+            </p>
+          </div>
+
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-xl text-emerald-600">
+            <span aria-hidden="true">@</span>
+          </div>
+        </div>
+
+        <p className="mt-3 text-sm leading-5 text-gray-500">
+          Guests with a phone number or email
+        </p>
+      </article>
+
+      <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:col-span-2 xl:col-span-1">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-gray-500">
+              Nationalities
+            </p>
+
+            <p className="mt-3 text-3xl font-bold tracking-tight text-gray-900">
+              {nationalityCount}
+            </p>
+          </div>
+
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-50 text-xl text-violet-600">
+            <span aria-hidden="true">◎</span>
+          </div>
+        </div>
+
+        <p className="mt-3 text-sm leading-5 text-gray-500">
+          Different nationalities recorded
+        </p>
+      </article>
+    </section>
+
+    {/* Search & Filter — same structure as Rooms */}
     {!loading && guests.length > 0 && (
-      <div className="mb-6">
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <button
           type="button"
-          onClick={() => setShowSearch((value) => !value)}
-          className="flex items-center gap-2 text-sm font-medium text-slate-700 transition hover:text-slate-900"
+          onClick={() => setShowSearch((previous) => !previous)}
+          aria-expanded={showSearch}
+          aria-controls="guest-filters"
+          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-gray-50"
         >
-          🔍 Search
-          <span className="text-xs text-slate-400">
-            {showSearch ? "▲" : "▼"}
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-slate-700">
+              🔍 Search & Filter
+            </span>
+
+            {hasSearch && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                Active
+              </span>
+            )}
+          </div><span className="text-sm text-slate-400" aria-hidden="true">
+            {showSearch ? "⌃" : "⌄"}
           </span>
         </button>
 
         {showSearch && (
-          <div className="mt-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-              <div className="flex-1">
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Guest name
-                </label><input
+          <div
+            id="guest-filters"
+            className="border-t border-slate-100 px-5 py-5"
+          >
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="md:col-span-2">
+                <label
+                  htmlFor="guest-search"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Guest Information
+                </label>
+
+                <input
+                  id="guest-search"
                   type="text"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search by first or last name..."
-                  className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  placeholder="Name, phone, email, nationality..."
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-slate-400"
                 />
               </div>
+            </div>
 
-              {search && (
-                <button
-                  type="button"
-                  onClick={clearSearch}
-                  className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
-                >
-                  Clear Search
-                </button>
-              )}
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-slate-500" aria-live="polite">
+                Showing{" "}
+                <span className="font-medium text-slate-700">
+                  {filteredGuests.length}
+                </span>{" "}
+                of{" "}
+                <span className="font-medium text-slate-700">
+                  {guests.length}
+                </span>{" "}
+                guests
+              </p>
+
+              <div className="flex items-center justify-end gap-4">
+                {hasSearch && (
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    className="text-sm font-medium text-slate-600 transition hover:text-slate-900"
+                  >
+                    Clear Filters
+                  </button>
+                )}
+
+              </div>
             </div>
           </div>
         )}
-
-        {showSearch && (
-          <p className="mt-3 text-sm text-slate-500">
-            Showing {filteredGuests.length} of {guests.length} guests
-          </p>
-        )}
-      </div>
+      </section>
     )}
 
     {/* Loading */}
     {loading && (
-      <div className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-slate-500">
-        Loading guests...
-      </div>
-    )}
+      <div
+        className="rounded-2xl border border-gray-200 bg-white p-10 text-center shadow-sm"
+        role="status"
+        aria-live="polite"
+      >
+        <div className="mx-auto mb-4 h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-blue-600" />
 
-    {/* Empty */}
-    {!loading && guests.length === 0 && (
-      <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
-        <div className="mb-3 text-4xl">👤</div>
+        <p className="text-sm font-medium text-gray-700">
+          Loading guests...
+        </p>
 
-        <h2 className="text-lg font-semibold text-slate-800">
-          No guests found
-        </h2>
-
-        <p className="mt-2 text-sm text-slate-500">
-          There are no guests registered in the system yet.
+        <p className="mt-1 text-sm text-gray-500">
+          Please wait while guest records are loaded.
         </p>
       </div>
     )}
 
-    {/* No search results */}
+    {/* Empty State */}
+    {!loading && guests.length === 0 && (
+      <div className="rounded-2xl border border-gray-200 bg-white px-5 py-12 text-center shadow-sm">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-2xl text-blue-600">
+          <span aria-hidden="true">♙</span>
+        </div>
+
+        <h2 className="mt-4 text-lg font-semibold text-gray-900">
+          No guests found
+        </h2>
+
+        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
+          There are no guests registered in the system yet.
+        </p>
+
+        <button
+          type="button"
+          onClick={() => {
+            setEditingGuest(null);
+            setShowAddForm(true);
+          }}
+          className="mt-5 inline-flex min-h-10 items-center justify-center rounded-xl bg-slate-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-800"
+        >
+          + Add Guest
+        </button>
+      </div>
+    )}{/* No Search Results */}
     {!loading &&
       guests.length > 0 &&
       filteredGuests.length === 0 && (
-        <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
-          <div className="mb-3 text-4xl">🔍</div>
+        <div className="rounded-2xl border border-gray-200 bg-white px-5 py-12 text-center shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gray-100 text-2xl text-gray-500">
+            <span aria-hidden="true">⌕</span>
+          </div>
 
-          <h2 className="text-lg font-semibold text-slate-800">
-            No guests found
+          <h2 className="mt-4 text-lg font-semibold text-gray-900">
+            No guests match your search
           </h2>
 
-          <p className="mt-2 text-sm text-slate-500">
-            Try a different name or clear the search.
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
+            Try another search term or clear the current search.
           </p>
+
+          <button
+            type="button"
+            onClick={clearSearch}
+            className="mt-5 inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+          >
+            Clear Search
+          </button>
         </div>
       )}
 
     {/* Guests Table */}
     {!loading && filteredGuests.length > 0 && (
-      <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="border-b border-slate-100 bg-slate-50">
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="flex flex-col gap-2 border-b border-gray-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div>
+            <h2 className="text-base font-semibold text-gray-900">
+              Guest Directory
+            </h2>
+
+            <p className="mt-1 text-sm text-gray-500">
+              Guest details and contact information.
+            </p>
+          </div>
+
+          <span className="inline-flex self-start rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
+            {filteredGuests.length}{" "}
+            {filteredGuests.length === 1 ? "guest" : "guests"}
+          </span>
+        </div>
+
+        <div className="min-w-0 overflow-x-auto">
+          <table className="w-full min-w-[900px] text-left">
+            <thead className="border-b border-gray-200 bg-gray-50">
               <tr>
-                <th className="px-6 py-4 text-xs font-semibold uppercase text-slate-500">
-                  Guest
-                </th>
-
-                <th className="px-6 py-4 text-xs font-semibold uppercase text-slate-500">
-                  Phone
-                </th>
-
-                <th className="px-6 py-4 text-xs font-semibold uppercase text-slate-500">
-                  Email
-                </th>
-
-                <th className="px-6 py-4 text-xs font-semibold uppercase text-slate-500">
-                  Nationality
-                </th>
-
-                <th className="px-6 py-4 text-xs font-semibold uppercase text-slate-500">
-                  National ID
-                </th>
-
-                <th className="px-6 py-4 text-xs font-semibold uppercase text-slate-500">
-                  Added
-                </th>
-
-                <th className="px-6 py-4 text-xs font-semibold uppercase text-slate-500">
-                  Actions
-                </th>
+                {[
+                  "Guest",
+                  "Phone",
+                  "Email",
+                  "Nationality",
+                  "National ID",
+                  "Added",
+                  "Actions",
+                ].map((heading) => (
+                  <th
+                    key={heading}
+                    scope="col"
+                    className="whitespace-nowrap px-4 py-4 text-xs font-semibold uppercase tracking-wide text-gray-500"
+                  >
+                    {heading}
+                  </th>
+                ))}
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-gray-100">
               {filteredGuests.map((guest) => (
                 <tr
                   key={guest.id}
-                  className="transition hover:bg-slate-50"
+                  className="transition-colors hover:bg-blue-50/40"
                 >
-                  <td className="px-6 py-5">
+                  <td className="px-4 py-4">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-600">
-                        👤
-                      </div><div>
-                        <p className="font-medium text-slate-800">
-                          {guest.first_name} {guest.last_name}
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-sm font-bold text-blue-700">
+                        {getGuestInitials(guest)}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="font-semibold text-gray-900">
+                          {getGuestName(guest)}
                         </p>
 
-                        <p className="mt-1 text-xs text-slate-400">
+                        <p className="mt-1 text-xs text-gray-500">
                           Guest #{guest.id}
                         </p>
                       </div>
                     </div>
                   </td>
 
-                  <td className="px-6 py-5 text-sm text-slate-600">
+                  <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-600">
                     {guest.phone || "—"}
                   </td>
 
-                  <td className="px-6 py-5 text-sm text-slate-600">
-                    {guest.email || "—"}
-                  </td>
-
-                  <td className="px-6 py-5 text-sm text-slate-600">
+                  <td className="px-4 py-4 text-sm text-gray-600">
+                    <span className="block max-w-[220px] truncate">
+                      {guest.email || "—"}
+                    </span>
+                  </td><td className="px-4 py-4 text-sm text-gray-600">
                     {guest.nationality || "—"}
                   </td>
 
-                  <td className="px-6 py-5 text-sm text-slate-600">
+                  <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-600">
                     {guest.national_id || "—"}
                   </td>
 
-                  <td className="px-6 py-5 text-sm text-slate-500">
+                  <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-600">
                     {guest.created_at
                       ? new Date(guest.created_at).toLocaleDateString()
                       : "—"}
                   </td>
 
-                  <td className="whitespace-nowrap px-6 py-5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingGuest(guest);
-                        setShowAddForm(true);
-                      }}
-                      className="text-sm font-medium text-slate-700 hover:text-slate-900"
-                    >
-                      Edit
-                    </button>
+                  <td className="whitespace-nowrap px-4 py-4">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingGuest(guest);
+                          setShowAddForm(true);
+                        }}
+                        className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        Edit
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setDeletingGuest(guest)}
-                      className="ml-4 text-sm font-medium text-red-600 hover:text-red-700"
-                    >
-                      Delete
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingGuest(guest)}
+                        className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     )}
   </div>
 
@@ -354,44 +542,59 @@ Hotel Operations
 
   {/* Delete Confirmation */}
   {deletingGuest && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
-        <div className="p-6">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-xl">
-            🗑
-          </div>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-gray-950/50 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          !deleting
+        ) {
+          setDeletingGuest(null);
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-guest-title"
+        className="my-auto w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl"
+      >
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-xl text-red-600">
+          <span aria-hidden="true">!</span>
+        </div>
 
-          <h2 className="text-xl font-semibold text-slate-800">
-            Delete Guest?
-          </h2>
+        <h2
+          id="delete-guest-title"
+          className="mt-4 text-xl font-bold text-gray-900"
+        >
+          Delete Guest?
+        </h2>
 
-          <p className="mt-2 text-sm leading-6 text-slate-500">
-            Are you sure you want to delete{" "}
-            <span className="font-medium text-slate-700">
-              {deletingGuest.first_name} {deletingGuest.last_name}
-            </span>
-            ? This action cannot be undone.
-          </p>
+        <p className="mt-3 text-sm leading-6 text-gray-600">
+          Are you sure you want to delete{" "}
+          <span className="font-semibold text-gray-900">
+            {getGuestName(deletingGuest)}
+          </span>
+          ? This action cannot be undone.
+        </p>
 
-          <div className="mt-6 flex justify-end gap-3">
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={() => setDeletingGuest(null)}
-              className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Cancel
-            </button>
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={() => setDeletingGuest(null)}
+            className="inline-flex min-h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Cancel
+          </button>
 
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={() => void deleteGuest(deletingGuest.id)}
-              className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {deleting ? "Deleting..." : "Delete Guest"}
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={() => void deleteGuest(deletingGuest.id)}className="inline-flex min-h-10 items-center justify-center rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {deleting ? "Deleting..." : "Delete Guest"}
+          </button>
         </div>
       </div>
     </div>

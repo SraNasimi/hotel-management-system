@@ -8,11 +8,13 @@ export default function DashboardLayout({
 }>) {
   return (
     <GlobalErrorProvider>
-      <div className="flex min-h-screen bg-slate-100">
+      <div className="flex min-h-screen w-full min-w-0 bg-slate-100">
         <Sidebar />
 
-        <main className="flex-1 min-w-0">
-          {children}
+        <main className="min-w-0 flex-1">
+          <div className="mx-auto w-full max-w-[1800px] min-w-0 p-3 sm:p-5 lg:p-7">
+            {children}
+          </div>
         </main>
       </div>
     </GlobalErrorProvider>
