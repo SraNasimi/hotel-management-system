@@ -7,9 +7,10 @@ from rest_framework.permissions import BasePermission
 from .models import Task
 from .serializers import TaskSerializer
 
+
 class TaskPermission(BasePermission):
     """
-    Only managers can access and manage tasks
+    Restrict task access according to the user's role and assignment.
     """
 
     allowed_roles = {
@@ -40,6 +41,7 @@ class TaskPermission(BasePermission):
 
         return obj.assigned_to_id == user.id
 
+
 class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskSerializer
     permission_classes = [TaskPermission]
@@ -61,7 +63,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         return Task.objects.filter(
             assigned_to=user
         ).order_by("-created_at", "-id")
-   
+
     def perform_create(self, serializer):
         if self.request.user.role not in ["MANAGER", "RECEPTION"]:
             raise PermissionDenied(
@@ -72,13 +74,16 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         task = self.get_object()
+        user = self.request.user
 
         if task.status == Task.Status.COMPLETED:
             raise PermissionDenied(
                 "Completed tasks cannot be edited."
             )
 
-        if self.request.user.role != "MANAGER":
+        new_status = self.request.data.get("status")
+
+        if user.role != "MANAGER":
             allowed_fields = {"status"}
             changed_fields = set(self.request.data.keys())
 
@@ -87,17 +92,32 @@ class TaskViewSet(viewsets.ModelViewSet):
                     "Employees can only update task status."
                 )
 
-        new_status = self.request.data.get("status")
+            allowed_transitions = {
+                Task.Status.PENDING: Task.Status.IN_PROGRESS,
+                Task.Status.IN_PROGRESS: Task.Status.COMPLETED,
+            }
+
+            expected_status = allowed_transitions.get(task.status)
+
+            if new_status != expected_status:
+                raise PermissionDenied(
+                    "You can only start pending tasks or complete in-progress tasks."
+                )
 
         if (
             new_status == Task.Status.COMPLETED
             and task.status != Task.Status.COMPLETED
         ):
-            task.complete_task(actor=self.request.user)
+            task.complete_task(actor=user)
         else:
             serializer.save()
 
     def perform_destroy(self, instance):
+        if self.request.user.role != "MANAGER":
+            raise PermissionDenied(
+                "Only managers can delete tasks."
+            )
+
         if instance.status == Task.Status.COMPLETED:
             raise PermissionDenied(
                 "Completed tasks cannot be deleted."
@@ -117,7 +137,13 @@ class TaskViewSet(viewsets.ModelViewSet):
                 "You can only complete tasks assigned to you."
             )
 
-        if task.status != Task.Status.COMPLETED:
-            task.complete_task(actor=request.user)
+        if task.status == Task.Status.COMPLETED:
+            return Response(TaskSerializer(task).data)
+        if task.status != Task.Status.IN_PROGRESS:
+            raise PermissionDenied(
+                "Only in-progress tasks can be completed."
+            )
+
+        task.complete_task(actor=request.user)
 
         return Response(TaskSerializer(task).data)
