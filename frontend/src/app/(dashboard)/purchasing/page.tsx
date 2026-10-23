@@ -13,6 +13,8 @@ type UserRole =
   | "INVENTORY"
   | string;
 
+type PurchaseTab = "ACTIVE" | "HISTORY";
+
 interface InventoryItem {
   id: number;
   name: string;
@@ -153,12 +155,13 @@ export default function PurchasingPage() {
   const [showForm, setShowForm] = useState(false);
   const [rejectPurchaseId, setRejectPurchaseId] = useState<number | null>(
     null
-  );
-
-  const [itemId, setItemId] = useState("");
+  );const [itemId, setItemId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
-  const [reason, setReason] = useState("");const [search, setSearch] = useState("");
+  const [reason, setReason] = useState("");
+
+  const [activeTab, setActiveTab] = useState<PurchaseTab>("ACTIVE");
+  const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [priorityFilter, setPriorityFilter] = useState("ALL");
 
@@ -193,9 +196,7 @@ export default function PurchasingPage() {
       ]);
 
       setPurchases(
-        getList(
-          purchaseData as Purchase[] | ListResponse<Purchase>
-        )
+        getList(purchaseData as Purchase[] | ListResponse<Purchase>)
       );
 
       setInventoryItems(
@@ -228,10 +229,26 @@ export default function PurchasingPage() {
     [inventoryItems]
   );
 
+  const tabPurchases = useMemo(() => {
+    return purchases.filter((purchase) => {
+      if (activeTab === "ACTIVE") {
+        return (
+          purchase.status === "PENDING" ||
+          purchase.status === "APPROVED"
+        );
+      }
+
+      return (
+        purchase.status === "COMPLETED" ||
+        purchase.status === "REJECTED"
+      );
+    });
+  }, [purchases, activeTab]);
+
   const filteredPurchases = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
 
-    return purchases.filter((purchase) => {
+    return tabPurchases.filter((purchase) => {
       const itemName = getItemName(purchase.item).toLowerCase();
       const reasonText = (purchase.reason || "").toLowerCase();
 
@@ -250,7 +267,7 @@ export default function PurchasingPage() {
       return matchesSearch && matchesStatus && matchesPriority;
     });
   }, [
-    purchases,
+    tabPurchases,
     getItemName,
     search,
     statusFilter,
@@ -267,6 +284,26 @@ export default function PurchasingPage() {
     [purchases]
   );
 
+  const activeCount = useMemo(
+    () =>
+      purchases.filter(
+        (purchase) =>
+          purchase.status === "PENDING" ||
+          purchase.status === "APPROVED"
+      ).length,
+    [purchases]
+  );
+
+  const historyCount = useMemo(
+    () =>
+      purchases.filter(
+        (purchase) =>
+          purchase.status === "COMPLETED" ||
+          purchase.status === "REJECTED"
+      ).length,
+    [purchases]
+  );
+
   const hasFilters = Boolean(
     search.trim() ||
       statusFilter !== "ALL" ||
@@ -277,6 +314,10 @@ export default function PurchasingPage() {
     setSearch("");
     setStatusFilter("ALL");
     setPriorityFilter("ALL");
+  }function changeTab(tab: PurchaseTab) {
+    setActiveTab(tab);
+    clearFilters();
+    setError("");
   }
 
   function resetForm() {
@@ -332,7 +373,11 @@ export default function PurchasingPage() {
       });
 
       setShowForm(false);
-      resetForm();await loadData();
+      resetForm();
+      setActiveTab("ACTIVE");
+      clearFilters();
+
+      await loadData();
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
@@ -361,6 +406,11 @@ export default function PurchasingPage() {
       await apiFetch(`/purchases/${purchaseId}/${action}/`, {
         method: "POST",
       });
+
+      if (action === "reject" || action === "complete") {
+        setActiveTab("HISTORY");
+        clearFilters();
+      }
 
       await loadData();
     } catch (error) {
@@ -428,8 +478,7 @@ export default function PurchasingPage() {
           {canCreateRequest && (
             <button
               type="button"
-              onClick={() => {
-                resetForm();
+              onClick={() => {resetForm();
                 setShowForm(true);
               }}
               className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
@@ -468,7 +517,9 @@ export default function PurchasingPage() {
             <p className="mt-4 text-3xl font-bold text-slate-800">
               {stats.pending}
             </p>
-          </div><div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-slate-500">
                 Approved
@@ -494,6 +545,48 @@ export default function PurchasingPage() {
             <p className="mt-4 text-3xl font-bold text-slate-800">
               {stats.completed}
             </p>
+          </div>
+        </div>
+
+        {/* Active / History Tabs */}
+        <div className="mb-6 border-b border-slate-200">
+          <div className="flex gap-6" role="tablist" aria-label="Purchase request categories">
+            <button
+              type="button"
+              role="tab"
+              id="purchasing-active-tab"
+              aria-selected={activeTab === "ACTIVE"}
+              aria-controls="purchasing-tab-panel"
+              onClick={() => changeTab("ACTIVE")}
+              className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
+                activeTab === "ACTIVE"
+                  ? "border-slate-900 text-slate-900"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Active
+              <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+                {activeCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              id="purchasing-history-tab"
+              aria-selected={activeTab === "HISTORY"}aria-controls="purchasing-tab-panel"
+              onClick={() => changeTab("HISTORY")}
+              className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
+                activeTab === "HISTORY"
+                  ? "border-slate-900 text-slate-900"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              History
+              <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+                {historyCount}
+              </span>
+            </button>
           </div>
         </div>
 
@@ -554,16 +647,22 @@ export default function PurchasingPage() {
                   <select
                     id="purchase-status"
                     value={statusFilter}
-                    onChange={(event) =>
-                      setStatusFilter(event.target.value)
-                    }
+                    onChange={(event) => setStatusFilter(event.target.value)}
                     className={inputClass}
                   >
                     <option value="ALL">All Statuses</option>
-                    <option value="PENDING">Pending</option>
-                    <option value="APPROVED">Approved</option>
-                    <option value="REJECTED">Rejected</option>
-                    <option value="COMPLETED">Completed</option>
+
+                    {activeTab === "ACTIVE" ? (
+                      <>
+                        <option value="PENDING">Pending</option>
+                        <option value="APPROVED">Approved</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="REJECTED">Rejected</option>
+                      </>
+                    )}
                   </select>
                 </div>
 
@@ -573,13 +672,12 @@ export default function PurchasingPage() {
                     className="mb-1.5 block text-xs font-medium text-slate-600"
                   >
                     Priority
-                  </label><select
+                  </label>
+
+                  <select
                     id="purchase-priority"
                     value={priorityFilter}
-                    onChange={(event) =>
-                      setPriorityFilter(event.target.value)
-                    }
-                    className={inputClass}
+                    onChange={(event) => setPriorityFilter(event.target.value)}className={inputClass}
                   >
                     <option value="ALL">All Priorities</option>
                     <option value="LOW">Low</option>
@@ -625,32 +723,54 @@ export default function PurchasingPage() {
         )}
 
         {/* Requests Table */}
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <section
+          id="purchasing-tab-panel"
+          role="tabpanel"
+          aria-labelledby={
+            activeTab === "ACTIVE"
+              ? "purchasing-active-tab"
+              : "purchasing-history-tab"
+          }
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+        >
           <div className="flex flex-col gap-1 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="font-semibold text-slate-800">
-              Purchase Requests
-            </h2>
+            <div>
+              <h2 className="font-semibold text-slate-800">
+                {activeTab === "ACTIVE"
+                  ? "Active Purchase Requests"
+                  : "Purchase History"}
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {activeTab === "ACTIVE"
+                  ? "Requests awaiting approval or completion."
+                  : "Completed and rejected purchase requests."}
+              </p>
+            </div>
 
             <p className="text-sm text-slate-500">
-              Showing {filteredPurchases.length} of {purchases.length} requests
+              Showing {filteredPurchases.length} of {tabPurchases.length} requests
             </p>
           </div>
 
           {filteredPurchases.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <div className="mb-3 text-4xl">
-                {purchases.length === 0 ? "📦" : "🔍"}
+                {tabPurchases.length === 0 ? "📦" : "🔍"}
               </div>
 
               <h3 className="font-semibold text-slate-800">
-                {purchases.length === 0
-                  ? "No purchase requests yet"
+                {tabPurchases.length === 0
+                  ? activeTab === "ACTIVE"
+                    ? "No active purchase requests"
+                    : "No purchase history yet"
                   : "No requests match your filters"}
               </h3>
 
               <p className="mt-2 text-sm text-slate-500">
-                {purchases.length === 0
-                  ? "Create a purchase request when your hotel needs supplies."
+                {tabPurchases.length === 0
+                  ? activeTab === "ACTIVE"
+                    ? "Create a purchase request when your hotel needs supplies."
+                    : "Completed and rejected requests will appear here."
                   : "Try changing or clearing the selected filters."}
               </p>
 
@@ -662,22 +782,26 @@ export default function PurchasingPage() {
                 >
                   Clear Filters
                 </button>
-              )}
-
-              {purchases.length === 0 && canCreateRequest && (
-                <button
-                  type="button"
-                  onClick={() => setShowForm(true)}
-                  className={`${buttonClass} mt-4 bg-slate-900 text-white hover:bg-slate-800`}
-                >
-                  New Purchase Request
-                </button>
-              )}
+              )}{tabPurchases.length === 0 &&
+                activeTab === "ACTIVE" &&
+                canCreateRequest && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetForm();
+                      setShowForm(true);
+                    }}
+                    className={`${buttonClass} mt-4 bg-slate-900 text-white hover:bg-slate-800`}
+                  >
+                    New Purchase Request
+                  </button>
+                )}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[950px] text-left">
-                <thead className="border-b border-slate-200 bg-slate-50"><tr>
+                <thead className="border-b border-slate-200 bg-slate-50">
+                  <tr>
                     <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Item
                     </th>
@@ -747,66 +871,57 @@ export default function PurchasingPage() {
 
                       <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
                         {formatDate(purchase.created_at)}
-                      </td>
-
-                      <td className="px-4 py-4">
+                      </td><td className="px-4 py-4">
                         <div className="flex min-w-32 flex-wrap gap-2">
-                          {isManager &&
-                            purchase.status === "PENDING" && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    actionLoading === purchase.id
-                                  }
-                                  onClick={() =>void handlePurchaseAction(
-                                      purchase.id,
-                                      "approve"
-                                    )
-                                  }
-                                  className={`${buttonClass} bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800`}
-                                >
-                                  {actionLoading === purchase.id
-                                    ? "Processing..."
-                                    : "Approve"}
-                                </button>
-
-                                <button
-                                  type="button"
-                                  disabled={
-                                    actionLoading === purchase.id
-                                  }
-                                  onClick={() => {
-                                    setError("");
-                                    setRejectPurchaseId(purchase.id);
-                                  }}
-                                  className={`${buttonClass} border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50`}
-                                >
-                                  Reject
-                                </button>
-                              </>
-                            )}
-
-                          {isManager &&
-                            purchase.status === "APPROVED" && (
+                          {isManager && purchase.status === "PENDING" && (
+                            <>
                               <button
                                 type="button"
-                                disabled={
-                                  actionLoading === purchase.id
-                                }
+                                disabled={actionLoading === purchase.id}
                                 onClick={() =>
                                   void handlePurchaseAction(
                                     purchase.id,
-                                    "complete"
+                                    "approve"
                                   )
                                 }
-                                className={`${buttonClass} bg-emerald-600 px-3 py-1.5 text-xs text-white hover:bg-emerald-700`}
+                                className={`${buttonClass} bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800`}
                               >
                                 {actionLoading === purchase.id
                                   ? "Processing..."
-                                  : "Complete"}
+                                  : "Approve"}
                               </button>
-                            )}
+
+                              <button
+                                type="button"
+                                disabled={actionLoading === purchase.id}
+                                onClick={() => {
+                                  setError("");
+                                  setRejectPurchaseId(purchase.id);
+                                }}
+                                className={`${buttonClass} border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50`}
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+
+                          {isManager && purchase.status === "APPROVED" && (
+                            <button
+                              type="button"
+                              disabled={actionLoading === purchase.id}
+                              onClick={() =>
+                                void handlePurchaseAction(
+                                  purchase.id,
+                                  "complete"
+                                )
+                              }
+                              className={`${buttonClass} bg-emerald-600 px-3 py-1.5 text-xs text-white hover:bg-emerald-700`}
+                            >
+                              {actionLoading === purchase.id
+                                ? "Processing..."
+                                : "Complete"}
+                            </button>
+                          )}
 
                           {purchase.status === "COMPLETED" && (
                             <span className="text-xs font-medium text-emerald-700">
@@ -841,11 +956,11 @@ export default function PurchasingPage() {
       {/* New Purchase Request Modal */}
       {showForm && canCreateRequest && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]"
-          onMouseDown={(event) => {
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]"onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               closeForm();
-            }}}
+            }
+          }}
         >
           <div
             role="dialog"
@@ -907,8 +1022,7 @@ export default function PurchasingPage() {
 
                   {inventoryItems.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name} — Available: {item.quantity}{" "}
-                      {item.unit}
+                      {item.name} — Available: {item.quantity} {item.unit}
                     </option>
                   ))}
                 </select>
@@ -935,9 +1049,7 @@ export default function PurchasingPage() {
                     min="0.01"
                     step="0.01"
                     value={quantity}
-                    onChange={(event) =>
-                      setQuantity(event.target.value)
-                    }
+                    onChange={(event) => setQuantity(event.target.value)}
                     placeholder="Enter quantity"
                     className={inputClass}
                     required
@@ -954,9 +1066,7 @@ export default function PurchasingPage() {
 
                   <select
                     id="purchase-new-priority"
-                    value={priority}
-                    onChange={(event) =>
-                      setPriority(event.target.value)}
+                    value={priority}onChange={(event) => setPriority(event.target.value)}
                     className={inputClass}
                   >
                     <option value="LOW">Low</option>
@@ -1055,10 +1165,7 @@ export default function PurchasingPage() {
                 type="button"
                 disabled={actionLoading === rejectPurchaseId}
                 onClick={async () => {
-                  await handlePurchaseAction(
-                    rejectPurchaseId,
-                    "reject"
-                  );
+                  await handlePurchaseAction(rejectPurchaseId, "reject");
                   setRejectPurchaseId(null);
                 }}
                 className={`${buttonClass} bg-red-600 text-white hover:bg-red-700`}
