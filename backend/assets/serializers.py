@@ -2,7 +2,6 @@ from rest_framework import serializers
 
 from .models import Asset, AssetHistory
 
-
 class AssetSerializer(serializers.ModelSerializer):
     room_number = serializers.SerializerMethodField()
 
@@ -20,6 +19,7 @@ class AssetSerializer(serializers.ModelSerializer):
             "asset_type",
             "room",
             "room_number",
+            "maintenance_skill",
             "location",
             "status",
             "purchase_date",
@@ -30,11 +30,10 @@ class AssetSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["created_at", "updated_at"]
 
-
 class AssetHistorySerializer(serializers.ModelSerializer):
     asset_code = serializers.CharField(
-        source="asset.code",
-        read_only=True,
+    source="asset.code",
+    read_only=True,
     )
 
     class Meta:

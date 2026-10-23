@@ -7,7 +7,6 @@ from rest_framework.permissions import BasePermission
 from .models import Task
 from .serializers import TaskSerializer
 
-
 class TaskPermission(BasePermission):
     """
     Restrict task access according to the user's role and assignment.
@@ -41,7 +40,6 @@ class TaskPermission(BasePermission):
 
         return obj.assigned_to_id == user.id
 
-
 class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskSerializer
     permission_classes = [TaskPermission]
@@ -53,7 +51,10 @@ class TaskViewSet(viewsets.ModelViewSet):
             return Task.objects.none()
 
         if user.role == "MANAGER":
-            return Task.objects.all().order_by("-created_at", "-id")
+            return Task.objects.all().order_by(
+                "-created_at",
+                "-id",
+            )
 
         if user.role == "RECEPTION":
             return Task.objects.filter(
@@ -101,7 +102,8 @@ class TaskViewSet(viewsets.ModelViewSet):
 
             if new_status != expected_status:
                 raise PermissionDenied(
-                    "You can only start pending tasks or complete in-progress tasks."
+                    "You can only start pending tasks or "
+                    "complete in-progress tasks."
                 )
 
         if (
@@ -139,6 +141,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         if task.status == Task.Status.COMPLETED:
             return Response(TaskSerializer(task).data)
+
         if task.status != Task.Status.IN_PROGRESS:
             raise PermissionDenied(
                 "Only in-progress tasks can be completed."
