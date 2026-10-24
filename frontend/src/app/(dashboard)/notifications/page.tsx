@@ -145,12 +145,16 @@ export default function NotificationsPage() {
         method: "POST",
       });
 
-      setNotifications((previous) =>previous.map((notification) =>
+      setNotifications((previous) =>
+        previous.map((notification) =>
           notification.id === id
             ? { ...notification, is_read: true }
             : notification
         )
       );
+
+      window.dispatchEvent(new Event("notifications-updated"));
+      
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()

@@ -235,11 +235,27 @@ export default function Sidebar() {
       }
     }
 
-    loadUnreadCount();
+    const handleNotificationsUpdated = () => {
+      void loadUnreadCount();
+    };
+
+    void loadUnreadCount();
+
+    window.addEventListener(
+      "notifications-updated",
+      handleNotificationsUpdated
+    );
 
     const interval = setInterval(loadUnreadCount, 30000);
 
-    return () => clearInterval(interval);
+    return () => {
+      window.removeEventListener(
+        "notifications-updated",
+        handleNotificationsUpdated
+      );
+
+      clearInterval(interval);
+    };
   }, []);
 
   function handleLogout() {
