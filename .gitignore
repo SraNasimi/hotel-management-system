@@ -1,5 +1,5 @@
 # Python
-pycache/
+__pycache__/
 *.py[cod]
 *.pyo
 
@@ -12,8 +12,10 @@ venv/
 media/
 staticfiles/
 
-# Environment variables
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
 
 # IDE
 .vscode/
@@ -22,7 +24,14 @@ staticfiles/
 .DS_Store
 Thumbs.db
 
-# Node
+# Node.js
 node_modules/
 .next/
 out/
+
+# Build artifacts
+dist/
+build/
+
+# Logs
+*.log

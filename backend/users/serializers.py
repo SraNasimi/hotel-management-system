@@ -1,7 +1,10 @@
+from django.contrib.auth.password_validation import validate_password
+
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import User, MaintenanceSkill
+
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
@@ -66,18 +69,18 @@ class UserSerializer(serializers.ModelSerializer):
 class ChangePasswordSerializer(serializers.Serializer):
     current_password = serializers.CharField(
         write_only=True,
-        required=True
+        required=True,
     )
 
     new_password = serializers.CharField(
         write_only=True,
         required=True,
-        min_length=8
+        min_length=8,
     )
 
     confirm_password = serializers.CharField(
         write_only=True,
-        required=True
+        required=True,
     )
 
     def validate_current_password(self, value):
@@ -93,8 +96,11 @@ class ChangePasswordSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs["new_password"] != attrs["confirm_password"]:
             raise serializers.ValidationError(
-                "New passwords do not match."
+                {"confirm_password": "New passwords do not match."}
             )
+
+        user = self.context["request"].user
+        validate_password(attrs["new_password"], user=user)
 
         return attrs
 
@@ -115,6 +121,7 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
         token["role"] = user.role
 
         return token
+
 
 class MaintenanceSkillSerializer(serializers.ModelSerializer):
     class Meta:

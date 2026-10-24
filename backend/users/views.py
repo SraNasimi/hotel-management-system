@@ -3,15 +3,17 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.throttling import AnonRateThrottle
 
 from .models import User, MaintenanceSkill
 from .serializers import (
-UserSerializer,
-ChangePasswordSerializer,
-MyTokenObtainPairSerializer,
-MaintenanceSkillSerializer,
+    UserSerializer,
+    ChangePasswordSerializer,
+    MyTokenObtainPairSerializer,
+    MaintenanceSkillSerializer,
 )
 from users.permissions import IsManager, IsManagerOrReception
+
 
 class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
@@ -60,6 +62,7 @@ class UserViewSet(viewsets.ModelViewSet):
             {"detail": "Password changed successfully."}
         )
 
+
 class TaskAssigneeViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = UserSerializer
     permission_classes = [IsManagerOrReception]
@@ -93,10 +96,17 @@ class TaskAssigneeViewSet(viewsets.ReadOnlyModelViewSet):
             "username",
         ).distinct()
 
+
 class MaintenanceSkillViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = MaintenanceSkill.objects.all().order_by("name")
     serializer_class = MaintenanceSkillSerializer
     permission_classes = [IsAuthenticated]
 
+
+class LoginRateThrottle(AnonRateThrottle):
+    scope = "login"
+
+
 class MyTokenObtainPairView(TokenObtainPairView):
     serializer_class = MyTokenObtainPairSerializer
+    throttle_classes = [LoginRateThrottle]
