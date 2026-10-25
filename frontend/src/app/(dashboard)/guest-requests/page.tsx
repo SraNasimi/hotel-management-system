@@ -7,6 +7,7 @@ import { useGlobalError } from "@/components/GlobalErrorProvider";
 interface GuestRequest {
   id: number;
   guest: number;
+  guest_name?: string;
   room: number;
   request_type: string;
   description: string;
@@ -34,9 +35,7 @@ interface PaginatedResponse<T> {
 
 type RequestTab = "ACTIVE" | "HISTORY";
 
-function getList<T>(
-  data: T[] | PaginatedResponse<T>
-): T[] {
+function getList<T>(data: T[] | PaginatedResponse<T>): T[] {
   if (Array.isArray(data)) {
     return data;
   }
@@ -53,10 +52,7 @@ function getList<T>(
   return [];
 }
 
-function getErrorMessage(
-  error: unknown,
-  fallback: string
-): string {
+function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim()
     ? error.message
     : fallback;
@@ -88,9 +84,7 @@ export default function GuestRequestsPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
 
   const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState<number | null>(
-    null
-  );
+  const [actionLoading, setActionLoading] = useState<number | null>(null);
 
   const [activeTab, setActiveTab] = useState<RequestTab>("ACTIVE");
 
@@ -117,9 +111,7 @@ export default function GuestRequestsPage() {
       const roomsData = await apiFetch("/rooms/");
 
       setRooms(
-        getList(
-          roomsData as Room[] | PaginatedResponse<Room>
-        )
+        getList(roomsData as Room[] | PaginatedResponse<Room>)
       );
 
       // Some roles may not have permission to view the guest list.
@@ -127,9 +119,7 @@ export default function GuestRequestsPage() {
         const guestsData = await apiFetch("/guests/");
 
         setGuests(
-          getList(
-            guestsData as Guest[] | PaginatedResponse<Guest>
-          )
+          getList(guestsData as Guest[] | PaginatedResponse<Guest>)
         );
       } catch {
         setGuests([]);
@@ -186,29 +176,42 @@ export default function GuestRequestsPage() {
     }
   }
 
-  function getGuestName(id: number) {
-    const guest = guests.find((item) => item.id === id);if (!guest) {
+  function getGuestName(id: number): string {
+    const guest = guests.find((item) => item.id === id);
+
+    if (!guest) {
       return `Guest #${id}`;
     }
 
-    return `${guest.first_name} ${guest.last_name}`.trim();
+    return `${guest.first_name} ${guest.last_name}`.trim() || `Guest #${id}`;
   }
 
-  function getRoomNumber(id: number) {
+  function getRequestGuestName(request: GuestRequest): string {
+    // Prefer the name returned directly by the guest request API.
+    const apiGuestName = request.guest_name?.trim();
+
+    if (apiGuestName && !/^guest\d+$/i.test(apiGuestName)) {
+      return apiGuestName;
+    }
+
+    return getGuestName(request.guest);
+  }
+
+  function getRoomNumber(id: number): string {
     const room = rooms.find((item) => item.id === id);
 
     return room ? room.number : `Room #${id}`;
   }
 
-  function formatRequestType(type: string) {
+  function formatRequestType(type: string): string {
     return type.replace(/_/g, " ");
   }
 
-  function formatStatus(status: string) {
+  function formatStatus(status: string): string {
     return status.replace(/_/g, " ");
   }
 
-  function statusClass(status: string) {
+  function statusClass(status: string): string {
     switch (status) {
       case "PENDING":
         return "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200";
@@ -223,7 +226,7 @@ export default function GuestRequestsPage() {
     }
   }
 
-  function priorityClass(priority: string) {
+  function priorityClass(priority: string): string {
     switch (priority) {
       case "LOW":
         return "bg-slate-100 text-slate-700";
@@ -238,7 +241,7 @@ export default function GuestRequestsPage() {
     }
   }
 
-  function formatDateTime(value: string | null) {
+  function formatDateTime(value: string | null): string {
     if (!value) return "-";
 
     const date = new Date(value);
@@ -278,8 +281,7 @@ export default function GuestRequestsPage() {
 
   const pendingCount = useMemo(
     () =>
-      requests.filter((request) => request.status === "PENDING")
-        .length,
+      requests.filter((request) => request.status === "PENDING").length,
     [requests]
   );
 
@@ -314,7 +316,6 @@ export default function GuestRequestsPage() {
       const matchesPriority =
         !priorityFilter || request.priority === priorityFilter;
 
-      // Cancelled requests may not have a completed_at timestamp.
       const relevantDate =
         activeTab === "ACTIVE"
           ? request.created_at
@@ -357,7 +358,8 @@ export default function GuestRequestsPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
           Guest Requests
-        </h1><p className="mt-1 text-sm text-slate-500">
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
           Manage requests from hotel guests.
         </p>
       </div>
@@ -370,16 +372,13 @@ export default function GuestRequestsPage() {
               <p className="text-sm font-medium text-slate-500">
                 Pending
               </p>
-
               <p className="mt-3 text-3xl font-bold text-slate-900">
                 {loading ? "—" : pendingCount}
               </p>
-
               <p className="mt-1 text-xs text-slate-500">
                 Waiting to be started
               </p>
             </div>
-
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-xl text-amber-600">
               ◷
             </div>
@@ -392,16 +391,13 @@ export default function GuestRequestsPage() {
               <p className="text-sm font-medium text-slate-500">
                 In Progress
               </p>
-
               <p className="mt-3 text-3xl font-bold text-slate-900">
                 {loading ? "—" : inProgressCount}
               </p>
-
               <p className="mt-1 text-xs text-slate-500">
                 Currently being handled
               </p>
             </div>
-
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl text-blue-600">
               ↻
             </div>
@@ -414,16 +410,13 @@ export default function GuestRequestsPage() {
               <p className="text-sm font-medium text-slate-500">
                 Completed Today
               </p>
-
               <p className="mt-3 text-3xl font-bold text-slate-900">
                 {loading ? "—" : completedTodayCount}
               </p>
-
               <p className="mt-1 text-xs text-slate-500">
                 Requests completed today
               </p>
             </div>
-
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-xl text-emerald-600">
               ✓
             </div>
@@ -443,7 +436,6 @@ export default function GuestRequestsPage() {
           }`}
         >
           Active
-
           <span
             className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
               activeTab === "ACTIVE"
@@ -465,7 +457,6 @@ export default function GuestRequestsPage() {
           }`}
         >
           History
-
           <span
             className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
               activeTab === "HISTORY"
@@ -476,7 +467,9 @@ export default function GuestRequestsPage() {
             {historyRequests.length}
           </span>
         </button>
-      </div>{/* Search & Filter — matching Rooms */}
+      </div>
+
+      {/* Search & Filter */}
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white">
         <button
           type="button"
@@ -488,14 +481,12 @@ export default function GuestRequestsPage() {
             <span className="text-sm font-medium text-slate-700">
               🔍 Search & Filter
             </span>
-
             {hasFilters && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
                 Active
               </span>
             )}
           </div>
-
           <span className="text-sm text-slate-400">
             {showFilters ? "⌃" : "⌄"}
           </span>
@@ -511,20 +502,17 @@ export default function GuestRequestsPage() {
                 >
                   Guest
                 </label>
-
                 <select
                   id="guest-filter"
                   value={guestFilter}
-                  onChange={(event) =>
-                    setGuestFilter(event.target.value)
-                  }
+                  onChange={(event) => setGuestFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 >
                   <option value="">All Guests</option>
-
                   {guests.map((guest) => (
                     <option key={guest.id} value={guest.id}>
-                      {`${guest.first_name} ${guest.last_name}`.trim()}
+                      {`${guest.first_name} ${guest.last_name}`.trim() ||
+                        `Guest #${guest.id}`}
                     </option>
                   ))}
                 </select>
@@ -537,17 +525,13 @@ export default function GuestRequestsPage() {
                 >
                   Room
                 </label>
-
                 <select
                   id="room-filter"
                   value={roomFilter}
-                  onChange={(event) =>
-                    setRoomFilter(event.target.value)
-                  }
+                  onChange={(event) => setRoomFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 >
                   <option value="">All Rooms</option>
-
                   {rooms.map((room) => (
                     <option key={room.id} value={room.id}>
                       Room {room.number}
@@ -563,7 +547,6 @@ export default function GuestRequestsPage() {
                 >
                   Priority
                 </label>
-
                 <select
                   id="priority-filter"
                   value={priorityFilter}
@@ -578,21 +561,20 @@ export default function GuestRequestsPage() {
                   <option value="HIGH">High</option>
                   <option value="URGENT">Urgent</option>
                 </select>
-              </div><div>
+              </div>
+
+              <div>
                 <label
                   htmlFor="date-filter"
                   className="mb-1.5 block text-xs font-medium text-slate-600"
                 >
                   Date
                 </label>
-
                 <input
                   id="date-filter"
                   type="date"
                   value={dateFilter}
-                  onChange={(event) =>
-                    setDateFilter(event.target.value)
-                  }
+                  onChange={(event) => setDateFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 />
               </div>
@@ -613,17 +595,15 @@ export default function GuestRequestsPage() {
                 requests
               </p>
 
-              <div className="flex items-center gap-2">
-                {hasFilters && (
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
-                  >
-                    Clear Filters
-                  </button>
-                )}
-              </div>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                >
+                  Clear Filters
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -634,7 +614,6 @@ export default function GuestRequestsPage() {
         {loading ? (
           <div className="p-10 text-center">
             <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-700" />
-
             <p className="mt-3 text-sm text-slate-500">
               Loading guest requests...
             </p>
@@ -667,7 +646,8 @@ export default function GuestRequestsPage() {
                 onClick={clearFilters}
                 className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
               >
-                Clear Filters</button>
+                Clear Filters
+              </button>
             )}
           </div>
         ) : (
@@ -678,31 +658,24 @@ export default function GuestRequestsPage() {
                   <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Guest
                   </th>
-
                   <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Room
                   </th>
-
                   <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Request
                   </th>
-
                   <th className="px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Description
                   </th>
-
                   <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Priority
                   </th>
-
                   <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Status
                   </th>
-
                   <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Created
                   </th>
-
                   <th className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     {activeTab === "ACTIVE" ? "Actions" : "Completed"}
                   </th>
@@ -717,7 +690,7 @@ export default function GuestRequestsPage() {
                   >
                     <td className="px-5 py-4">
                       <span className="text-sm font-medium text-slate-900">
-                        {getGuestName(request.guest)}
+                        {getRequestGuestName(request)}
                       </span>
                     </td>
 
@@ -760,7 +733,9 @@ export default function GuestRequestsPage() {
                       >
                         {formatStatus(request.status)}
                       </span>
-                    </td><td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
+                    </td>
+
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
                       {formatDateTime(request.created_at)}
                     </td>
 
@@ -787,10 +762,7 @@ export default function GuestRequestsPage() {
                               type="button"
                               disabled={actionLoading === request.id}
                               onClick={() =>
-                                void handleAction(
-                                  request.id,
-                                  "complete"
-                                )
+                                void handleAction(request.id, "complete")
                               }
                               className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                             >
@@ -805,9 +777,7 @@ export default function GuestRequestsPage() {
                             <button
                               type="button"
                               disabled={actionLoading === request.id}
-                              onClick={() =>
-                                void cancelRequest(request.id)
-                              }
+                              onClick={() => void cancelRequest(request.id)}
                               className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {actionLoading === request.id
@@ -842,7 +812,8 @@ export default function GuestRequestsPage() {
                 {displayedRequests.length}
               </span>{" "}
               requests
-            </p><p className="text-xs text-slate-400">
+            </p>
+            <p className="text-xs text-slate-400">
               {activeTab === "ACTIVE"
                 ? "Active requests"
                 : "Request history"}
