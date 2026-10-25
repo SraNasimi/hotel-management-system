@@ -1,11 +1,13 @@
 from django.db import models
+from django.core.exceptions import ValidationError
+
 from guests.models import Guest
 from rooms.models import Room
-from django.core.exceptions import ValidationError
 from housekeeping.models import HousekeepingTask
 from notifications.models import Notification
 from notifications.services import notify_managers_and_reception
 from hotel_timeline.utils import create_timeline_event
+
 
 class Reservation(models.Model):
 
@@ -19,13 +21,13 @@ class Reservation(models.Model):
     guest = models.ForeignKey(
         Guest,
         on_delete=models.CASCADE,
-        related_name="reservations"
+        related_name="reservations",
     )
 
     room = models.ForeignKey(
         Room,
         on_delete=models.PROTECT,
-        related_name="reservations"
+        related_name="reservations",
     )
 
     check_in = models.DateField()
@@ -33,21 +35,17 @@ class Reservation(models.Model):
 
     number_of_guests = models.PositiveIntegerField(default=1)
 
-    total_amount = models.PositiveIntegerField(
-        default=0
-    )
+    total_amount = models.PositiveIntegerField(default=0)
 
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
-        default=Status.PENDING
+        default=Status.PENDING,
     )
 
     notes = models.TextField(blank=True)
 
-    created_at = models.DateTimeField(
-        auto_now_add=True
-    )
+    created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return f"{self.guest} - Room {self.room.number}"
@@ -82,10 +80,13 @@ class Reservation(models.Model):
             room=self.room,
             check_in__lt=self.check_out,
             check_out__gt=self.check_in,
+            status__in=[
+                self.Status.PENDING,
+                self.Status.CONFIRMED,
+                self.Status.CHECKED_IN,
+            ],
         ).exclude(
             pk=self.pk
-        ).exclude(
-            status=self.Status.CANCELLED
         )
 
         if overlapping_reservations.exists():
@@ -93,7 +94,7 @@ class Reservation(models.Model):
                 "This room is already reserved for the selected dates."
             )
 
-    def check_in_guest(self,actor=None):
+    def check_in_guest(self, actor=None):
         if self.status != self.Status.CONFIRMED:
             raise ValidationError(
                 "Only confirmed reservations can be checked in."
@@ -107,20 +108,25 @@ class Reservation(models.Model):
 
         notify_managers_and_reception(
             title="Guest Check-in",
-            message=f"{self.guest} has checked in to Room {self.room.number}.",
+            message=(
+                f"{self.guest} has checked in "
+                f"to Room {self.room.number}."
+            ),
             notification_type=Notification.NotificationType.GENERAL,
         )
 
         create_timeline_event(
             title="Guest Check-in",
-            description=f"{self.guest} checked in to Room {self.room.number}.",
+            description=(
+                f"{self.guest} checked in "
+                f"to Room {self.room.number}."
+            ),
             event_type="CHECK_IN",
             room_number=self.room.number,
             actor=actor,
         )
 
-
-    def check_out_guest(self,actor=None):
+    def check_out_guest(self, actor=None):
         if self.status != self.Status.CHECKED_IN:
             raise ValidationError(
                 "Only checked-in reservations can be checked out."
@@ -137,12 +143,15 @@ class Reservation(models.Model):
             status=HousekeepingTask.Status.PENDING,
             defaults={
                 "notes": "Room cleaning required after guest check-out."
-            }
+            },
         )
 
         create_timeline_event(
             title="Guest Check-out",
-            description=f"{self.guest} checked out from Room {self.room.number}.",
+            description=(
+                f"{self.guest} checked out "
+                f"from Room {self.room.number}."
+            ),
             event_type="CHECK_OUT",
             room_number=self.room.number,
             actor=actor,

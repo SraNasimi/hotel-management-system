@@ -1,10 +1,15 @@
+
+import secrets
+
 from django.db import models
 from guests.models import Guest
 from rooms.models import Room
 from users.models import User
+from reservations.models import Reservation
 from notifications.models import Notification
 from notifications.services import notify_managers_and_reception
 from hotel_timeline.utils import create_timeline_event
+
 
 class GuestRequest(models.Model):
 
@@ -30,18 +35,26 @@ class GuestRequest(models.Model):
     guest = models.ForeignKey(
         Guest,
         on_delete=models.CASCADE,
-        related_name="requests"
+        related_name="requests",
     )
 
     room = models.ForeignKey(
         Room,
         on_delete=models.CASCADE,
-        related_name="guest_requests"
+        related_name="guest_requests",
+    )
+
+    reservation = models.ForeignKey(
+        Reservation,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="guest_requests",
     )
 
     request_type = models.CharField(
         max_length=20,
-        choices=RequestType.choices
+        choices=RequestType.choices,
     )
 
     description = models.TextField()
@@ -49,13 +62,13 @@ class GuestRequest(models.Model):
     priority = models.CharField(
         max_length=20,
         choices=Priority.choices,
-        default=Priority.MEDIUM
+        default=Priority.MEDIUM,
     )
 
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
-        default=Status.PENDING
+        default=Status.PENDING,
     )
 
     assigned_to = models.ForeignKey(
@@ -63,16 +76,23 @@ class GuestRequest(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="guest_requests"
+        related_name="guest_requests",
     )
 
-    created_at = models.DateTimeField(
-        auto_now_add=True
+    tracking_code = models.CharField(
+        max_length=32,
+        unique=True,
+        null=True,
+        blank=True,
+        db_index=True,
+        editable=False,
     )
+
+    created_at = models.DateTimeField(auto_now_add=True)
 
     completed_at = models.DateTimeField(
         null=True,
-        blank=True
+        blank=True,
     )
 
     def __str__(self):
@@ -80,6 +100,20 @@ class GuestRequest(models.Model):
 
     def save(self, *args, **kwargs):
         is_new = self.pk is None
+
+        if not self.tracking_code:
+            for _ in range(5):
+                candidate = secrets.token_urlsafe(18)
+
+                if not GuestRequest.objects.filter(
+                    tracking_code=candidate
+                ).exists():
+                    self.tracking_code = candidate
+                    break
+            else:
+                raise RuntimeError(
+                    "Could not generate a unique guest request tracking code."
+                )
 
         super().save(*args, **kwargs)
 
@@ -89,7 +123,10 @@ class GuestRequest(models.Model):
         ]:
             notify_managers_and_reception(
                 title="Guest Request Alert",
-                message=f"Guest request from {self.guest} in Room {self.room.number}: {self.description}",
+                message=(
+                    f"Guest request from {self.guest} "
+                    f"in Room {self.room.number}: {self.description}"
+                ),
                 notification_type=Notification.NotificationType.GENERAL,
             )
 

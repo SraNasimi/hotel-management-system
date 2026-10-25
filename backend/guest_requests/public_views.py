@@ -1,4 +1,3 @@
-
 from django.db import transaction
 from django.utils import timezone
 
@@ -22,6 +21,28 @@ class PublicGuestRequestSerializer(serializers.Serializer):
         max_length=2000,
         trim_whitespace=True,
     )
+
+
+class GuestRequestTrackingSerializer(serializers.ModelSerializer):
+    request_type_display = serializers.CharField(
+        source="get_request_type_display",
+        read_only=True,
+    )
+    status_display = serializers.CharField(
+        source="get_status_display",
+        read_only=True,
+    )
+
+    class Meta:
+        model = GuestRequest
+        fields = [
+            "tracking_code",
+            "request_type_display",
+            "description",
+            "status_display",
+            "created_at",
+            "completed_at",
+        ]
 
 
 class PublicGuestRequestView(APIView):
@@ -88,6 +109,7 @@ class PublicGuestRequestView(APIView):
             guest_request = GuestRequest.objects.create(
                 guest=reservation.guest,
                 room=room,
+                reservation=reservation,
                 request_type=request_type,
                 description=description,
                 priority=GuestRequest.Priority.MEDIUM,
@@ -97,6 +119,50 @@ class PublicGuestRequestView(APIView):
             {
                 "detail": "Your request has been submitted.",
                 "request_id": guest_request.id,
+                "tracking_code": guest_request.tracking_code,
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class PublicGuestRequestTrackingView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AnonRateThrottle]
+
+    def get(self, request, tracking_code=None, *args, **kwargs):
+        code = tracking_code or request.query_params.get("tracking_code")
+
+        if not code:
+            return Response(
+                {"detail": "Tracking code is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        today = timezone.localdate()
+
+        guest_request = (
+            GuestRequest.objects.select_related("reservation")
+            .filter(
+                tracking_code=code,
+                reservation__isnull=False,
+                reservation__status=Reservation.Status.CHECKED_IN,
+                reservation__check_in__lte=today,
+                reservation__check_out__gt=today,
+            )
+            .first()
+        )
+
+        if guest_request is None:
+            return Response(
+                {
+                    "detail": (
+                        "Request not found or the stay is no longer active."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        result = GuestRequestTrackingSerializer(guest_request)
+
+        return Response(result.data, status=status.HTTP_200_OK)
