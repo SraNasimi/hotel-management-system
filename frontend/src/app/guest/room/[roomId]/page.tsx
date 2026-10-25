@@ -3,8 +3,7 @@
 
 import { useParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+import { getApiBaseUrl } from "@/lib/apiBaseUrl";
 
 const REQUEST_TYPES = [
   { value: "SUPPLIES", label: "Supplies" },
@@ -42,7 +41,16 @@ export default function GuestRoomRequestPage() {
       return;
     }
 
-    if (!API_URL) {
+    if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
+      setError("Invalid room link. Please scan the QR code again.");
+      return;
+    }
+
+    let apiUrl: string;
+
+    try {
+      apiUrl = getApiBaseUrl();
+    } catch {
       setError("The service is not configured. Please contact reception.");
       return;
     }
@@ -51,7 +59,7 @@ export default function GuestRoomRequestPage() {
 
     try {
       const response = await fetch(
-        `${API_URL}/public-guest-requests/`,
+        `${apiUrl}/public-guest-requests/`,
         {
           method: "POST",
           headers: {
@@ -76,8 +84,11 @@ export default function GuestRoomRequestPage() {
       }
 
       setSuccess(
-        data?.detail || "Your request has been submitted successfully."
+        typeof data?.detail === "string"
+          ? data.detail
+          : "Your request has been submitted successfully."
       );
+
       setDescription("");
     } catch (err) {
       setError(

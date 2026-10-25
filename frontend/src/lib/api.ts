@@ -1,32 +1,25 @@
-﻿const API_URL = process.env.NEXT_PUBLIC_API_URL;
+﻿
+import { getApiBaseUrl } from "@/lib/apiBaseUrl";
 
 function getErrorMessage(errorData: unknown): string {
   if (typeof errorData === "string" && errorData.trim()) {
     return errorData;
   }
 
-  if (
-    !errorData ||
-    typeof errorData !== "object"
-  ) {
+  if (!errorData || typeof errorData !== "object") {
     return "An unexpected error occurred.";
   }
 
   const data = errorData as Record<string, unknown>;
 
-  // Prefer the API's general error message.
   if (typeof data.detail === "string" && data.detail.trim()) {
     return data.detail;
   }
 
-  if (
-    typeof data.message === "string" &&
-    data.message.trim()
-  ) {
+  if (typeof data.message === "string" && data.message.trim()) {
     return data.message;
   }
 
-  // Handle common Django REST Framework validation errors.
   const preferredKeys = [
     "non_field_errors",
     "quantity",
@@ -47,7 +40,6 @@ function getErrorMessage(errorData: unknown): string {
     }
   }
 
-  // Handle validation errors for other fields too.
   for (const value of Object.values(data)) {
     if (Array.isArray(value) && value.length > 0) {
       return String(value[0]);
@@ -65,6 +57,8 @@ export async function apiFetch(
   endpoint: string,
   options: RequestInit = {}
 ) {
+  const API_URL = getApiBaseUrl();
+
   const token =
     typeof window !== "undefined"
       ? localStorage.getItem("access_token")
@@ -78,10 +72,7 @@ export async function apiFetch(
     }
 
     if (accessToken) {
-      headers.set(
-        "Authorization",
-        `Bearer ${accessToken}`
-      );
+      headers.set("Authorization", `Bearer ${accessToken}`);
     }
 
     return headers;
@@ -122,13 +113,10 @@ export async function apiFetch(
             refreshData.access
           );
 
-          response = await fetch(
-            `${API_URL}${endpoint}`,
-            {
-              ...options,
-              headers: makeHeaders(refreshData.access),
-            }
-          );
+          response = await fetch(`${API_URL}${endpoint}`, {
+            ...options,
+            headers: makeHeaders(refreshData.access),
+          });
         } else {
           localStorage.removeItem("access_token");
           localStorage.removeItem("refresh_token");
