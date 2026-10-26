@@ -1,6 +1,13 @@
 from rest_framework import serializers
 
-from .models import Asset, AssetHistory
+from users.models import User
+from .models import (
+    Asset,
+    AssetHistory,
+    PreventiveMaintenancePlan,
+    PreventiveMaintenanceRecord,
+)
+
 
 class AssetSerializer(serializers.ModelSerializer):
     room_number = serializers.SerializerMethodField()
@@ -30,10 +37,11 @@ class AssetSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["created_at", "updated_at"]
 
+
 class AssetHistorySerializer(serializers.ModelSerializer):
     asset_code = serializers.CharField(
-    source="asset.code",
-    read_only=True,
+        source="asset.code",
+        read_only=True,
     )
 
     class Meta:
@@ -50,3 +58,170 @@ class AssetHistorySerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["performed_by", "created_at"]
+
+
+class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
+    asset_code = serializers.CharField(source="asset.code", read_only=True)
+    asset_name = serializers.CharField(source="asset.name", read_only=True)
+    assigned_to_name = serializers.SerializerMethodField()
+    created_by_name = serializers.SerializerMethodField()
+    is_overdue = serializers.SerializerMethodField()
+
+    def get_assigned_to_name(self, obj):
+        if not obj.assigned_to:
+            return None
+        return (
+            obj.assigned_to.get_full_name()
+            or obj.assigned_to.username
+        )
+
+    def get_created_by_name(self, obj):
+        if not obj.created_by:
+            return None
+        return (
+            obj.created_by.get_full_name()
+            or obj.created_by.username
+        )
+
+    def get_is_overdue(self, obj):
+        from django.utils import timezone
+        return obj.is_active and obj.next_due_date < timezone.localdate()
+
+    def validate_interval_days(self, value):
+        if value < 1:
+            raise serializers.ValidationError(
+                "Service interval must be at least one day."
+            )
+        return value
+
+    def validate_assigned_to(self, user):
+        if user is not None:
+            if user.role != User.Role.MAINTENANCE:
+                raise serializers.ValidationError(
+                    "Assigned user must be a maintenance employee."
+                )
+            if not user.is_active:
+                raise serializers.ValidationError(
+                    "Selected employee is inactive."
+                )
+        return user
+
+    def validate(self, attrs):
+        instance = getattr(self, "instance", None)
+        asset = attrs.get(
+            "asset",
+            instance.asset if instance else None,
+        )
+        next_due_date = attrs.get(
+            "next_due_date",
+            instance.next_due_date if instance else None,
+        )
+        last_service_date = attrs.get(
+            "last_service_date",
+            instance.last_service_date if instance else None,
+        )
+
+        if (
+            last_service_date
+            and next_due_date
+            and next_due_date <= last_service_date
+        ):
+            raise serializers.ValidationError({
+                "next_due_date": (
+                    "Next due date must be after the last service date."
+                )
+            })
+
+        if asset and asset.status == Asset.Status.RETIRED:
+            raise serializers.ValidationError({
+                "asset": "Preventive maintenance cannot be planned for a retired asset."
+            })
+
+        return attrs
+
+    class Meta:
+        model = PreventiveMaintenancePlan
+        fields = [
+            "id",
+            "asset",
+            "asset_code",
+            "asset_name",
+            "title",
+            "description",
+            "interval_days",
+            "last_service_date",
+            "next_due_date",
+            "assigned_to",
+            "assigned_to_name",
+            "is_active",
+            "is_overdue",
+            "created_by",
+            "created_by_name",
+            "last_generated_due_date",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "created_by",
+            "last_generated_due_date",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class PreventiveMaintenanceRecordSerializer(serializers.ModelSerializer):
+    asset_code = serializers.CharField(source="asset.code", read_only=True)
+    asset_name = serializers.CharField(source="asset.name", read_only=True)
+    plan_title = serializers.CharField(
+        source="plan.title",
+        read_only=True,
+        default=None,
+    )
+    performed_by_name = serializers.SerializerMethodField()
+
+    def get_performed_by_name(self, obj):
+        if not obj.performed_by:
+            return None
+        return (
+            obj.performed_by.get_full_name()
+            or obj.performed_by.username
+        )
+
+    def validate_cost(self, value):
+        if value < 0:
+            raise serializers.ValidationError(
+                "Service cost cannot be negative."
+            )
+        return value
+
+    def validate(self, attrs):
+        plan = attrs.get("plan")
+        asset = attrs.get("asset")
+
+        if plan and asset and plan.asset_id != asset.id:
+            raise serializers.ValidationError({
+                "asset": "The selected asset must match the plan's asset."
+            })
+
+        return attrs
+
+    class Meta:
+        model = PreventiveMaintenanceRecord
+        fields = [
+            "id",
+            "plan",
+            "plan_title",
+            "asset",
+            "asset_code",
+            "asset_name",
+            "serviced_on",
+            "performed_by",
+            "performed_by_name",
+            "description",
+            "cost",
+            "created_at",
+        ]
+        read_only_fields = [
+            "performed_by",
+            "created_at",
+        ]

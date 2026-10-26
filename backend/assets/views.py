@@ -1,21 +1,38 @@
-from django.db import transaction
+from datetime import timedelta
 
-from rest_framework import viewsets
+from django.db import transaction
+from django.utils import timezone
+
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission
+from rest_framework.response import Response
 
 from rooms.services import refresh_room_status
 from maintenance.models import MaintenanceTicket
+from notifications.models import Notification
+from notifications.services import notify_user
+from expenses.models import Expense
 
-from .models import Asset, AssetHistory
-from .serializers import AssetSerializer, AssetHistorySerializer
+from .models import (
+    Asset,
+    AssetHistory,
+    PreventiveMaintenancePlan,
+    PreventiveMaintenanceRecord,
+)
+from .serializers import (
+    AssetSerializer,
+    AssetHistorySerializer,
+    PreventiveMaintenancePlanSerializer,
+    PreventiveMaintenanceRecordSerializer,
+)
 
 
 class IsManagerOrMaintenanceReadOnly(BasePermission):
     """
-    Managers can perform all asset operations.
-    Reception and maintenance employees can only read assets
-    and asset history.
+    Managers can manage assets.
+    Reception and maintenance staff can read assets and history.
     """
 
     def has_permission(self, request, view):
@@ -61,7 +78,6 @@ class AssetViewSet(viewsets.ModelViewSet):
 
         asset = serializer.save()
 
-        # Record asset movement.
         if old_room != asset.room:
             AssetHistory.objects.create(
                 asset=asset,
@@ -72,7 +88,6 @@ class AssetViewSet(viewsets.ModelViewSet):
                 performed_by=self.request.user,
             )
 
-        # Record status changes.
         if old_status != asset.status:
             AssetHistory.objects.create(
                 asset=asset,
@@ -84,8 +99,6 @@ class AssetViewSet(viewsets.ModelViewSet):
                 performed_by=self.request.user,
             )
 
-        # Automatically create a maintenance ticket when the asset
-        # transitions into UNDER_MAINTENANCE.
         if (
             old_status != Asset.Status.UNDER_MAINTENANCE
             and asset.status == Asset.Status.UNDER_MAINTENANCE
@@ -120,7 +133,8 @@ class AssetViewSet(viewsets.ModelViewSet):
                         .first()
                     )
 
-                ticket = MaintenanceTicket(room=asset.room,
+                ticket = MaintenanceTicket(
+                    room=asset.room,
                     asset=asset,
                     skill=skill,
                     reported_by=self.request.user,
@@ -133,28 +147,19 @@ class AssetViewSet(viewsets.ModelViewSet):
                     priority=MaintenanceTicket.Priority.HIGH,
                     status=MaintenanceTicket.Status.OPEN,
                 )
-
                 ticket.save(actor=self.request.user)
 
-                # Notify the assigned maintenance employee.
                 if assigned_employee:
-                    from notifications.models import Notification
-                    from notifications.services import notify_user
-
                     notify_user(
                         title="Maintenance Assignment",
                         message=(
                             f"Maintenance ticket assigned to you: "
-                            f"{ticket.title} — "
-                            f"Room {asset.room.number}"
+                            f"{ticket.title} — Room {asset.room.number}"
                         ),
-                        notification_type=(
-                            Notification.NotificationType.MAINTENANCE
-                        ),
+                        notification_type=Notification.NotificationType.MAINTENANCE,
                         user=assigned_employee,
                     )
 
-        # Keep room status synchronized.
         if old_room:
             refresh_room_status(old_room)
 
@@ -190,3 +195,207 @@ class AssetHistoryViewSet(viewsets.ReadOnlyModelViewSet):
 
     serializer_class = AssetHistorySerializer
     permission_classes = [IsManagerOrMaintenanceReadOnly]
+
+
+class PreventiveMaintenancePlanPermission(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+
+        if not user or not user.is_authenticated:
+            return False
+
+        if user.role == "MANAGER":
+            return True
+
+        if user.role == "MAINTENANCE":
+            return view.action in {
+                "list",
+                "retrieve",
+                "upcoming",
+                "overdue",
+                "record_service",
+            }
+
+        return False
+
+
+class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
+    serializer_class = PreventiveMaintenancePlanSerializer
+    permission_classes = [PreventiveMaintenancePlanPermission]
+
+    def get_queryset(self):
+        queryset = PreventiveMaintenancePlan.objects.select_related(
+            "asset",
+            "assigned_to",
+            "created_by",
+        ).order_by("next_due_date", "id")
+
+        user = self.request.user
+
+        if user.role == "MAINTENANCE":
+            queryset = queryset.filter(assigned_to=user)
+
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    @action(detail=False, methods=["get"])
+    def upcoming(self, request):
+        today = timezone.localdate()
+        end_date = today + timedelta(days=30)
+
+        plans = self.get_queryset().filter(
+            is_active=True,
+            next_due_date__gte=today,
+            next_due_date__lte=end_date,
+        )
+
+        return Response(
+            self.get_serializer(plans, many=True).data
+        )
+
+    @action(detail=False, methods=["get"])
+    def overdue(self, request):
+        today = timezone.localdate()
+
+        plans = self.get_queryset().filter(
+            is_active=True,
+            next_due_date__lt=today,
+        )
+
+        return Response(
+            self.get_serializer(plans, many=True).data
+        )
+
+
+    @action(detail=True, methods=["post"], url_path="record-service")
+    @transaction.atomic
+    def record_service(self, request, pk=None):
+        plan = self.get_object()
+
+        plan = (
+            PreventiveMaintenancePlan.objects
+            .select_for_update()
+            .select_related("asset")
+            .get(pk=plan.pk)
+        )
+
+        if not plan.is_active:
+            return Response(
+                {"detail": "This maintenance plan is inactive."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        service_date = timezone.localdate()
+        description = request.data.get("description", "")
+        cost = request.data.get("cost", 0)
+
+        record_data = {
+            "plan": plan.pk,
+            "asset": plan.asset_id,
+            "serviced_on": service_date,
+            "description": description,
+            "cost": cost,
+        }
+
+        record_serializer = PreventiveMaintenanceRecordSerializer(
+            data=record_data,
+            context={"request": request},
+        )
+        record_serializer.is_valid(raise_exception=True)
+
+        record = record_serializer.save(
+            performed_by=request.user,
+        )
+
+        expense = Expense.objects.create(
+            title=f"Preventive Maintenance: {plan.title}",
+            category=Expense.Category.MAINTENANCE,
+            amount=record.cost,
+            description=(
+                f"Asset: {plan.asset.code} - {plan.asset.name}\n"
+                f"Plan: {plan.title}\n"
+                f"Service description: {record.description}"
+            ),
+            payment_method=Expense.PaymentMethod.CARD,
+            expense_date=service_date,
+            recorded_by=request.user,
+        )
+
+        record.expense = expense
+        record.save(update_fields=["expense"])
+
+        plan.last_service_date = service_date
+        plan.next_due_date = service_date + timedelta(
+            days=plan.interval_days
+        )
+        plan.last_generated_due_date = plan.next_due_date
+
+        plan.save(
+            update_fields=[
+                "last_service_date",
+                "next_due_date",
+                "last_generated_due_date",
+                "updated_at",
+            ]
+        )
+
+        AssetHistory.objects.create(
+            asset=plan.asset,
+            action="PREVENTIVE_SERVICE",
+            description=(
+                f"Preventive service '{plan.title}' completed "
+                f"on {service_date}."
+            ),
+            performed_by=request.user,
+        )
+
+        return Response(
+            {
+                "plan": self.get_serializer(plan).data,
+                "record": PreventiveMaintenanceRecordSerializer(
+                    record,
+                    context={"request": request},
+                ).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+class PreventiveMaintenanceRecordPermission(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+
+        if not user or not user.is_authenticated:
+            return False
+
+        if user.role == "MANAGER":
+            return True
+
+        if user.role == "MAINTENANCE":
+            return view.action in {"list", "retrieve"}
+
+        return False
+
+
+class PreventiveMaintenanceRecordViewSet(
+    viewsets.ReadOnlyModelViewSet
+):
+    serializer_class = PreventiveMaintenanceRecordSerializer
+    permission_classes = [PreventiveMaintenanceRecordPermission]
+
+    def get_queryset(self):
+        queryset = PreventiveMaintenanceRecord.objects.select_related(
+            "plan",
+            "asset",
+            "performed_by",
+        ).order_by("-serviced_on", "-id")
+
+        user = self.request.user
+
+        if user.role == "MAINTENANCE":
+            queryset = queryset.filter(
+                plan__assigned_to=user
+            )
+
+        return queryset

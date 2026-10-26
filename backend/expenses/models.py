@@ -1,4 +1,6 @@
+
 from django.db import models
+from django.core.validators import MinValueValidator
 from users.models import User
 from hotel_timeline.utils import create_timeline_event
 
@@ -27,7 +29,11 @@ class Expense(models.Model):
         choices=Category.choices
     )
 
-    amount = models.PositiveIntegerField()
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(0)],
+    )
 
     description = models.TextField(
         blank=True
@@ -45,6 +51,7 @@ class Expense(models.Model):
         User,
         on_delete=models.SET_NULL,
         null=True,
+        blank=True,
         related_name="recorded_expenses"
     )
 
@@ -63,7 +70,10 @@ class Expense(models.Model):
         if is_new:
             create_timeline_event(
                 title="Expense Recorded",
-                description=f"Expense '{self.title}' of {self.amount} was recorded.",
+                description=(
+                    f"Expense '{self.title}' "
+                    f"of {self.amount} was recorded."
+                ),
                 event_type="EXPENSE",
                 actor=self.recorded_by,
             )

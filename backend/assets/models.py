@@ -1,6 +1,7 @@
 from django.db import models
 from rooms.models import Room
 from users.models import User, MaintenanceSkill
+from django.core.validators import MinValueValidator
 
 class Asset(models.Model):
     class AssetType(models.TextChoices):
@@ -94,3 +95,102 @@ class AssetHistory(models.Model):
 
 def __str__(self):
         return f"{self.asset.code} - {self.action}"
+
+class PreventiveMaintenancePlan(models.Model):
+    asset = models.ForeignKey(
+        Asset,
+        on_delete=models.PROTECT,
+        related_name="preventive_maintenance_plans",
+    )
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+
+    interval_days = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)],
+    )
+
+    last_service_date = models.DateField(
+        null=True,
+        blank=True,
+    )
+    next_due_date = models.DateField()
+
+    assigned_to = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="preventive_maintenance_plans",
+    )
+
+    is_active = models.BooleanField(default=True)
+
+    last_generated_due_date = models.DateField(
+        null=True,
+        blank=True,
+    )
+
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_preventive_maintenance_plans",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["next_due_date", "id"]
+
+    def __str__(self):
+        return f"{self.asset.code} - {self.title}"
+
+
+class PreventiveMaintenanceRecord(models.Model):
+    plan = models.ForeignKey(
+        PreventiveMaintenancePlan,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="service_records",
+    )
+
+    asset = models.ForeignKey(
+        Asset,
+        on_delete=models.PROTECT,
+        related_name="preventive_maintenance_records",
+    )
+
+    serviced_on = models.DateField()
+    performed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="preventive_maintenance_records",
+    )
+
+    description = models.TextField(blank=True)
+    cost = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
+
+    expense = models.OneToOneField(
+        "expenses.Expense",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="preventive_maintenance_record",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-serviced_on", "-id"]
+
+    def __str__(self):
+        return f"{self.asset.code} - Service on {self.serviced_on}"
