@@ -1,12 +1,14 @@
-from .models import FoodItem
+
+from django.utils import timezone
+
+from .models import FoodStock
 from notifications.models import Notification
-from notifications.services import notify_managers
 from users.models import User
 from hotel_timeline.utils import create_timeline_event
 
 
 def create_expiry_notifications():
-    food_items = FoodItem.objects.all()
+    today = timezone.now().date()
 
     recipients = User.objects.filter(
         role__in=[
@@ -16,12 +18,14 @@ def create_expiry_notifications():
         is_active=True,
     )
 
-    for food in food_items:
-        if not food.is_expiring_soon():
+    for stock in FoodStock.objects.select_related(
+        "item",
+        "item__food",
+    ).all():
+        if not stock.is_expiring_soon():
             continue
 
-        message = f"{food.name} is expiring soon."
-
+        message = f"{stock.item.food.name} is expiring soon."
         notification_created = False
 
         for user in recipients:

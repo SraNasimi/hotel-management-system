@@ -1,3 +1,539 @@
-from django.test import TestCase
 
-# Create your tests here.
+from datetime import timedelta
+
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from users.models import User
+from .models import Notification
+from .services import (
+    notify_managers,
+    notify_housekeeping,
+    notify_managers_and_reception,
+    notify_user,
+    notify_managers_and_inventory,
+)
+
+
+class NotificationModelTests(TestCase):
+
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
+    # بررسی ایجاد نوتیفیکیشن با مقادیر پیش‌فرض
+    def test_notification_default_values(self):
+        notification = Notification.objects.create(
+            recipient=self.manager,
+            title="Test notification",
+            message="Test message",
+        )
+
+        self.assertEqual(
+            notification.notification_type,
+            Notification.NotificationType.GENERAL,
+        )
+        self.assertFalse(notification.is_read)
+
+    # بررسی نمایش عنوان نوتیفیکیشن به‌صورت رشته
+    def test_notification_string_representation(self):
+        notification = Notification.objects.create(
+            recipient=self.manager,
+            title="Low stock alert",
+            message="Stock is low",
+        )
+
+        self.assertEqual(str(notification), "Low stock alert")
+
+    # بررسی امکان ایجاد نوتیفیکیشن با انواع معتبر
+    def test_notification_types(self):
+        for notification_type, _ in Notification.NotificationType.choices:
+            with self.subTest(notification_type=notification_type):
+                notification = Notification.objects.create(
+                    recipient=self.manager,
+                    title=f"Test {notification_type}",
+                    message="Test message",
+                    notification_type=notification_type,
+                )
+                self.assertEqual(
+                    notification.notification_type,
+                    notification_type,
+                )
+
+    # بررسی حذف نوتیفیکیشن‌های کاربر پس از حذف خود کاربر
+    def test_notifications_deleted_with_recipient(self):
+        Notification.objects.create(
+            recipient=self.manager,
+            title="Test",
+            message="Test message",
+        )
+
+        self.manager.delete()
+
+        self.assertEqual(Notification.objects.count(), 0)
+
+
+class NotificationServiceTests(TestCase):
+
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+        self.reception = User.objects.create_user(
+            username="reception",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+        )
+        self.housekeeping = User.objects.create_user(
+            username="housekeeping",
+            password="TestPass123!",
+            role=User.Role.HOUSEKEEPING,
+        )
+        self.inventory = User.objects.create_user(
+            username="inventory",
+            password="TestPass123!",
+            role=User.Role.INVENTORY,
+        )
+        self.maintenance = User.objects.create_user(
+            username="maintenance",
+            password="TestPass123!",
+            role=User.Role.MAINTENANCE,
+        )
+
+    # بررسی ارسال نوتیفیکیشن به تمام مدیران
+    def test_notify_managers(self):
+        second_manager = User.objects.create_user(
+            username="manager2",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
+        notify_managers(
+            "Alert",
+            "Manager alert",
+            Notification.NotificationType.GENERAL,
+        )
+
+        notifications = Notification.objects.filter(title="Alert")
+
+        self.assertEqual(notifications.count(), 2)
+        self.assertSetEqual(
+            set(notifications.values_list("recipient_id", flat=True)),
+            {self.manager.id, second_manager.id},
+        )
+
+    # بررسی ارسال نوتیفیکیشن فقط به کارکنان خانه‌داری
+    def test_notify_housekeeping(self):
+        notify_housekeeping(
+            "Cleaning task",
+            "Room needs cleaning",
+            Notification.NotificationType.HOUSEKEEPING,
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.housekeeping
+            ).count(),
+            1,
+        )
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=self.manager,
+                title="Cleaning task",
+            ).exists()
+        )
+
+    # بررسی ارسال نوتیفیکیشن به مدیران و پذیرش
+    def test_notify_managers_and_reception(self):
+        notify_managers_and_reception(
+            "Reservation",
+            "Reservation update",
+            Notification.NotificationType.GENERAL,
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(title="Reservation").count(),
+            2,
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.manager,
+                title="Reservation",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.reception,
+                title="Reservation",
+            ).exists()
+        )
+
+    # بررسی ارسال نوتیفیکیشن به یک کاربر مشخص
+    def test_notify_user(self):
+        notify_user(
+            "Personal alert",
+            "This is for one user",
+            Notification.NotificationType.GENERAL,
+            self.maintenance,
+        )
+
+        self.assertEqual(Notification.objects.count(), 1)
+        self.assertEqual(
+            Notification.objects.get().recipient,
+            self.maintenance,
+        )
+
+    # بررسی ارسال نوتیفیکیشن به مدیران و کارکنان انبار
+    def test_notify_managers_and_inventory(self):
+        notify_managers_and_inventory(
+            "Stock alert",
+            "Inventory needs attention",
+            Notification.NotificationType.LOW_STOCK,
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(title="Stock alert").count(),
+            2,
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.manager,
+                title="Stock alert",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.inventory,
+                title="Stock alert",
+            ).exists()
+        )
+
+    # بررسی اینکه سرویس مدیران به کاربران سایر نقش‌ها نوتیفیکیشن نمی‌دهد
+    def test_notify_managers_excludes_other_roles(self):
+        notify_managers(
+            "Manager only",
+            "Manager message",
+            Notification.NotificationType.GENERAL,
+        )
+
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=self.reception,
+                title="Manager only",
+            ).exists()
+        )
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=self.inventory,
+                title="Manager only",
+            ).exists()
+        )
+
+
+class NotificationAPITests(TestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+
+        self.manager = User.objects.create_user(
+            username="manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+        self.other_user = User.objects.create_user(
+            username="reception",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+        )
+
+        self.notification = Notification.objects.create(
+            recipient=self.manager,
+            title="Test notification",
+            message="Test message",
+        )
+
+        self.list_url = reverse("notification-list")
+        self.detail_url = reverse(
+            "notification-detail",
+            kwargs={"pk": self.notification.pk},
+        )
+        self.unread_count_url = reverse("notification-unread-count")
+        self.mark_all_read_url = reverse(
+            "notification-mark-all-as-read"
+        )
+        self.mark_read_url = reverse(
+            "notification-mark-as-read",
+            kwargs={"pk": self.notification.pk},
+        )
+
+    # بررسی جلوگیری از دسترسی کاربران ناشناس به فهرست نوتیفیکیشن‌ها
+    def test_unauthenticated_user_cannot_list_notifications(self):
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # بررسی جلوگیری از دسترسی کاربران ناشناس به شمارش نوتیفیکیشن‌ها
+    def test_unauthenticated_user_cannot_get_unread_count(self):
+        response = self.client.get(self.unread_count_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # بررسی نمایش فقط نوتیفیکیشن‌های متعلق به کاربر واردشده
+    def test_user_sees_only_own_notifications(self):
+        Notification.objects.create(
+            recipient=self.other_user,
+            title="Other user's notification",
+            message="Private message",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        results = response.data["results"]
+        self.assertEqual(len(results), 1)
+        self.assertEqual(
+            results[0]["id"],
+            self.notification.id,
+        )
+
+    # بررسی نمایش جزئیات نوتیفیکیشن متعلق به کاربر
+    def test_user_can_retrieve_own_notification(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["id"],
+            self.notification.id,
+        )
+
+    # بررسی جلوگیری از مشاهده نوتیفیکیشن متعلق به کاربر دیگر
+    def test_user_cannot_retrieve_another_users_notification(self):
+        self.client.force_authenticate(user=self.other_user)
+
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    # بررسی شمارش صحیح نوتیفیکیشن‌های خوانده‌نشده
+    def test_unread_count(self):
+        Notification.objects.create(
+            recipient=self.manager,
+            title="Second notification",
+            message="Unread",
+        )
+        Notification.objects.create(
+            recipient=self.manager,
+            title="Read notification",
+            message="Already read",
+            is_read=True,
+        )
+        Notification.objects.create(
+            recipient=self.other_user,
+            title="Other notification",
+            message="Other user",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.get(self.unread_count_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+
+    # بررسی علامت‌گذاری یک نوتیفیکیشن به‌عنوان خوانده‌شده
+    def test_mark_notification_as_read(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(self.mark_read_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.notification.refresh_from_db()
+        self.assertTrue(self.notification.is_read)
+        self.assertTrue(response.data["is_read"])
+
+    # بررسی اینکه کاربر نمی‌تواند نوتیفیکیشن شخص دیگری را بخوانده علامت بزند
+    def test_cannot_mark_another_users_notification_as_read(self):
+        self.client.force_authenticate(user=self.other_user)
+
+        response = self.client.post(self.mark_read_url)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+        self.notification.refresh_from_db()
+        self.assertFalse(self.notification.is_read)
+
+    # بررسی علامت‌گذاری همه نوتیفیکیشن‌های خوانده‌نشده کاربر
+    def test_mark_all_notifications_as_read(self):
+        second_notification = Notification.objects.create(
+            recipient=self.manager,
+            title="Second notification",
+            message="Unread",
+        )
+        other_notification = Notification.objects.create(
+            recipient=self.other_user,
+            title="Other notification",
+            message="Must remain unread",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(self.mark_all_read_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["detail"],
+            "All notifications marked as read.",
+        )
+
+        self.notification.refresh_from_db()
+        second_notification.refresh_from_db()
+        other_notification.refresh_from_db()
+
+        self.assertTrue(self.notification.is_read)
+        self.assertTrue(second_notification.is_read)
+        self.assertFalse(other_notification.is_read)
+
+    # بررسی اینکه درخواست خواندن همه نوتیفیکیشن‌ها شمارش خوانده‌نشده‌ها را صفر می‌کند
+    def test_unread_count_becomes_zero_after_mark_all_read(self):
+        Notification.objects.create(
+            recipient=self.manager,
+            title="Another unread notification",
+            message="Unread",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+        self.client.post(self.mark_all_read_url)
+
+        response = self.client.get(self.unread_count_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 0)
+
+    # بررسی جلوگیری از تغییر نوتیفیکیشن از طریق درخواست PUT
+    def test_notification_cannot_be_updated_with_put(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.put(
+            self.detail_url,
+            {
+                "title": "Changed title",
+                "message": "Changed message",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    # بررسی جلوگیری از حذف نوتیفیکیشن از طریق API
+    def test_notification_cannot_be_deleted(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                pk=self.notification.pk
+            ).exists()
+        )
+
+    # بررسی مرتب‌سازی نوتیفیکیشن‌ها از جدیدترین به قدیمی‌ترین
+    def test_notifications_are_ordered_newest_first(self):
+        older = Notification.objects.create(
+            recipient=self.manager,
+            title="Older notification",
+            message="Older",
+        )
+        newer = Notification.objects.create(
+            recipient=self.manager,
+            title="Newer notification",
+            message="Newer",
+        )
+
+        base_time = timezone.now()
+
+        Notification.objects.filter(pk=older.pk).update(
+            created_at=base_time - timedelta(days=2)
+        )
+        Notification.objects.filter(pk=newer.pk).update(
+            created_at=base_time - timedelta(days=1)
+        )
+        Notification.objects.filter(
+            pk=self.notification.pk
+        ).update(
+            created_at=base_time
+        )
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        ids = [item["id"] for item in response.data["results"]]
+
+        self.assertEqual(
+            ids[:3],
+            [self.notification.id, newer.id, older.id],
+        )
+
+    # بررسی محدود بودن فهرست هر صفحه به ده نوتیفیکیشن
+    def test_notification_list_page_size_is_ten(self):
+        for index in range(12):
+            Notification.objects.create(
+                recipient=self.manager,
+                title=f"Notification {index}",
+                message="Test message",
+            )
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 10)
+        self.assertIsNotNone(response.data["next"])
+
+    # بررسی اینکه درخواست GET برای علامت‌گذاری نوتیفیکیشن مجاز نیست
+    def test_mark_as_read_requires_post(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.mark_read_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    # بررسی اینکه درخواست POST برای شمارش خوانده‌نشده‌ها مجاز نیست
+    def test_unread_count_requires_get(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(self.unread_count_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )

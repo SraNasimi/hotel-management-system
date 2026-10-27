@@ -57,10 +57,11 @@ class FoodItemViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class FoodStockViewSet(viewsets.ModelViewSet):
-    queryset = FoodStock.objects.select_related(
-        "item",
-        "item__food",
-    ).all().order_by("-created_at")
+    queryset = FoodStockMovement.objects.select_related(
+        "stock",
+        "stock__item",
+        "stock__item__food",
+    ).all()
 
     serializer_class = FoodStockSerializer
     permission_classes = [ManagerOrInventoryStockPermission]
@@ -85,7 +86,7 @@ class FoodStockMovementViewSet(viewsets.ModelViewSet):
     queryset = FoodStockMovement.objects.select_related(
         "stock",
         "stock__item",
-        "stockitemfood",
+        "stock__item__food",
     ).all()
 
     serializer_class = FoodStockMovementSerializer
@@ -94,3 +95,11 @@ class FoodStockMovementViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         movement = serializer.save()
         movement.apply_movement(actor=self.request.user)
+
+    def update(self, request, *args, **kwargs):
+        from rest_framework.exceptions import MethodNotAllowed
+        raise MethodNotAllowed("PUT")
+
+    def destroy(self, request, *args, **kwargs):
+        from rest_framework.exceptions import MethodNotAllowed
+        raise MethodNotAllowed("DELETE")

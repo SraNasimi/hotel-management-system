@@ -1,3 +1,724 @@
-from django.test import TestCase
 
-# Create your tests here.
+from datetime import date, timedelta
+from unittest.mock import patch
+
+from django.core.exceptions import ValidationError
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from users.models import User
+from guests.models import Guest
+from rooms.models import Room
+from reservations.models import Reservation
+from notifications.models import Notification
+from hotel_timeline.models import TimelineEvent
+from .models import GuestRequest
+
+
+class GuestRequestModelTests(TestCase):
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="gr_model_manager",
+            password="TestPass123!",
+            role="MANAGER",
+        )
+        self.guest = Guest.objects.create(
+            first_name="Ali",
+            last_name="Ahmadi",
+            phone="09123456789",
+        )
+        self.room = Room.objects.create(
+            number="701",
+            floor=7,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=500000,
+        )
+
+    # تست ایجاد درخواست با مقادیر پیش‌فرض
+    def test_create_request_with_defaults(self):
+        request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.SUPPLIES,
+            description="Extra towels",
+        )
+
+        self.assertEqual(request.status, GuestRequest.Status.PENDING)
+        self.assertEqual(request.priority, GuestRequest.Priority.MEDIUM)
+        self.assertIsNone(request.assigned_to)
+        self.assertIsNone(request.completed_at)
+        self.assertTrue(request.tracking_code)
+        self.assertEqual(len(request.tracking_code), 24)
+
+    # تست یکتا بودن کد پیگیری درخواست‌ها
+    def test_tracking_codes_are_unique(self):
+        first = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.SUPPLIES,
+            description="Towels",
+        )
+        second = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Clean room",
+        )
+
+        self.assertNotEqual(first.tracking_code, second.tracking_code)
+
+    # تست نمایش متنی درخواست
+    def test_string_representation(self):
+        request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Clean room",
+        )
+
+        self.assertEqual(str(request), "Ali Ahmadi - CLEANING")
+
+    # تست اعلان برای درخواست با اولویت بالا
+    @patch("guest_requests.models.notify_managers_and_reception")
+    def test_high_priority_request_sends_notification(self, notify):
+        GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.MAINTENANCE,
+            description="Broken air conditioner",
+            priority=GuestRequest.Priority.HIGH,
+        )
+
+        notify.assert_called_once()
+
+    # تست اعلان برای درخواست فوری
+    @patch("guest_requests.models.notify_managers_and_reception")
+    def test_urgent_request_sends_notification(self, notify):
+        GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.MAINTENANCE,
+            description="Urgent repair",
+            priority=GuestRequest.Priority.URGENT,
+        )
+
+        notify.assert_called_once()
+
+    # تست عدم ارسال اعلان برای درخواست با اولویت متوسط
+    @patch("guest_requests.models.notify_managers_and_reception")
+    def test_medium_priority_request_does_not_send_alert(self, notify):
+        GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.SUPPLIES,
+            description="Extra towels",
+            priority=GuestRequest.Priority.MEDIUM,
+        )
+
+        notify.assert_not_called()
+
+    # تست جلوگیری از تکمیل درخواست قبل از شروع آن
+    def test_pending_request_cannot_be_completed(self):
+        request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Clean room",
+        )
+
+        with self.assertRaises(ValidationError):
+            request.complete_request(actor=self.manager)
+
+    # تست تکمیل درخواست در حال انجام و ثبت زمان تکمیل
+    def test_in_progress_request_can_be_completed(self):
+        request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Clean room",
+            status=GuestRequest.Status.IN_PROGRESS,
+        )
+
+        request.complete_request(actor=self.manager)
+        request.refresh_from_db()
+
+        self.assertEqual(request.status, GuestRequest.Status.COMPLETED)
+        self.assertIsNotNone(request.completed_at)
+
+    # تست ثبت رویداد تایم‌لاین پس از تکمیل درخواست
+    def test_completion_creates_timeline_event(self):
+        request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Clean room",
+            status=GuestRequest.Status.IN_PROGRESS,
+        )
+
+        request.complete_request(actor=self.manager)
+
+        event = TimelineEvent.objects.get(
+            title="Guest Request Completed",
+            room_number=self.room.number,
+        )
+        self.assertEqual(event.actor, self.manager)
+        self.assertEqual(
+            event.event_type,
+            TimelineEvent.EventType.GUEST_REQUEST,
+        )
+
+    # تست حذف کد پیگیری در صورت ذخیره نشدن آن به شکل دستی
+    def test_tracking_code_is_generated_when_missing(self):
+        request = GuestRequest(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.OTHER,
+            description="Other request",
+            tracking_code="",
+        )
+        request.save()
+
+        self.assertTrue(request.tracking_code)
+
+
+class GuestRequestAPITests(APITestCase):
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="gr_api_manager",
+            password="TestPass123!",
+            role="MANAGER",
+        )
+        self.reception = User.objects.create_user(
+            username="gr_api_reception",
+            password="TestPass123!",
+            role="RECEPTION",
+        )
+        self.housekeeping = User.objects.create_user(
+            username="gr_api_housekeeping",
+            password="TestPass123!",
+            role="HOUSEKEEPING",
+        )
+        self.maintenance = User.objects.create_user(
+            username="gr_api_maintenance",
+            password="TestPass123!",
+            role="MAINTENANCE",
+        )
+        self.inventory = User.objects.create_user(
+            username="gr_api_inventory",
+            password="TestPass123!",
+            role="INVENTORY",
+        )
+
+        self.guest = Guest.objects.create(
+            first_name="Sara",
+            last_name="Karimi",
+            phone="09111111111",
+        )
+        self.room = Room.objects.create(
+            number="702",
+            floor=7,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=500000,
+        )
+        self.other_room = Room.objects.create(
+            number="703",
+            floor=7,
+            room_type="SINGLE",
+            capacity=1,
+            price_per_night=300000,
+        )
+
+        self.request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Clean the room",
+        )
+
+        self.list_url = reverse("guest-request-list")
+        self.detail_url = reverse(
+            "guest-request-detail",
+            args=[self.request.pk],
+        )
+
+    # تست جلوگیری از دسترسی مهمان ناشناس به API داخلی
+    def test_unauthenticated_user_cannot_list_requests(self):
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # تست دسترسی مدیر به فهرست درخواست‌ها
+    def test_manager_can_list_requests(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # تست دسترسی پذیرش به فهرست درخواست‌ها
+    def test_reception_can_list_requests(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # تست جلوگیری از دسترسی انباردار به درخواست‌ها
+    def test_inventory_cannot_list_requests(self):
+        self.client.force_authenticate(user=self.inventory)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تست محدود بودن درخواست‌های خانه‌داری به نظافت و ملزومات
+    def test_housekeeping_sees_only_cleaning_and_supplies(self):
+        GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.MAINTENANCE,
+            description="Repair AC",
+        )
+        GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.SUPPLIES,
+            description="More towels",
+        )
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        types = {item["request_type"] for item in response.data}
+        self.assertEqual(
+            types,
+            {
+                GuestRequest.RequestType.CLEANING,
+                GuestRequest.RequestType.SUPPLIES,
+            },
+        )
+
+    # تست محدود بودن درخواست‌های تعمیرات به درخواست‌های نگهداری
+    def test_maintenance_sees_only_maintenance_requests(self):
+        GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.MAINTENANCE,
+            description="Repair AC",
+        )
+
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            all(
+                item["request_type"] == GuestRequest.RequestType.MAINTENANCE
+                for item in response.data
+            )
+        )
+
+    # تست شروع درخواست توسط خانه‌داری و تخصیص خودکار درخواست آزاد
+    def test_housekeeping_can_start_unassigned_request(self):
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.post(
+            f"{self.detail_url}start/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.IN_PROGRESS,
+        )
+        self.assertEqual(self.request.assigned_to, self.housekeeping)
+
+    # تست شروع درخواست توسط تعمیرکار
+    def test_maintenance_can_start_maintenance_request(self):
+        request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.MAINTENANCE,
+            description="Repair AC",
+        )
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.post(
+            f"{reverse('guest-request-detail', args=[request.pk])}start/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        request.refresh_from_db()
+        self.assertEqual(request.assigned_to, self.maintenance)
+
+    # تست جلوگیری از شروع دوباره درخواست در حال انجام
+    def test_request_cannot_be_started_twice(self):
+        self.request.status = GuestRequest.Status.IN_PROGRESS
+        self.request.assigned_to = self.housekeeping
+        self.request.save()
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.post(
+            f"{self.detail_url}start/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست تکمیل درخواست تخصیص‌یافته به خود کارمند
+    def test_assigned_housekeeping_can_complete_request(self):
+        self.request.status = GuestRequest.Status.IN_PROGRESS
+        self.request.assigned_to = self.housekeeping
+        self.request.save()
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.post(
+            f"{self.detail_url}complete/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.COMPLETED,
+        )
+        self.assertIsNotNone(self.request.completed_at)
+
+    def test_employee_cannot_complete_another_employees_request(self):
+        other_housekeeping = User.objects.create_user(
+            username="other_housekeeping",
+            password="testpass123",
+            role=User.Role.HOUSEKEEPING,
+        )
+
+        self.request.status = GuestRequest.Status.IN_PROGRESS
+        self.request.assigned_to = other_housekeeping
+        self.request.save()
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.post(
+            f"{self.detail_url}complete/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+    
+    # تست لغو درخواست توسط مدیر
+    def test_manager_can_cancel_request(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            f"{self.detail_url}cancel/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.CANCELLED,
+        )
+
+    # تست جلوگیری از لغو درخواست توسط خانه‌داری
+    def test_housekeeping_cannot_cancel_request(self):
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.post(
+            f"{self.detail_url}cancel/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تست جلوگیری از لغو درخواست تکمیل‌شده
+    def test_completed_request_cannot_be_cancelled(self):
+        self.request.status = GuestRequest.Status.COMPLETED
+        self.request.save()
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            f"{self.detail_url}cancel/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست جلوگیری از حذف درخواست توسط کارکنان
+    def test_housekeeping_cannot_delete_request(self):
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تست جلوگیری از ویرایش مستقیم درخواست از API
+    def test_request_does_not_allow_direct_update(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"description": "Changed"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+
+@override_settings(
+    REST_FRAMEWORK={
+        "DEFAULT_THROTTLE_CLASSES": [],
+        "DEFAULT_THROTTLE_RATES": {},
+    }
+)
+class PublicGuestRequestAPITests(APITestCase):
+    def setUp(self):
+        self.guest = Guest.objects.create(
+            first_name="Reza",
+            last_name="Ahmadi",
+            phone="09122222222",
+        )
+        self.room = Room.objects.create(
+            number="704",
+            floor=7,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=600000,
+        )
+        self.today = date.today()
+
+        self.reservation = Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today - timedelta(days=1),
+            check_out=self.today + timedelta(days=2),
+            number_of_guests=2,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        self.submit_url = reverse("public-guest-request")
+        self.payload = {
+            "room_id": self.room.pk,
+            "request_type": GuestRequest.RequestType.SUPPLIES,
+            "description": "Please bring two towels",
+        }
+
+    # تست ثبت درخواست عمومی از طریق QR در زمان اقامت فعال
+    def test_public_guest_can_submit_request_during_active_stay(self):
+        response = self.client.post(
+            self.submit_url,
+            self.payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIn("tracking_code", response.data)
+
+        request = GuestRequest.objects.get(pk=response.data["request_id"])
+        self.assertEqual(request.guest, self.guest)
+        self.assertEqual(request.room, self.room)
+        self.assertEqual(request.reservation, self.reservation)
+        self.assertTrue(request.tracking_code)
+
+    # تست ثبت درخواست بدون نیاز به حساب کاربری مهمان
+    def test_public_submission_does_not_require_authentication(self):
+        response = self.client.post(
+            self.submit_url,
+            self.payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    # تست رد درخواست برای اتاق ناموجود
+    def test_request_for_nonexistent_room_is_rejected(self):
+        payload = {
+            **self.payload,
+            "room_id": 999999,
+        }
+
+        response = self.client.post(
+            self.submit_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    # تست رد درخواست برای اتاق بدون اقامت فعال
+    def test_request_without_active_stay_is_rejected(self):
+        self.reservation.status = Reservation.Status.CHECKED_OUT
+        self.reservation.save(update_fields=["status"])
+
+        response = self.client.post(
+            self.submit_url,
+            self.payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست رد درخواست با توضیحات خالی
+    def test_empty_description_is_rejected(self):
+        response = self.client.post(
+            self.submit_url,
+            {**self.payload, "description": "   "},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    # تست رد درخواست با نوع نامعتبر
+    def test_invalid_request_type_is_rejected(self):
+        response = self.client.post(
+            self.submit_url,
+            {**self.payload, "request_type": "INVALID"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    # تست رد درخواست بدون شناسه اتاق
+    def test_missing_room_id_is_rejected(self):
+        payload = {
+            "request_type": GuestRequest.RequestType.SUPPLIES,
+            "description": "Need towels",
+        }
+
+        response = self.client.post(
+            self.submit_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    # تست پیگیری درخواست با کد معتبر در زمان اقامت فعال
+    def test_tracking_request_with_valid_code(self):
+        request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            reservation=self.reservation,
+            request_type=GuestRequest.RequestType.SUPPLIES,
+            description="Two towels",
+        )
+
+        response = self.client.get(
+            reverse(
+                "public-guest-request-track",
+                args=[request.tracking_code],
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["tracking_code"],
+            request.tracking_code,
+        )
+        self.assertEqual(response.data["description"], "Two towels")
+
+    # تست رد پیگیری بدون کد
+    def test_tracking_without_code_is_rejected(self):
+        response = self.client.get(
+            "/api/public-guest-requests/track/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    # تست رد پیگیری با کد نامعتبر
+    def test_tracking_with_invalid_code_is_not_found(self):
+        response = self.client.get(
+            reverse(
+                "public-guest-request-track",
+                args=["invalid-tracking-code"],
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    # تست جلوگیری از پیگیری پس از پایان اقامت
+    def test_tracking_is_unavailable_after_checkout(self):
+        request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            reservation=self.reservation,
+            request_type=GuestRequest.RequestType.SUPPLIES,
+            description="Two towels",
+        )
+
+        self.reservation.status = Reservation.Status.CHECKED_OUT
+        self.reservation.save(update_fields=["status"])
+
+        response = self.client.get(
+            reverse(
+                "public-guest-request-track",
+                args=[request.tracking_code],
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    # تست رد درخواست در روز قبل از شروع اقامت
+    def test_request_before_checkin_date_is_rejected(self):
+        self.reservation.check_in = self.today + timedelta(days=1)
+        self.reservation.save(update_fields=["check_in"])
+
+        response = self.client.post(
+            self.submit_url,
+            self.payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست رد درخواست در تاریخ خروج
+    def test_request_on_checkout_date_is_rejected(self):
+        self.reservation.check_out = self.today
+        self.reservation.save(update_fields=["check_out"])
+
+        response = self.client.post(
+            self.submit_url,
+            self.payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
