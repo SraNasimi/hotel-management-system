@@ -1,9 +1,15 @@
+
+from django.db import transaction
 from django.utils import timezone
 
-from rest_framework import viewsets, status
+from rest_framework import viewsets, status, serializers
 from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework.views import APIView
 
+from reservations.models import Reservation
 from .models import Review
 from .serializers import ReviewSerializer, PublicReviewSerializer
 
@@ -14,6 +20,100 @@ from assets.models import Asset
 from tasks.models import Task
 
 from hotel_timeline.utils import create_timeline_event
+
+
+class PublicReviewSubmissionSerializer(serializers.Serializer):
+    room_id = serializers.IntegerField(min_value=1)
+    rating = serializers.ChoiceField(
+        choices=Review.Rating.choices,
+    )
+    comment = serializers.CharField(
+        max_length=2000,
+        required=False,
+        allow_blank=True,
+        default="",
+        trim_whitespace=True,
+    )
+
+
+class PublicReviewSubmissionView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AnonRateThrottle]
+
+    def post(self, request):
+        serializer = PublicReviewSubmissionSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        room_id = serializer.validated_data["room_id"]
+        rating = serializer.validated_data["rating"]
+        comment = serializer.validated_data["comment"]
+
+        today = timezone.localdate()
+
+        with transaction.atomic():
+            reservations = Reservation.objects.filter(
+                room_id=room_id,
+                status=Reservation.Status.CHECKED_IN,
+                check_in__lte=today,
+                check_out__gt=today,
+            ).select_related("guest", "room")
+
+            reservation = reservations.first()
+
+            if reservation is None:
+                return Response(
+                    {
+                        "detail": (
+                            "Reviews can only be submitted "
+                            "during an active stay."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if reservations.count() > 1:
+                return Response(
+                    {
+                        "detail": (
+                            "Multiple active stays were found. "
+                            "Please contact reception."
+                        )
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            if Review.objects.filter(
+                reservation=reservation,
+            ).exists():
+                return Response(
+                    {
+                        "detail": (
+                            "A review has already been submitted "
+                            "for this stay."
+                        )
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            review = Review.objects.create(
+                guest=reservation.guest,
+                reservation=reservation,
+                room=reservation.room,
+                rating=rating,
+                comment=comment,
+                is_published=True,
+            )
+
+        return Response(
+            {
+                "detail": "Your review has been submitted.",
+                "review_id": review.id,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
@@ -127,6 +227,7 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
                     {"detail": "Selected asset does not exist."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+
             if not review.room_id:
                 return Response(
                     {
@@ -159,7 +260,11 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
 
             except (MaintenanceSkill.DoesNotExist, ValueError, TypeError):
                 return Response(
-                    {"detail": "Selected maintenance skill does not exist."},
+                    {
+                        "detail": (
+                            "Selected maintenance skill does not exist."
+                        )
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 

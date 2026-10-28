@@ -1,6 +1,8 @@
+
 from django.db import models
 from guests.models import Guest
 from rooms.models import Room
+from reservations.models import Reservation
 from hotel_timeline.utils import create_timeline_event
 
 
@@ -16,7 +18,15 @@ class Review(models.Model):
     guest = models.ForeignKey(
         Guest,
         on_delete=models.CASCADE,
-        related_name="reviews"
+        related_name="reviews",
+    )
+
+    reservation = models.OneToOneField(
+        Reservation,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="review",
     )
 
     room = models.ForeignKey(
@@ -24,32 +34,32 @@ class Review(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="reviews"
+        related_name="reviews",
     )
 
     rating = models.PositiveSmallIntegerField(
-        choices=Rating.choices
+        choices=Rating.choices,
     )
 
     comment = models.TextField(
-        blank=True
+        blank=True,
     )
 
     is_published = models.BooleanField(
-        default=True
+        default=True,
     )
 
     staff_reply = models.TextField(
-        blank=True
+        blank=True,
     )
 
     replied_at = models.DateTimeField(
         null=True,
-        blank=True
+        blank=True,
     )
 
     created_at = models.DateTimeField(
-        auto_now_add=True
+        auto_now_add=True,
     )
 
     def save(self, *args, **kwargs):
@@ -62,7 +72,10 @@ class Review(models.Model):
 
             create_timeline_event(
                 title="New Review",
-                description=f"New review from {self.guest} with rating {self.rating} Stars.",
+                description=(
+                    f"New review from {self.guest} "
+                    f"with rating {self.rating} Stars."
+                ),
                 event_type="REVIEW",
                 room_number=room_number,
             )

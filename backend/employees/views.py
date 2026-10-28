@@ -1,9 +1,11 @@
+
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
+from rest_framework.throttling import AnonRateThrottle
 
 from .models import Employee
 from .serializers import (
@@ -86,8 +88,13 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         })
 
 
+class EmployeeActivationRateThrottle(AnonRateThrottle):
+    scope = "employee_activation"
+
+
 class EmployeeActivationView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [EmployeeActivationRateThrottle]
 
     def post(self, request):
         serializer = EmployeeActivationSerializer(

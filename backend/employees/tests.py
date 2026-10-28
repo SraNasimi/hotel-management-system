@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from users.models import User
 from employees.models import Employee
+from django.core.cache import cache
 
 
 class EmployeeModelTests(TestCase):
@@ -136,6 +137,7 @@ class EmployeeModelTests(TestCase):
 class EmployeeAPITests(TestCase):
 
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
 
         self.manager = User.objects.create_user(
@@ -167,7 +169,7 @@ class EmployeeAPITests(TestCase):
             "employee-toggle-status",
             kwargs={"pk": self.employee.pk},
         )
-
+        
     # بررسی جلوگیری از مشاهده فهرست کارمندان توسط کاربر ناشناس
     def test_anonymous_user_cannot_list_employees(self):
         response = self.client.get(self.list_url)

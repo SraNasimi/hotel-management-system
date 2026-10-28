@@ -174,6 +174,7 @@ REST_FRAMEWORK = {
         "anon": "100/hour",
         "user": "1000/hour",
         "login": "5/minute",
+        "employee_activation": "5/hour",
     },
 }
 

@@ -13,6 +13,14 @@ const REQUEST_TYPES = [
   { value: "OTHER", label: "Other" },
 ];
 
+const REVIEW_RATINGS = [
+  { value: 1, label: "1 - Very poor" },
+  { value: 2, label: "2 - Poor" },
+  { value: 3, label: "3 - Average" },
+  { value: 4, label: "4 - Good" },
+  { value: 5, label: "5 - Excellent" },
+];
+
 interface TrackingResult {
   tracking_code: string;
   request_type_display: string;
@@ -85,7 +93,6 @@ function saveCodes(roomId: string, codes: string[]) {
     JSON.stringify(cleaned)
   );
 
-  // Keep the most recent code for compatibility with the old format.
   if (cleaned.length > 0) {
     localStorage.setItem(
       `guestRequestTrackingCode:${roomId}`,
@@ -113,10 +120,14 @@ export default function GuestRoomRequestPage() {
   const [trackingError, setTrackingError] = useState("");
   const [copiedCode, setCopiedCode] = useState("");
 
-  const storageKey = `guestRequestTrackingCodes:${roomId}`;
+  // Guest review form
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewSuccess, setReviewSuccess] = useState("");
+  const [reviewError, setReviewError] = useState("");
 
-  // Restore every saved request after refresh.
-  // The backend verifies that each request belongs to an active stay.
+  // Restore saved requests after refresh.
   useEffect(() => {
     if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
       return;
@@ -165,8 +176,6 @@ export default function GuestRoomRequestPage() {
                 };
               }
 
-              // A 404 means this request is no longer trackable,
-              // for example because its previous stay has ended.
               return {
                 code,
                 result: null,
@@ -188,17 +197,13 @@ export default function GuestRoomRequestPage() {
 
         const validResults = checks
           .filter(
-            (
-              item
-            ): item is typeof item & { result: TrackingResult } =>
+            (item): item is typeof item & { result: TrackingResult } =>
               item.result !== null
           )
           .map((item) => item.result);
 
         const validCodes = uniqueCodes(
-          checks
-            .filter((item) => !item.expired)
-            .map((item) => item.code)
+          checks.filter((item) => !item.expired).map((item) => item.code)
         );
 
         setTrackingResults(validResults);
@@ -329,7 +334,6 @@ export default function GuestRoomRequestPage() {
 
       const newCode = data.tracking_code;
 
-      // Preserve other codes; never replace the list with only the newest code.
       const updatedCodes = uniqueCodes([
         ...readSavedCodes(roomId),
         newCode,
@@ -352,7 +356,6 @@ export default function GuestRoomRequestPage() {
         );
       }
 
-      // Fetch all saved requests so the new one appears with existing requests.
       setTrackingLoading(true);
 
       const results = await Promise.all(
@@ -371,7 +374,6 @@ export default function GuestRoomRequestPage() {
 
       setTrackingResults(validResults);
 
-      // Drop codes that no longer work for the current active stay.
       const validCodes = validResults.map((item) => item.tracking_code);
       setTrackingCodes(validCodes);
 
@@ -461,6 +463,81 @@ export default function GuestRoomRequestPage() {
     }
   }
 
+  async function handleSubmitReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (reviewLoading) return;
+
+    setReviewError("");
+    setReviewSuccess("");
+
+    if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
+      setReviewError("Invalid room link. Please scan the QR code again.");
+      return;
+    }
+
+    const trimmedComment = reviewComment.trim();
+
+    if (trimmedComment.length > 2000) {
+      setReviewError("Your comment must be 2000 characters or fewer.");
+      return;
+    }
+
+    let apiUrl: string;
+
+    try {
+      apiUrl = getApiBaseUrl();
+    } catch {
+      setReviewError(
+        "The service is not configured. Please contact reception."
+      );
+      return;
+    }
+
+    setReviewLoading(true);
+
+    try {
+      const response = await fetch(`${apiUrl}/public-reviews/submit/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          room_id: Number(roomId),
+          rating: reviewRating,
+          comment: trimmedComment,
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          typeof data?.detail === "string"
+            ? data.detail
+            : "Your review could not be submitted. Please try again."
+        );
+      }
+
+      setReviewSuccess(
+        typeof data?.detail === "string"
+          ? data.detail
+          : "Thank you! Your review has been submitted."
+      );
+
+      setReviewComment("");
+      setReviewRating(5);
+    } catch (err) {
+      setReviewError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setReviewLoading(false);
+    }
+  }
+
   async function handleCopyCode(code: string) {
     setTrackingError("");
 
@@ -521,6 +598,7 @@ export default function GuestRoomRequestPage() {
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8">
       <div className="mx-auto w-full max-w-lg space-y-6">
+        {/* Service request form */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <header className="mb-7 text-center">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-2xl">
@@ -630,6 +708,107 @@ export default function GuestRoomRequestPage() {
           </form>
         </section>
 
+        {/* Guest review form */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <header className="mb-6 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-2xl">
+              ⭐
+            </div>
+
+            <h2 className="text-xl font-bold text-slate-900">
+              Share Your Experience
+            </h2>
+
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              We value your feedback. Tell us how your stay has been.
+            </p>
+          </header>
+
+          {reviewSuccess && (
+            <div
+              role="status"
+              className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"
+            >
+              <p className="font-semibold">Thank you for your feedback!</p>
+              <p className="mt-1">{reviewSuccess}</p>
+            </div>
+          )}
+
+          {reviewError && (
+            <div
+              role="alert"
+              className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+            >
+              {reviewError}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmitReview} className="space-y-5">
+            <div>
+              <label
+                htmlFor="reviewRating"
+                className="mb-2 block text-sm font-medium text-slate-700"
+              >
+                How would you rate your stay?
+              </label>
+
+              <select
+                id="reviewRating"
+                value={reviewRating}
+                onChange={(event) =>
+                  setReviewRating(Number(event.target.value))
+                }
+                disabled={reviewLoading}
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 disabled:bg-slate-100"
+              >
+                {REVIEW_RATINGS.map((rating) => (
+                  <option key={rating.value} value={rating.value}>
+                    {rating.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="reviewComment"
+                className="mb-2 block text-sm font-medium text-slate-700"
+              >
+                Your comments (optional)
+              </label>
+
+              <textarea
+                id="reviewComment"
+                value={reviewComment}
+                onChange={(event) => setReviewComment(event.target.value)}
+                placeholder="What did you like? What could we improve?"
+                rows={4}
+                maxLength={2000}
+                disabled={reviewLoading}
+                className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-base text-slate-800 outline-none placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 disabled:bg-slate-100"
+              />
+
+              <p className="mt-1 text-right text-xs text-slate-500">
+                {reviewComment.length}/2000
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              disabled={reviewLoading}
+              className="w-full rounded-xl bg-amber-500 px-5 py-3.5 font-semibold text-white transition hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {reviewLoading ? "Submitting review..." : "Submit review"}
+            </button>
+          </form>
+
+          <p className="mt-4 text-xs leading-5 text-slate-500">
+            Reviews can be submitted once during an active stay. If you have
+            already submitted a review for this stay, you cannot submit another.
+          </p>
+        </section>
+
+        {/* Request tracking */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h2 className="text-xl font-bold text-slate-900">
             Track your requests
@@ -709,7 +888,9 @@ export default function GuestRoomRequestPage() {
                     : "Copy code"}
                 </button>
 
-                <p className="mt-4 text-xs text-slate-500">Request category</p>
+                <p className="mt-4 text-xs text-slate-500">
+                  Request category
+                </p>
                 <p className="mt-1 font-semibold text-slate-900">
                   {result.request_type_display}
                 </p>
