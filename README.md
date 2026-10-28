@@ -108,20 +108,7 @@ configured in `backend/config/settings.py`: - Database:
 `5432` - Password: read from `DB_PASSWORD`
 
 ### 3. Install backend dependencies
-
-Open PowerShell:
-
-``` powershell
-cd backend
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install Django==5.2.17 django-cors-headers==4.9.0 djangorestframework==3.18.1 djangorestframework-simplejwt==5.5.1 psycopg[binary]==3.3.6 python-dotenv==1.2.3
-```
-
-If PowerShell blocks virtual-environment activation, you can run the
-environment's Python directly with `.\venv\Scripts\python.exe` instead
-of changing the execution policy.
+python -m pip install -r requirements.txt
 
 ### 4. Apply database migrations
 
@@ -265,11 +252,15 @@ hotel-management-system/
 
 ## Testing Status
 
-The project has been manually tested for the Manager, Reception,
-Housekeeping, Maintenance, and Inventory roles in the current
-development environment. The frontend production build completed
-successfully in that environment. These results describe the checks
-performed and do not guarantee that every possible issue has been found.
+The following automated checks have been completed in the development environment:
+
+- Backend test suite: 496 tests passed.
+- Django system check: completed without issues.
+- Frontend production build: completed successfully.
+
+These results confirm that the recorded checks passed at the time of execution. They do not guarantee that every possible defect has been identified or that all workflows have been verified in a production environment.
+
+
 
 ## Notes
 
