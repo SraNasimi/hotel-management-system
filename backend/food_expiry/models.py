@@ -1,6 +1,7 @@
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
+from decimal import Decimal
 
 from hotel_timeline.utils import create_timeline_event
 
@@ -91,7 +92,7 @@ class FoodStock(models.Model):
     quantity = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        validators=[MinValueValidator(0.01)]
+        validators=[MinValueValidator(Decimal("0.01"))]
     )
 
     expiration_date = models.DateField()
@@ -145,7 +146,7 @@ class FoodStockMovement(models.Model):
     quantity = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        validators=[MinValueValidator(0.01)]
+        validators=[MinValueValidator(Decimal("0.01"))]
     )
 
     description = models.TextField(

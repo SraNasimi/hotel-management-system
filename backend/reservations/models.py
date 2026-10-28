@@ -1,4 +1,5 @@
-from django.db import models
+
+from django.db import models, transaction
 from django.core.exceptions import ValidationError
 
 from guests.models import Guest
@@ -94,6 +95,7 @@ class Reservation(models.Model):
                 "This room is already reserved for the selected dates."
             )
 
+    @transaction.atomic
     def check_in_guest(self, actor=None):
         if self.status != self.Status.CONFIRMED:
             raise ValidationError(
@@ -126,6 +128,7 @@ class Reservation(models.Model):
             actor=actor,
         )
 
+    @transaction.atomic
     def check_out_guest(self, actor=None):
         if self.status != self.Status.CHECKED_IN:
             raise ValidationError(

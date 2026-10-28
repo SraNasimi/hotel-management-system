@@ -6,6 +6,7 @@ from inventory.models import InventoryItem
 from notifications.models import Notification
 from notifications.services import notify_managers
 from hotel_timeline.utils import create_timeline_event
+from decimal import Decimal
 
 
 class PurchaseRequest(models.Model):
@@ -31,7 +32,7 @@ class PurchaseRequest(models.Model):
     quantity = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        validators=[MinValueValidator(0.01)]
+        validators=[MinValueValidator(Decimal("0.01"))]
     )
 
     requested_by = models.ForeignKey(
