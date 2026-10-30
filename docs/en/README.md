@@ -1,8 +1,10 @@
 # Hotel Management System — Documentation Index
 
-This is the initial bilingual documentation set for the bachelor’s project, **Hotel Management System**. It was prepared based on the available source archives for the Django backend and Next.js frontend.
+This is the bilingual documentation set for the bachelor’s project, **Hotel Management System**. It was prepared based on the available Django backend and Next.js frontend source code, together with verification results from the development environment.
 
-The documentation covers the project overview, requirements, architecture, modules, user roles, API routes, installation, testing status, user guidance, and proposed structure of the final academic report.
+The documentation covers the project overview, requirements, architecture, modules, user roles, API routes, installation, testing status, user guidance, and the proposed structure of the final academic report.
+
+The current verification results include 496 successful backend automated tests, a Django system check with no reported issues, and a successful frontend production build. These results provide evidence about the development environment but do not independently prove that every feature has been manually tested or that production deployment is complete.
 
 UML and ERD diagrams are intentionally deferred to a later revision.
 
@@ -22,58 +24,81 @@ The Persian and English versions should remain consistent in terminology, struct
 
 ## Accuracy and Security Notes
 
-### Source review versus runtime verification
+### Source Review versus Runtime Verification
 
-This documentation is a source-based draft. Reviewing source code alone does not prove that every feature works correctly in the running application or has passed the required tests. Claims about functionality should be supported by appropriate verification evidence.
+This documentation is based on the available source code and verification evidence from the development environment. Reviewing source code alone does not prove that every feature works correctly in the running application.
 
-### Backend archive
+Similarly, successful automated tests and a production build do not establish that every user workflow has been manually tested or that the application is ready for production deployment. Claims about functionality should be supported by appropriate verification evidence.
 
-The submitted backend archive did not contain migration files or a Python dependency manifest. These items should be checked and addressed before the project is distributed or evaluated.
+### Backend Dependencies and Migrations
 
-Recommended checks include:
+The backend dependency manifest, `requirements.txt`, has been created and its installation has been checked successfully.
 
-- Verify the migration status of each Django application.
-- Confirm that the required Python dependencies are documented in a file such as `requirements.txt` or an equivalent configuration file.
-- Test dependency installation in a clean environment.
-- Verify that the backend can be configured and started using the documented instructions.
+Django migrations were also successfully applied during backend test execution.
 
-The absence of these files from the submitted archive does not necessarily mean they are absent from the original development environment.
+The following items should still be considered during final verification:
 
-### Automated testing
+- Confirm that `requirements.txt` accurately reflects all backend dependencies.
+- Verify the presence and completeness of migrations for all Django applications.
+- Test dependency installation in a completely clean environment.
+- Verify that migrations can be applied to a newly created database.
+- Confirm that the backend can be configured, connected to PostgreSQL, and started using the documented instructions.
 
-The inspected `tests.py` files contained Django’s placeholder test scaffold rather than substantial application-specific tests. Functional tests should be added and executed for core modules, role permissions, authentication, error handling, and important business rules.
+Successful migration execution in the test environment does not, by itself, replace independent verification against a fresh database.
+
+### Automated Testing
+
+The backend automated test suite has been executed successfully.
+
+The latest recorded result is:
+
+| Test Result | Value |
+|---|---:|
+| Total tests | 496 |
+| Successful tests | 496 |
+| Failed tests | 0 |
+| Final status | `OK` |
+
+The Django system check also completed without reporting issues.
+
+These results should be reported as evidence of automated backend testing and configuration checks. They should not be interpreted as proof that every feature has undergone manual testing, that all role permissions have been exhaustively reviewed, or that production behavior has been verified.
 
 Only tests that have actually been executed should be reported as completed or successful.
 
-### Database file
+### Database File
 
-The backend archive contains a file named `db.sqlite3`, while the inspected Django settings configure PostgreSQL.
+The backend archive contains a file named `db.sqlite3`, while the inspected Django development settings configure PostgreSQL.
 
 Before distributing the project, review the file’s purpose and contents. If it contains real personal data or confidential information, do not distribute it without appropriate review and sanitization. If it is unnecessary for the intended release, exclude it from the distribution package.
 
-### Diagrams and final documentation
+### Diagrams and Final Documentation
 
 The following diagrams are planned for a later revision:
 
-- Use Case diagram
-- System architecture diagram
+- Use Case Diagram
+- System Architecture Diagram
 - Entity–Relationship Diagram (ERD)
-- Sequence diagrams
-- Activity diagrams
+- Sequence Diagrams
+- Activity Diagrams
 
 Each diagram should reflect the verified implementation, including the actual data models, user roles, permissions, and workflows.
 
 ## Pre-Release Checklist
 
 - [ ] Review the final backend and frontend source code.
-- [ ] Verify database migrations and Python dependencies.
+- [x] Create the backend dependency manifest and verify dependency installation.
+- [x] Execute the backend automated test suite and record 496 successful tests.
+- [x] Run the Django system check without reported issues.
+- [x] Complete the frontend production build successfully.
+- [ ] Verify the complete installation procedure in a clean environment.
+- [ ] Verify migrations against a newly created database.
 - [ ] Review database configuration and the `db.sqlite3` file.
-- [ ] Add and execute functional and role-permission tests.
-- [ ] Verify the documented API routes and core workflows.
+- [ ] Complete the final review of role permissions and core workflows.
+- [ ] Verify documented API routes against the implementation.
 - [ ] Prepare the required UML and ERD diagrams.
 - [ ] Align the Persian and English documentation.
 - [ ] Remove unnecessary confidential information and sensitive data from the release package.
-- [ ] Verify the installation instructions in a clean environment.
+- [ ] Review installation instructions and production environment configuration.
 - [ ] Complete the final academic report and defense materials.
 
-**Document status:** Initial documentation draft. Further verification, testing, and diagram preparation are required before final release.
+**Document status:** The documentation index has been updated to reflect the current implementation and verification results. Diagram preparation, clean-environment installation verification, final documentation review, and release preparation remain outstanding.

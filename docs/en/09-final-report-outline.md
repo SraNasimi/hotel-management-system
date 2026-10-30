@@ -1,6 +1,6 @@
 # 9. Proposed Bachelor’s Project Report Structure
 
-This document presents a proposed structure for the final bachelor’s project report. If the university provides an official template or formatting guidelines, the report structure, chapter order, and presentation requirements must be aligned with them.
+This document presents the proposed structure of the final bachelor’s project report. If the university provides an official template or formatting guidelines, the report structure, chapter order, and presentation requirements must be aligned with them.
 
 ## 9.1 Front Matter
 
@@ -34,7 +34,7 @@ This document presents a proposed structure for the final bachelor’s project r
 6. REST API architecture and JSON Web Token (JWT)-based authentication
 7. Chapter summary
 
-This chapter should be supported by credible, retrievable sources. Technologies or approaches that are not used in the project should not be presented as implemented components.
+This chapter must be supported by credible, retrievable academic and technical sources. Only technologies and approaches actually used in the project should be described as implemented components.
 
 ## 9.4 Chapter 3: Requirements Analysis
 
@@ -45,6 +45,8 @@ This chapter should be supported by credible, retrievable sources. Technologies 
 5. Use cases — the diagram will be added in a later stage
 6. Textual descriptions of key use cases
 7. Chapter summary
+
+Requirements and role descriptions must be consistent with the implemented system and its actual access restrictions.
 
 ## 9.5 Chapter 4: System Design
 
@@ -57,6 +59,8 @@ This chapter should be supported by credible, retrievable sources. Technologies 
 7. Security considerations and access control
 8. Chapter summary
 
+Diagrams must be prepared based on the actual system architecture, database structure, and implemented workflows.
+
 ## 9.6 Chapter 5: Implementation
 
 1. Overall project structure
@@ -67,7 +71,7 @@ This chapter should be supported by credible, retrievable sources. Technologies 
 6. Selected workflows illustrated with screenshots from the running application
 7. Chapter summary
 
-Descriptions in this chapter must reflect the actual source code and verified application behavior. Screenshots should be captured from the running application.
+Descriptions in this chapter must reflect the actual source code and verified application behavior. Screenshots should be captured from the running application, with confidential information removed or hidden.
 
 ## 9.7 Chapter 6: Testing and Evaluation
 
@@ -80,7 +84,15 @@ Descriptions in this chapter must reflect the actual source code and verified ap
 7. Testing limitations and unverified areas
 8. Chapter summary
 
-Results must be based on tests that were actually performed. Tests that have not been executed must not be reported as successful.
+The current documented testing evidence includes:
+
+- Backend automated test suite: 496 tests passed.
+- Django system check: no issues identified.
+- Frontend production build: successful.
+
+These results must be reported with their actual scope and limitations. They do not, by themselves, prove that every manual workflow, security requirement, or production deployment scenario has been tested successfully.
+
+Tests that have not been executed must not be reported as successful. Any remaining defects or unverified areas should be explicitly documented.
 
 ## 9.8 Chapter 7: Conclusion and Future Work
 
@@ -116,3 +128,5 @@ Results must be based on tests that were actually performed. Tests that have not
 - Use consistent names for technologies, modules, and user roles across all chapters.
 - Do not include passwords, secret keys, confidential information, or real personal data in the report or screenshots.
 - Prepare the final report after testing is complete, supporting documentation has been reviewed, and the final diagrams have been added.
+
+**Document status:** This is the proposed structure of the final bachelor’s project report. Detailed chapter content, diagrams, references, and appendices will be completed in later stages.

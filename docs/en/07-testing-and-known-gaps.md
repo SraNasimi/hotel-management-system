@@ -1,29 +1,32 @@
 # 7. Testing Status and Known Gaps
 
-## 7.1. Evidence Available in the Archive
+## 7.1. Available Testing Evidence
 
-Based on the inspected project files and currently available evidence:
+Based on the tests executed in the project's development environment, the current status is as follows:
 
-- Many Django applications contain a `tests.py` file; however, the inspected files contain only Django's default placeholder scaffold, and no actual test classes or methods were observed in those files.
-- No record of a complete test-suite execution, including detailed results or command output, is available in the supplied source archive.
-- Manual tests reported during development should be documented before being included in the final report. Each record should include the execution date, environment, test steps, and actual result. A verbal summary alone is not sufficient evidence.
+- The complete backend automated test suite was executed successfully, with **496 tests passing (OK)**.
+- The Django system check was executed successfully and reported no issues.
+- The frontend production build was completed successfully using `npm run build`.
+- Automated tests have been implemented for different parts of the project, including employees, expenses, guest requests, housekeeping, maintenance, reservations, and other modules.
+- The backend dependency manifest was created at `backend/requirements.txt`, and dependency installation was verified successfully.
+- Database migration files are present in the project and were applied during test execution.
 
-These observations describe the evidence available in the inspected files. They do not prove that no tests exist elsewhere in the project or its development environment.
+These results reflect the execution of tests in the development environment. Passing these tests does not guarantee that every possible defect has been identified or that the system has been fully validated in a production environment.
 
 ## 7.2. Items to Verify or Complete
 
 | ID | Item | Recommended Action | Status |
 |---|---|---|---|
-| QA-01 | No actual automated tests observed in the inspected files | Add model, API, permission, and core reservation-rule tests | Open |
-| QA-02 | Authoritative Python dependency manifest missing from the archive | Recover or prepare and verify the dependency manifest from the actual project environment | Open |
-| QA-03 | Migration files not observed in the archive | Check the original repository and restore valid migration files | Open |
-| QA-04 | `db.sqlite3` included although the reported settings use PostgreSQL | Determine the file's purpose and check for sensitive data | Open |
-| QA-05 | Logout and browser Back/Refresh behavior | Test logout, expired tokens, failed token refresh, and protected routes | Open until verified |
-| QA-06 | Potential inconsistency between frontend and backend access control | Test role permissions at the API level | Open |
-| QA-07 | Local development values in CORS and allowed-host settings | Review and configure settings for the target environment | Open |
-| QA-08 | Incomplete API contract documentation | Document routes, methods, schemas, status codes, permissions, and error responses for each endpoint | Open |
+| QA-01 | Automated test coverage | Review test coverage for all models, APIs, permissions, and core business rules | Further review required |
+| QA-02 | Python dependency manifest | Create and verify `backend/requirements.txt` | Completed |
+| QA-03 | Database migrations | Verify the presence and application of migration files in the test environment | Completed |
+| QA-04 | `db.sqlite3` alongside PostgreSQL configuration | Determine the file's purpose and ensure that no sensitive or unnecessary data is stored in the repository | Review required |
+| QA-05 | Logout and browser Back/Refresh behavior | Re-test logout, browser Back navigation, and redirection to the login page | Re-testing required |
+| QA-06 | Role-based access control | Review the complete role-permission matrix and verify that restrictions are enforced at the backend level | Further review required |
+| QA-07 | Environment configuration | Review `CORS_ALLOWED_ORIGINS`, `ALLOWED_HOSTS`, and security settings for the target environment | Review required before release |
+| QA-08 | API contract documentation | Complete documentation of endpoints, methods, inputs, outputs, and response status codes | Further review required |
 
-## 7.3. Recommended Test Scenarios
+## 7.3. Test Scenarios
 
 ### A. Authentication and Access Control
 
@@ -68,7 +71,7 @@ These observations describe the evidence available in the inspected files. They 
 - Check frontend behavior when authentication or network errors occur.
 - Verify that unexpected errors do not expose sensitive information.
 
-These are recommended test scenarios, not a record of tests already passed. Each scenario must be executed and documented before its result can be reported.
+The scenarios above are items for further verification. They must not be considered successfully tested unless they have actually been executed and their results recorded.
 
 ## 7.4. Test Record Template
 
@@ -84,7 +87,7 @@ Record the following information for each test:
 | Input Data | Data supplied during execution |
 | Expected Result | Intended behavior |
 | Actual Result | Behavior observed during execution |
-| Status | `Pass`, `Fail`, or `Blocked` |
+| Status | `Pass`, `Fail`, `Blocked`, or `Not Tested` |
 | Execution Date | Date and, when useful, time of execution |
 | Evidence | Screenshot, terminal output, API response, or log |
 | Notes | Errors, limitations, and corrective actions |
@@ -93,15 +96,21 @@ Record the following information for each test:
 
 Test results must be based on actual execution and recorded evidence.
 
-- Use `Pass` when the observed result meets the expected result.
-- Use `Fail` when the observed result does not meet the expected result.
-- Use `Blocked` when a test cannot be completed because of a missing dependency, environment problem, or other blocking condition.
-- Use `Not Tested` or `Open` for scenarios that have not yet been executed.
+Passing automated tests demonstrates that the tested scenarios behaved as expected. However, automated test results do not replace manual verification of complete user workflows, security reviews, or testing in the target production environment.
+
+Use the following statuses:
+
+- `Pass`: The observed result meets the expected result.
+- `Fail`: The observed result does not meet the expected result.
+- `Blocked`: The test cannot be completed because of a missing dependency, environment problem, or another blocking condition.
+- `Not Tested` or `Open`: The scenario has not yet been executed.
 
 Do not claim that all tests pass or that system security has been fully verified unless the relevant tests have been executed and their results documented.
 
 ## 7.6. Conclusion
 
-Before the final project release, the automated and manual testing process should be completed, identified defects should be addressed, and results should be recorded for critical workflows. Priority areas include authentication, role-based authorization, reservations, and operational workflows.
+At the time of preparing this documentation, the backend automated test suite had completed successfully with 496 passing tests. The Django system check and frontend production build had also completed without errors.
+
+Despite these positive results, additional verification is required before the final project release. Important areas include logout behavior, complete role-based access control, target-environment security settings, and end-to-end user workflows.
 
 This document must be updated after each testing cycle to reflect actual results and any remaining issues.
