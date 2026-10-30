@@ -533,19 +533,31 @@ class PurchaseRequestAPITests(TestCase):
         self.purchase.refresh_from_db()
         self.assertEqual(self.purchase.quantity, Decimal("8.00"))
 
-    # بررسی امکان حذف درخواست خرید در انتظار توسط کاربر مجاز
-    def test_pending_purchase_can_be_deleted(self):
+    def test_manager_cannot_delete_pending_purchase(self):
         self.client.force_authenticate(user=self.manager)
 
         response = self.client.delete(self.detail_url)
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
         )
-        self.assertFalse(
+        self.assertTrue(
             PurchaseRequest.objects.filter(pk=self.purchase.pk).exists()
         )
+
+    def test_inventory_user_cannot_delete_pending_purchase(self):
+        self.client.force_authenticate(user=self.inventory_user)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertTrue(
+            PurchaseRequest.objects.filter(pk=self.purchase.pk).exists()
+        ) 
 
     # بررسی جلوگیری از حذف درخواست خرید تأییدشده
     def test_approved_purchase_cannot_be_deleted(self):

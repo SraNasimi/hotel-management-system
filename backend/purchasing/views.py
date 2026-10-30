@@ -90,12 +90,7 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
         serializer.save()
 
     def perform_destroy(self, instance):
-        if instance.status in [
-            PurchaseRequest.Status.APPROVED,
-            PurchaseRequest.Status.COMPLETED,
-        ]:
-            raise PermissionDenied(
-                "Approved or completed purchase requests cannot be deleted."
-            )
-
-        instance.delete()
+        raise PermissionDenied(
+            "Purchase requests cannot be deleted. "
+            "All purchase records must be preserved."
+        )
