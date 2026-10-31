@@ -2,147 +2,204 @@
 
 ## 2.1 Introduction
 
-This document defines the functional requirements, non-functional requirements, and business rules of the Hotel Management System.
+This document describes the functional requirements, non-functional requirements, and business rules of the Hotel Management System.
 
-The requirements are based on the project's modules, API routes, backend views and permissions, and frontend components. The existence of a module in the source code does not, by itself, prove that every related workflow is fully implemented or verified. Final acceptance must be based on code review and runtime testing.
+The requirements have been prepared based on an examination of the backend structure, API endpoints, data models, access permissions, and frontend pages. The existence of a module or API does not necessarily mean that every related workflow has been fully implemented. Therefore, implemented features, partially implemented features, and features that still require development are distinguished throughout this document.
+
+Access control must also be enforced at both the backend and frontend levels. Hiding a page or button in the frontend alone is not sufficient to protect data or operations.
 
 ## 2.2 User Roles
 
-The system defines the following user roles:
+The system defines five main staff roles:
 
-- **MANAGER:** Has administrative access to hotel operations and management functions according to the implemented permissions.
-- **RECEPTION:** Handles guest-related operations, room information, reservations, and permitted reception workflows.
-- **HOUSEKEEPING:** Handles assigned housekeeping tasks and related guest requests. Room information is available for viewing, but housekeeping staff cannot manually change room status.
-- **MAINTENANCE:** Handles assigned maintenance tickets. Maintenance staff can view, start, and resolve their assigned tickets but cannot create, edit, delete, or close tickets.
-- **INVENTORY:** Handles inventory operations, stock movements, food inventory, and purchasing-related activities within the assigned permissions.
+- **Manager (MANAGER):** Has managerial access to different system modules, according to the implemented permissions.
+- **Reception (RECEPTION):** Handles reception-related operations, guest management, room information, and reservations within the permissions assigned to this role.
+- **Housekeeping (HOUSEKEEPING):** Views and handles housekeeping tasks and related requests within the scope of assigned responsibilities. This role has read-only access to room information and cannot manually change room statuses.
+- **Maintenance (MAINTENANCE):** Views and handles assigned maintenance tickets. This role can start and resolve permitted tickets but cannot create, edit, delete, or close tickets.
+- **Inventory (INVENTORY):** Handles inventory items, stock management, food inventory, and purchasing operations within the defined permissions.
+
+**Note:** Each role's access to different operations must be evaluated based on the actual backend permissions and frontend behavior. The presence of a menu item does not necessarily mean that all operations within that module are permitted.
 
 ### 2.2.1 Guest Access
 
-Guests do not have separate user accounts or an independent system panel.
+Guests do not have independent accounts in the staff authentication system or a dedicated guest dashboard.
 
-The intended guest-facing workflow uses a room-specific QR Code. Guests can scan the QR Code to submit room-related service requests and provide reviews. These features must be implemented and verified through the QR-based workflow rather than through a guest login system.
+The backend provides public APIs for submitting guest requests and reviews. However, the dedicated guest interface and complete room-specific QR Code workflow have not yet been implemented in the frontend.
+
+Therefore, generating a unique QR Code for each room and allowing guests to use it to submit service requests or reviews should be considered a feature requiring further development. It must not be described as a fully implemented feature in the current project version.
 
 ## 2.3 Functional Requirements
 
-The following table identifies the main functional requirements and their corresponding source locations. Each requirement must be verified through implementation review and appropriate testing.
+The following table summarizes the main system capabilities and their corresponding implementation areas. The actual status of each capability should also be confirmed through practical testing.
 
-| ID | Functional Requirement | Source Evidence |
+| ID | Functional Requirement | Implementation Reference |
 |---|---|---|
-| FR-01 | Allow users to authenticate using a username and password. | `/api/token/`, `src/auth/auth.ts` |
-| FR-02 | Support access-token refresh. | `/api/token/refresh/`, `src/lib/api.ts` |
-| FR-03 | View and manage room records and room status according to user permissions. | `rooms` app |
-| FR-04 | Create and manage guest records. | `guests` app |
-| FR-05 | Record and manage reservations and their permitted status-related workflows. | `reservations` app |
-| FR-06 | Manage housekeeping activities, assigned tasks, and related checklists. | `housekeeping` app |
-| FR-07 | Record and track maintenance tickets, including assigned maintenance work. | `maintenance` app |
+| FR-01 | Allow staff members to log in using their username and password. | `/api/token/` and `src/auth/auth.ts` |
+| FR-02 | Support refreshing access tokens. | `/api/token/refresh/` and `src/lib/api.ts` |
+| FR-03 | View and manage room information and room statuses according to user permissions. | `rooms` app |
+| FR-04 | Register and manage guest information. | `guests` app |
+| FR-05 | Register, view, and manage reservations and related status operations. | `reservations` app |
+| FR-06 | Manage housekeeping activities and their related checklists. | `housekeeping` app |
+| FR-07 | Register and track maintenance tickets and permitted ticket operations. | `maintenance` app |
 | FR-08 | Manage inventory items and stock movements. | `inventory` app |
-| FR-09 | Manage food inventory, expiry information, and stock movements. | `food_expiry` app |
-| FR-10 | Record and track guest requests submitted through the permitted guest-request workflow. | `guest_requests` app |
+| FR-09 | Manage food inventory, expiration information, and stock movements. | `food_expiry` app |
+| FR-10 | Register and track guest service requests through a public API. | `guest_requests` app and public guest request API |
 | FR-11 | Manage and display system notifications. | `notifications` app |
-| FR-12 | Manage employee records and the account-activation workflow. | `employees` app |
-| FR-13 | Create and track general tasks according to the applicable permissions and assignments. | `tasks` app |
-| FR-14 | Record purchase requests and manage their status. | `purchasing` app |
+| FR-12 | Manage employee information and account activation processes. | `employees` app and `activate-account` page |
+| FR-13 | Create and track general tasks according to user permissions and task assignments. | `tasks` app |
+| FR-14 | Register and track purchasing requests and their statuses. | `purchasing` app |
 | FR-15 | Record and categorize hotel expenses. | `expenses` app |
-| FR-16 | Store guest reviews and manage related replies. | `reviews` app |
-| FR-17 | Record and display timeline events. | `hotel_timeline` app |
-| FR-18 | Manage hotel assets and related records. | `assets` app |
-| FR-19 | Display operational summaries and indicators through dashboards. | `config/dashboard.py` and frontend dashboard pages |
-| FR-20 | Restrict operations according to user roles and, where applicable, task or ticket assignments. | `users/permissions.py` and ViewSet permissions |
-| FR-21 | Provide a room-specific QR Code workflow for guests to submit service requests and reviews without requiring a separate guest account. | QR-based guest workflow; related guest-request and review components |
+| FR-16 | Receive guest reviews through a public API and manage reviews in the staff interface. | `reviews` app and public review submission API |
+| FR-17 | Record and display hotel timeline events. | `hotel_timeline` app and Timeline page |
+| FR-18 | Manage hotel assets and their related information. | `assets` app |
+| FR-19 | Display summary information and operational indicators through dashboards. | `config/dashboard.py` and frontend dashboard pages |
+| FR-20 | Enforce access restrictions according to user roles and, where applicable, task or ticket assignments. | `users/permissions.py` and ViewSet permissions |
+
+**Outside the currently implemented scope:** The complete guest-facing room-specific QR Code workflow, including linking each QR Code to a room and providing a guest interface for submitting requests and reviews, has not yet been completed. The existence of public request and review APIs does not mean that this entire workflow is implemented.
 
 ### 2.3.1 Reservation Requirements
 
-Reservation confirmation, guest check-in, guest check-out, and cancellation must follow the permitted reservation states and the application's business rules.
+The system must support the main reservation management operations according to the statuses defined in the backend.
 
-The system must also validate reservation dates, room capacity, overlapping reservations, and room availability before accepting a reservation. Exact state transitions and validation behavior must be verified against the implementation and test results.
+The reservation statuses are:
 
-### 2.3.2 Role-Based Access Requirements
+- `PENDING`
+- `CONFIRMED`
+- `CHECKED_IN`
+- `CHECKED_OUT`
+- `CANCELLED`
 
-The frontend should present each role with the functions available to that role. However, hiding a page or button is not sufficient access control. The backend must also authorize protected operations and reject unauthorized requests.
+The main requirements of this module include:
 
-The following restrictions define the intended access scope:
+- Registering reservations with valid check-in and check-out dates.
+- Checking room capacity against the number of guests.
+- Preventing overlapping reservations for the same room.
+- Checking room status before accepting a reservation.
+- Confirming reservations and performing check-in and check-out operations according to the permitted status transitions.
+- Cancelling eligible reservations without deleting their records.
 
-- Housekeeping staff can access their assigned tasks and related housekeeping requests. Room information is view-only for them.
-- Maintenance staff can access their assigned maintenance tickets and perform the permitted start and resolve operations.
-- Maintenance staff cannot create, edit, delete, or close maintenance tickets.
-- Task and ticket assignment restrictions must be enforced by the backend, not only by the frontend.
+In the backend implementation, reservations for rooms with `CLEANING` or `MAINTENANCE` status are restricted during reservation validation. Reservations with `PENDING`, `CONFIRMED`, and `CHECKED_IN` statuses are considered when checking for time conflicts.
+
+### 2.3.2 Housekeeping and Maintenance Requirements
+
+**Housekeeping:**
+
+- Housekeeping staff must be able to view and track tasks related to their responsibilities.
+- Starting a housekeeping task and assigning it to an employee are supported according to the implemented logic.
+- Completing a housekeeping task must satisfy the checklist requirements.
+- Housekeeping staff have read-only access to room information.
+- Manually changing room statuses through normal room management operations is not permitted for the housekeeping role.
+
+**Maintenance:**
+
+- Maintenance staff must be able to view tickets assigned to them.
+- Starting a ticket and changing its status to `IN_PROGRESS` are permitted within this role's access rights.
+- Resolving a ticket and changing its status to `RESOLVED` are permitted within this role's access rights.
+- Creating, editing, deleting, and closing maintenance tickets are not permitted for maintenance staff.
+- Full ticket management and administrative ticket operations are reserved for the manager.
+
+Access restrictions for tasks and maintenance tickets must also be enforced by the backend and must not depend only on frontend menus and pages.
 
 ### 2.3.3 Guest Request and Review Requirements
 
-Guests should be able to access the permitted room-related request and review workflows by scanning the QR Code assigned to their room.
+The backend provides public APIs related to guest service requests and review submissions.
 
-The workflow must not depend on a separate guest account or guest dashboard. The relationship between the QR Code, room, guest request, and review must be verified during implementation and acceptance testing.
+- The public guest request API allows guests to submit service requests associated with a room.
+- The backend provides an endpoint for tracking a submitted request using its tracking code.
+- A public API for submitting guest reviews is also available.
+- The frontend includes a reviews section for managing reviews in the staff interface.
 
-### 2.3.4 User Interface Requirements
+However, the following features still require development or completion:
 
-The user interface must provide each role with the functions permitted for that role. However, hiding a page or button alone does not constitute access control; permissions for sensitive operations must also be enforced on the server side.
+- Generating a unique QR Code for each room.
+- Providing a guest-facing interface accessible by scanning the QR Code.
+- Reliably linking each QR Code to its corresponding room.
+- Completing the guest request and review submission workflow through the guest interface.
+- Reviewing the security validation and access restrictions of the public workflow.
+
+Therefore, the existing public APIs must not be considered equivalent to a complete, guest-ready QR Code workflow.
+
+### 2.3.4 User Interface and Access Requirements
+
+- The user interface must display features appropriate to the authenticated user's role.
+- Unauthorized pages and operations must be restricted for the relevant roles.
+- Sensitive operations must be protected by backend permissions in addition to frontend controls.
+- Error messages and operation results must be displayed in an understandable way.
+- When an access token expires or becomes invalid, users must not be able to access protected information.
 
 ## 2.4 Non-Functional Requirements
 
-The following items are proposed acceptance criteria. They must not be reported as fully satisfied until they have been verified.
+The following items are proposed criteria for evaluating system quality. Unless the corresponding checks and tests have been completed, they should not be presented as fully verified characteristics of the project.
 
-| ID | Requirement | Verification Criteria |
+| ID | Non-Functional Requirement | Evaluation Criteria |
 |---|---|---|
-| NFR-01 | Security and access control | Private API endpoints and sensitive operations must enforce appropriate authentication and authorization. |
-| NFR-02 | Confidentiality | Passwords, secret keys, sensitive guest data, and private configuration values must not be unintentionally exposed in a public repository. |
-| NFR-03 | Maintainability | Modules, naming conventions, and documentation should be clear and consistent. |
-| NFR-04 | Usability | Error messages should be understandable, and important operations should provide clear feedback. |
-| NFR-05 | Data integrity | Room capacity, reservation conflicts, and room availability rules must be validated on the server. |
-| NFR-06 | Testability | Critical workflows and role permissions should be covered by automated and manual tests. |
-| NFR-07 | Configuration | Sensitive values and environment-specific settings should be separated from application source code where appropriate. |
-| NFR-08 | Error handling | API errors should be handled consistently, without exposing sensitive technical information in the user interface. |
+| NFR-01 | Security and access control | Private APIs and sensitive operations must require appropriate authentication and authorization. |
+| NFR-02 | Data confidentiality | Passwords, secret keys, sensitive guest information, and private configuration data must not be unintentionally exposed. |
+| NFR-03 | Maintainability | Module structure, naming conventions, and documentation should be clear and consistent. |
+| NFR-04 | Usability | Error messages should be understandable, and users should receive feedback about important operations. |
+| NFR-05 | Data integrity | Room capacity, reservation conflicts, and room status restrictions must be validated on the server side. |
+| NFR-06 | Testability | Core workflows and role permissions must be evaluated through automated or manual tests. |
+| NFR-07 | Configurability | Runtime settings and sensitive information should be separated from application source code as much as possible. |
+| NFR-08 | Error handling | API errors must be handled in a controlled manner, without exposing sensitive technical information in the user interface. |
 
 ## 2.5 Business Rules
 
-The following rules describe the expected business behavior of the system. Each rule must be reconciled with the final implementation and test results.
+The following business rules are based on the logic identified in the backend:
 
-- **BR-01 — Reservation Dates:** The check-out date must be later than the check-in date.
-- **BR-02 — Room Capacity:** The number of guests in a reservation must not exceed the room's permitted capacity.
-- **BR-03 — Reservation Conflicts:** Reservations for the same room must be checked for overlapping periods. Cancelled reservations must be excluded from active-reservation conflict checks.
-- **BR-04 — Room Availability:** A room that is unavailable because of housekeeping or maintenance must not be accepted for a new reservation.
-- **BR-05 — Guest Check-In:** Check-in must be allowed only for reservations in a permitted state, including confirmation before check-in where required by the implemented workflow.
-- **BR-06 — Guest Check-Out:** Check-out must update the reservation and room according to the defined workflow. In the intended workflow, the room is marked for cleaning and the related housekeeping task is created or retrieved.
-- **BR-07 — Food Inventory:** Food inventory records must support expiry-date information and stock-in/stock-out movements.
-- **BR-08 — Authorization:** Users must only be able to perform operations permitted by their roles and applicable access restrictions.
-- **BR-09 — Task Assignment:** Housekeeping and maintenance staff must only access the tasks or tickets assigned to them and perform the operations permitted for their roles.
+- **BR-01 — Reservation Date Range:** The check-out date must be later than the check-in date.
+- **BR-02 — Room Capacity:** The number of guests in a reservation must not exceed the room's defined capacity.
+- **BR-03 — Reservation Conflicts:** Reservations for the same room must be checked for overlapping dates. Cancelled reservations are excluded from active reservation conflict checks.
+- **BR-04 — Room Status:** A room with `CLEANING` or `MAINTENANCE` status cannot be accepted during new reservation validation.
+- **BR-05 — Guest Check-in:** Check-in is permitted only for reservations with `CONFIRMED` status.
+- **BR-06 — Guest Check-out:** Check-out is permitted only for reservations with `CHECKED_IN` status. After check-out, the reservation status changes to `CHECKED_OUT` and the room status changes to `CLEANING`. A related housekeeping task is also created or retrieved.
+- **BR-07 — Food Inventory:** Food inventory records must support expiration information and stock movement tracking.
+- **BR-08 — Operation Permissions:** Each user may perform only the operations permitted by their role and access level.
+- **BR-09 — Task Assignment:** Employee access to tasks and maintenance tickets must be restricted according to their roles and assignments.
+- **BR-10 — Reservation Record Retention:** Direct deletion of reservations through the API is not permitted. Eligible active reservations must be cancelled through the cancellation workflow.
 
-## 2.6 Security and Data-Retention Requirements
+## 2.6 Security and Data Maintenance Requirements
 
-The following areas must be reviewed before final project delivery:
+The following items must be reviewed before the final project handover:
 
-- Authentication and authorization enforcement on the backend.
-- Prevention of sensitive information disclosure through API responses and error messages.
-- Storage and handling of secret settings and environment variables.
-- Application behavior when an authentication token expires or becomes invalid.
-- Role permissions for accessing other departments' records and operations.
-- Enforcement of task and maintenance-ticket assignment restrictions.
-- Retention, deletion, and archiving policies for important records, including reservations, maintenance tickets, and tasks.
-- Protection of room-specific QR Code workflows against unauthorized access and misuse.
+- Enforcing authentication and authorization on the backend.
+- Preventing the exposure of confidential information in API responses and error messages.
+- Reviewing the storage of secret keys and environment variables.
+- Reviewing system behavior when tokens expire or become invalid.
+- Reviewing role access to information and operations across different modules.
+- Reviewing access restrictions based on task and maintenance ticket assignments.
+- Reviewing data retention, deletion, and archiving policies for important records such as reservations, tickets, and tasks.
+- Reviewing the security of public guest request and review APIs.
+- Designing and reviewing a secure mechanism for room-specific QR Codes before releasing the guest-facing workflow.
 
 ## 2.7 Items Requiring Final Verification
 
-The following items must be checked before the academic report is finalized:
+The following items must be reviewed and their results recorded before finalizing the academic project report:
 
-1. Actual role behavior in both the backend and frontend.
-2. Housekeeping and maintenance assignment restrictions.
-3. Reservation workflows, including check-in, check-out, cancellation, and room-status transitions.
-4. Prevention of overlapping reservations and bookings for unavailable rooms.
-5. Inventory movements and low-stock or food-expiry notifications.
-6. Permissions for purchasing, maintenance, housekeeping, and employee management.
-7. Authentication behavior, logout, and handling of authentication-related errors.
-8. QR Code guest-request and review workflows.
-9. Results of security, functional, and data-integrity tests.
+1. Actual behavior of the five user roles in the backend and frontend.
+2. Correctness of housekeeping and maintenance staff access restrictions.
+3. Correctness of the reservation workflow, including confirmation, check-in, check-out, and cancellation.
+4. Prevention of overlapping reservations and reservations for rooms with restricted statuses.
+5. Correctness of stock movements and notifications related to low inventory or food expiration.
+6. Permissions for purchasing, maintenance, housekeeping, and employee management operations.
+7. Authentication behavior, logout functionality, and token-related error handling.
+8. Security of public guest request and review APIs.
+9. Design and implementation of the complete room-specific QR Code workflow.
+10. Results of security, functional, and data integrity testing.
 
-Claims of complete test coverage or verified system security must not be made until the corresponding tests have been executed and their results documented.
+Until the relevant checks have been completed and documented, the report must not claim that all tests have passed or that the system's security has been fully verified.
 
-## 2.8 Conclusion
+## 2.8 Summary
 
-The Hotel Management System brings together key hotel operations in a web-based application. Its functional scope includes room and guest management, reservations, housekeeping, maintenance, inventory, purchasing, employees, tasks, expenses, reviews, notifications, and related operational workflows.
+The Hotel Management System brings together a set of features related to room management, guests, reservations, housekeeping, maintenance, inventory, food inventory, purchasing, employees, tasks, expenses, reviews, and notifications within a web-based application.
 
-The system also defines role-based access restrictions and an intended QR Code workflow for guest requests and reviews without requiring independent guest accounts.
+The system supports five main staff roles and applies access restrictions at both the backend and frontend levels. Public APIs for guest requests and review submissions are also available in the backend. However, the complete room-specific QR Code workflow and guest-facing interface still require further development.
 
-This requirements document provides a basis for acceptance testing, access-control verification, and completion of the project's technical documentation.
+This document provides a basis for designing acceptance tests, reviewing access permissions, and completing the technical documentation of the project.
 
-**Document version:** 1.0  
-**Document type:** System Requirements  
+---
+
+**Document Version:** 1.1
+
+**Document Type:** System Requirements
+
 **Project:** Hotel Management System

@@ -2,212 +2,316 @@
 
 ## 4.1 Introduction
 
-The Hotel Management System consists of several related modules, each covering part of the hotel's operational processes. The backend is organized into Django domain applications, while the frontend provides the pages and panels through which users interact with these capabilities.
+The Hotel Management System consists of several related modules, each covering part of the hotel's operational and management processes.
 
-The responsibilities described in this document are based on the identified application structure, models, API routes, and frontend pages. Access levels for each role must also be consistent with backend permissions and the actual application behavior.
+The backend is organized into separate Django applications. The frontend provides pages and sections through which users interact with these modules.
+
+The system defines five main user roles: Manager, Reception, Housekeeping, Maintenance, and Inventory. Each role has a defined work scope and access permissions.
+
+This document describes the modules, frontend pages, user roles, and their access scopes based on the reviewed project source code.
 
 ## 4.2 Backend Modules
 
-| Django App | Main Responsibility |
+The main backend applications and their responsibilities are listed below:
+
+| Django Application | Main Responsibility |
 |---|---|
-| `users` | User accounts, roles, maintenance skills, and information related to task assignments |
-| `rooms` | Room information and room statuses |
-| `guests` | Guest records |
-| `reservations` | Reservations, reservation statuses, and guest check-in/check-out workflows |
-| `housekeeping` | Housekeeping activities, tasks, and checklist items |
-| `maintenance` | Maintenance tickets and maintenance workflows |
-| `inventory` | Inventory items and stock movements |
-| `food_expiry` | Food items, expiry-date information, and food stock movements |
+| `users` | User management, roles, and maintenance skills |
+| `rooms` | Room information and room status management |
+| `guests` | Guest information records |
+| `reservations` | Reservation management and related guest check-in/check-out workflows |
+| `housekeeping` | Housekeeping operations and activities |
+| `maintenance` | Maintenance tickets and operations |
+| `assets` | Hotel asset management |
+| `inventory` | Inventory item and stock management |
+| `food_expiry` | Food inventory and expiry-date management |
 | `guest_requests` | Recording and tracking guest requests |
-| `notifications` | System and user-related notifications |
-| `employees` | Employee records and account-activation workflows |
-| `tasks` | General tasks, statuses, priorities, and assignment information |
-| `purchasing` | Purchase requests and their status workflows |
-| `expenses` | Recording and categorizing hotel expenses |
-| `reviews` | Guest reviews and related staff replies |
-| `hotel_timeline` | Operational timeline events |
-| `assets` | Asset information and related records |
+| `employees` | Employee information and account activation workflows |
+| `tasks` | General task management, status, and assignment |
+| `purchasing` | Purchase request management |
+| `expenses` | Hotel expense recording and management |
+| `reviews` | Guest reviews and feedback management |
+| `notifications` | System notification management |
+| `hotel_timeline` | Recording and displaying system events |
 
-This table provides an overview of module responsibilities. It does not replace detailed documentation of each application's models, APIs, or validation rules.
+These applications are defined in the backend structure. Detailed models, operations, and API routes are covered in the relevant API and module implementation documentation.
 
-## 4.3 Roles Defined in the User Model
+## 4.3 Roles Defined in the System
 
-The user model defines five main application roles:
+The custom user model (`users.User`) defines five main application roles:
 
 | Technical Role | General Responsibility |
 |---|---|
-| `MANAGER` | Managing and supervising hotel operations within the defined permissions |
-| `RECEPTION` | Performing reception, guest, and reservation activities within the permitted access scope |
-| `HOUSEKEEPING` | Handling assigned housekeeping tasks and related requests |
+| `MANAGER` | Managing and supervising hotel operations |
+| `RECEPTION` | Handling guest-related and reservation activities |
+| `HOUSEKEEPING` | Performing assigned housekeeping tasks |
 | `MAINTENANCE` | Handling assigned maintenance tickets |
-| `INVENTORY` | Managing inventory, stock movements, and purchasing activities within the permitted access scope |
+| `INVENTORY` | Managing inventory and purchasing-related activities |
 
-The technical names above must match the actual values defined in the user model. A role's name alone does not establish permission to perform every operation in its related area.
+The default role defined in the user model is `RECEPTION`.
 
-## 4.4 Identified Frontend Pages
+In addition to user roles, the `MaintenanceSkill` model is available to define maintenance skills and associate them with employees. This structure can be used when assigning maintenance activities.
 
-The main pages and areas identified in the frontend include:
+## 4.4 Frontend Pages and Sections
 
-- **Authentication:** Login and Activate Account
-- **Dashboard and Account:** Dashboard and Profile
-- **Room and Guest Management:** Rooms, Room Details, and Guests
-- **Reservations:** Reservations
-- **Housekeeping Operations:** Housekeeping and Guest Requests
-- **Maintenance Operations:** Maintenance
-- **Assets and Inventory:** Assets and Inventory
-- **Purchasing and Expenses:** Purchasing and Expenses
-- **Employee and Task Management:** Employees and Tasks
-- **Feedback and Notifications:** Reviews and Notifications
-- **Events:** Timeline
+The main frontend pages identified in the project are:
 
-The pages and navigation options presented to each user may vary according to their role and the frontend's access-control logic.
+| Section | Pages |
+|---|---|
+| Authentication | Login, Activate Account |
+| Dashboard and Account | Dashboard, Profile |
+| Room and Guest Management | Rooms, Guests |
+| Reservations | Reservations |
+| Housekeeping | Housekeeping |
+| Guest Requests | Guest Requests |
+| Maintenance | Maintenance |
+| Assets | Assets |
+| Inventory | Inventory |
+| Purchasing | Purchasing |
+| Expenses | Expenses |
+| Employees | Employees |
+| Tasks | Tasks |
+| Reviews | Reviews |
+| Notifications | Notifications |
+| System Events | Timeline |
 
-The presence of a frontend page indicates that a user interface has been provided for that area. It does not, by itself, prove that every related backend operation is complete or authorized for every role.
+Dashboard content also varies according to the user's role. For example, the housekeeping dashboard displays assigned tasks, while the maintenance dashboard focuses on the user's assigned maintenance tickets.
 
 ## 4.5 Access Control Principles
 
-The system's access control is based on user roles and permissions defined in the backend. For some operations, task assignment, record ownership, or the current workflow status may also affect whether a request is authorized.
+Access control is based on the user's role and the permissions defined in the backend.
 
-The main access-control principles are:
+Two components participate in access control:
 
-1. Users must be authenticated before accessing protected endpoints.
-2. Permission to perform an operation must be checked on the server side.
-3. Restrictions related to user roles and task or ticket assignments must be enforced.
-4. Hiding menus and buttons must not be treated as the only method of access protection.
-5. Unauthorized requests must be rejected, and users must not be able to access information outside their permitted scope.
-6. Both authorized and unauthorized access attempts must be tested for different roles.
+1. **Frontend:** Filters visible menus and pages according to the user's role.
+2. **Backend:** Uses permission classes and access checks to determine whether a request is authorized.
 
-## 4.6 Role Access Descriptions
+The backend defines several permission classes, including:
+
+- `IsManager`
+- `IsManagerOrReception`
+- `IsManagerOrHousekeeping`
+- `IsManagerOrMaintenance`
+- `IsManagerOrInventory`
+- `IsManagerOrAssignedEmployee`
+- `IsStaffCanViewRooms`
+
+For some operations, task or ticket assignment and record ownership also affect the user's access scope.
+
+A menu item being visible in the frontend does not mean that every operation in its module is authorized. Final permission checks must be enforced by the backend.
+
+## 4.6 Role Descriptions and Responsibilities
 
 ### 4.6.1 Manager (`MANAGER`)
 
-The Manager role has access to management areas of the system and hotel operations according to the implemented permissions.
+The Manager is the main administrative role and has access to various management and operational sections.
 
-Related areas of responsibility include:
+The Manager sidebar includes:
 
-- Viewing and managing room and guest information.
-- Managing reservations and guest requests.
-- Managing employees and tasks.
-- Supervising housekeeping and maintenance operations.
-- Managing assets and inventory.
-- Reviewing purchase requests and expenses.
-- Viewing reviews, notifications, and system events.
+- Dashboard
+- Rooms
+- Guests
+- Reservations
+- Guest Requests
+- Housekeeping
+- Maintenance
+- Assets
+- Tasks
+- Inventory
+- Purchasing
+- Expenses
+- Employees
+- Reviews
+- Timeline
+- Notifications
+
+The main responsibilities of this role include supervising hotel operations, managing information, following up on requests, managing employees, and reviewing the performance of different departments.
 
 ### 4.6.2 Reception (`RECEPTION`)
 
-The Reception role is intended for activities related to guests and reception workflows.
+The Reception role is designed for guest-related activities and reception workflows.
 
-Related areas of responsibility include:
+The Reception sidebar includes:
+
+- Dashboard
+- Rooms
+- Guests
+- Reservations
+- Guest Requests
+- Tasks
+- Reviews
+- Notifications
+
+Its main responsibilities include:
 
 - Viewing and managing guest information within the permitted scope.
-- Performing permitted reservation operations.
+- Performing authorized reservation operations.
 - Viewing room information.
-- Handling authorized reception and guest check-in/check-out workflows.
-- Accessing guest requests within the assigned permissions.
-- Accessing review- and task-related operations when the corresponding operations are permitted.
+- Following up on guest requests.
+- Accessing the Tasks section within the permitted operation scope.
+- Viewing and handling reviews within the permitted scope.
 
 ### 4.6.3 Housekeeping (`HOUSEKEEPING`)
 
-Housekeeping staff can access only their assigned tasks and requests related to housekeeping activities.
+The Housekeeping role is responsible for cleaning and preparing hotel rooms.
 
-The restrictions for this role include:
+The Housekeeping sidebar includes:
+
+- Dashboard
+- Rooms
+- Guest Requests
+- Housekeeping
+- Notifications
+
+Its work scope includes:
 
 - Viewing and tracking assigned tasks.
-- Handling housekeeping-related requests.
-- Viewing room information in read-only mode.
-- No manual modification of room statuses.
-- No managerial access to tasks assigned to other employees.
+- Performing housekeeping operations related to assigned tasks.
+- Handling housekeeping-related guest requests.
+- Viewing room information and status in read-only mode.
+- Viewing relevant notifications.
+
+Important restrictions:
+
+- Housekeeping staff cannot manually change room statuses.
+- This role does not have access to the general Tasks menu.
+- Housekeeping staff are limited to tasks and requests related to their responsibilities.
+- The Reviews section is not included in this role's sidebar.
 
 ### 4.6.4 Maintenance (`MAINTENANCE`)
 
-Maintenance staff can access only maintenance tickets assigned to them.
+The Maintenance role is designed for handling maintenance tickets and technical hotel operations.
 
-Permitted operations for this role include:
+The Maintenance sidebar includes:
 
-- Viewing assigned tickets.
-- Starting work on an assigned ticket.
-- Recording the result and resolving the ticket.
+- Dashboard
+- Rooms
+- Guest Requests
+- Maintenance
+- Assets
+- Notifications
 
-The restrictions for this role include:
+Its work scope includes:
 
-- No permission to create maintenance tickets.
-- No permission to edit tickets.
-- No permission to delete tickets.
-- No permission to close tickets through management operations.
-- No access to tickets that are not assigned to the user.
+- Viewing assigned maintenance tickets.
+- Starting work on assigned tickets.
+- Recording results and resolving tickets.
+- Viewing maintenance-related guest requests.
+- Viewing room information.
+- Accessing the Assets section within the relevant permission scope.
+
+Important restrictions:
+
+- Maintenance staff can access only tickets assigned to them.
+- This role is not permitted to create new maintenance tickets.
+- Maintenance staff cannot edit or delete tickets.
+- They cannot close tickets through management operations.
+- The general Tasks menu is not available to this role.
 
 ### 4.6.5 Inventory (`INVENTORY`)
 
-The Inventory role is intended for inventory and purchasing activities within the defined permissions.
+The Inventory role is responsible for inventory management and purchasing-related activities.
 
-Related areas of responsibility include:
+The Inventory sidebar includes:
 
-- Viewing and managing inventory items.
-- Recording and tracking stock-in and stock-out movements.
-- Reviewing low-stock information and related notifications.
-- Managing food inventory information and expiry dates.
+- Dashboard
+- Rooms
+- Inventory
+- Purchasing
+- Notifications
+
+Its responsibilities include:
+
+- Viewing and managing inventory items within the permitted scope.
+- Tracking stock levels.
+- Identifying low-stock items.
+- Viewing inventory-related notifications.
 - Handling purchase requests within the permitted access scope.
 
-## 4.7 Summary Role Access Matrix
+## 4.7 Frontend Menu Visibility Matrix
 
-The following table summarizes the work areas associated with each role. It does not confirm access to every operation within a module. Each operation's permission must be checked separately in the backend.
+The following table is based on the sidebar configuration in the frontend (`Sidebar.tsx`). It represents visible frontend menu items only and must not be interpreted as a complete API permission matrix.
 
-| Work Area | MANAGER | RECEPTION | HOUSEKEEPING | MAINTENANCE | INVENTORY |
+| Section | MANAGER | RECEPTION | HOUSEKEEPING | MAINTENANCE | INVENTORY |
 |---|---|---|---|---|---|
-| Dashboard | Management | Reception | Housekeeping | Maintenance | Inventory |
-| Rooms | Management | Reception-related access | View only | Subject to permission | Subject to permission |
-| Guests | Management | Reception-related access | Subject to permission | Subject to permission | Subject to permission |
-| Reservations | Management | Permitted reservation operations | — | — | — |
-| Housekeeping | Supervision | Subject to permission | Assigned tasks | — | — |
-| Maintenance | Supervision | Subject to permission | — | Assigned tickets | — |
-| Inventory | Management | — | — | — | Permitted inventory operations |
-| Purchasing | Management | — | — | — | Permitted purchasing operations |
-| Expenses | Management | — | — | — | Subject to permission |
-| Employees | Management | — | — | — | — |
-| Tasks | Management | Subject to permission | Assigned tasks | Related permitted operations | Subject to permission |
-| Reviews | Management | Related permitted operations | — | — | — |
-| Notifications | Management | Relevant notifications | Relevant notifications | Relevant notifications | Relevant notifications |
+| Dashboard | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Rooms | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Guests | ✓ | ✓ | — | — | — |
+| Reservations | ✓ | ✓ | — | — | — |
+| Guest Requests | ✓ | ✓ | ✓ | ✓ | — |
+| Housekeeping | ✓ | — | ✓ | — | — |
+| Maintenance | ✓ | — | — | ✓ | — |
+| Assets | ✓ | — | — | ✓ | — |
+| Tasks | ✓ | ✓ | — | — | — |
+| Inventory | ✓ | — | — | — | ✓ |
+| Purchasing | ✓ | — | — | — | ✓ |
+| Expenses | ✓ | — | — | — | — |
+| Employees | ✓ | — | — | — | — |
+| Reviews | ✓ | ✓ | — | — | — |
+| Timeline | ✓ | — | — | — | — |
+| Notifications | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 **Matrix notes:**
 
-- **Management** means management-level access within the defined permissions.
-- **View only** means read-only access without permission to modify information.
-- **Assigned tasks** or **assigned tickets** means access is limited to records associated with the relevant user.
-- **Subject to permission** means the actual operation must be checked against the implemented permissions. It must not be interpreted as unrestricted access.
-- **—** means that no work access is listed in this summary. Backend permissions must still be checked before drawing a final conclusion.
+- ✓ means that the menu item is displayed for the corresponding role in the frontend.
+- — means that the menu item is not displayed for that role.
+- Direct URL and API access must be checked separately by the backend.
+- A visible menu item does not imply unrestricted access to every operation in that section.
+- Profile information and Logout are shared interface elements and are not treated as independent role-specific modules in this table.
 
-## 4.8 Permission Verification Method
+## 4.8 Important Access Restrictions
 
-To complete the final access matrix, the following information must be reviewed and recorded for each important module and operation:
+### Room Access
 
-- API route and HTTP request method.
-- Roles authorized to perform the operation.
-- Conditions related to task assignment or record access.
-- Expected behavior for unauthenticated users.
-- Expected behavior for users with unauthorized roles.
-- Test execution results and pass/fail status.
+According to the room permission class (`IsStaffCanViewRooms`):
 
-The results must be based on actual test execution. Permissions must not be inferred solely from role names or frontend page titles.
+- All five defined roles can view room information.
+- Only Manager and Reception are allowed to perform requests that modify room information.
+- Housekeeping, Maintenance, and Inventory have read-only access.
 
-## 4.9 Guest Access Through QR Code
+### Task Access
 
-Guests do not have independent user accounts or a dedicated application panel.
+- Manager has management-level access to tasks.
+- Reception has access to the Tasks section in the frontend.
+- Housekeeping staff follow their assigned tasks through the Housekeeping section.
+- Maintenance staff use the Maintenance section to follow their assigned tickets.
+- The general Tasks menu is not displayed for Housekeeping, Maintenance, or Inventory roles.
 
-A room-specific QR Code workflow is intended for services related to hotel rooms. By scanning the QR Code, a guest can submit a room-related service request and provide a review.
+### Maintenance Ticket Access
 
-This workflow is intended to operate without requiring an independent guest account. The relationship between the QR Code, room, submitted request, and guest review must be verified through implementation review and final testing.
+- Maintenance staff can follow only tickets assigned to them.
+- Their permitted operations include viewing, starting, and resolving tickets.
+- Management operations such as creating, editing, deleting, and closing tickets are not available to this role.
+
+## 4.9 Current Status of Guest and QR Code Features
+
+Guests do not have independent user accounts or a dedicated staff dashboard in the current version.
+
+The backend provides public endpoints for guest request submission and review submission. However, the complete guest-facing interface and finalized room-specific QR Code workflow have not been implemented in the reviewed source code.
+
+Therefore, the following items must be considered incomplete or not yet implemented:
+
+- Generating a unique QR Code for each room.
+- Providing a guest page for submitting room-related requests.
+- Associating each submitted request with the relevant room.
+- Providing review submission through the guest-facing workflow.
+- Fully testing the relationship between QR Codes, rooms, requests, and reviews.
+
+The presence of a QR Code library in the frontend dependencies does not, by itself, mean that this feature is complete.
 
 ## 4.10 Conclusion
 
-The Hotel Management System uses domain-specific modules to support the main hotel processes and defines five primary roles to separate user responsibilities.
+The Hotel Management System contains 17 main backend applications and a corresponding set of frontend pages and sections.
 
-Each role accesses specific areas of the system according to its permissions. In particular, housekeeping and maintenance employees are restricted to their assigned tasks and tickets. Guests are also intended to interact with room-related services through a QR Code workflow without requiring independent user accounts.
+Five main roles are defined in the user model: Manager, Reception, Housekeeping, Maintenance, and Inventory. Frontend menus are filtered according to the user's role, while the backend uses permission classes and record-assignment checks to control access to operations.
 
-Completing this documentation requires final review of the APIs, verification of role behavior, and execution of access-control tests.
+Housekeeping and Maintenance staff have restricted access to tasks and tickets related to their responsibilities. Room information is available in read-only mode to all roles, while room modification is restricted to Manager and Reception.
+
+For complete documentation, the frontend menu visibility matrix must be maintained separately from the detailed API permission matrix and the results of role-based access tests.
 
 ---
 
-**Document version:** 1.0
+**Document version:** 1.1
 
 **Document type:** Modules and User Roles
 

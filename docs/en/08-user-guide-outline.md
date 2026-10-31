@@ -1,133 +1,291 @@
-# 8. User Manual
+# 8. User Guide
 
-## 8.1 Purpose and Scope
+## 8.1. Introduction
 
-This document defines the structure of the user manual for the Hotel Management System. Its purpose is to provide clear instructions for using the system's features according to each user's role and access permissions.
+This document provides the initial structure of the user guide for the Hotel Management System. It is intended to help hotel staff understand how to access the application, navigate the dashboard, use available modules, and perform operations according to their assigned roles.
 
-The final manual must be prepared based on the running version of the application and must describe only verified features and authorized operations.
+The system is accessed through a web browser. Each user can access the functions and operations permitted by their assigned role.
 
-The system supports five main user roles:
+## 8.2. System Users
 
-- Manager
-- Reception
+The system defines five main user roles:
+
+| Role | Main Responsibility |
+|---|---|
+| Manager | Managing and supervising hotel operations |
+| Reception | Handling reception, guest, room, and reservation workflows |
+| Housekeeping | Performing room cleaning and preparation tasks |
+| Maintenance | Handling assigned maintenance tickets and activities |
+| Inventory | Managing stock, food inventory, and permitted purchasing workflows |
+
+Hotel guests do not have independent accounts in the staff system. The intended guest workflow uses a room-specific QR Code for submitting service requests and reviews. Practical instructions for this feature will be added after the QR workflow has been fully implemented and verified.
+
+## 8.3. System Requirements for Users
+
+To use the application, users need:
+
+- A computer or device with a web browser.
+- Access to the network where the application is running.
+- The system URL.
+- Valid login credentials.
+- An active user account with an assigned role.
+
+Users should keep their login credentials confidential and should not share their accounts with other people.
+
+## 8.4. Logging In
+
+### Login Procedure
+
+1. Open a web browser.
+2. Enter the system URL.
+3. Open the login page.
+4. Enter your username and password.
+5. Select the Login button.
+6. After successful authentication, the system opens the area available to your role.
+
+### Common Login Problems
+
+| Problem | Recommended Action |
+|---|---|
+| Incorrect username or password | Check the entered credentials. |
+| The application does not open | Check the network connection and server availability. |
+| A page is inaccessible | Verify the account role and permissions. |
+| The user session has expired | Log in again. |
+
+## 8.5. Understanding the Dashboard
+
+After logging in, users see a dashboard appropriate to their role.
+
+The dashboard provides access to operational information and the modules available to the current user.
+
+Depending on the role, the dashboard may provide:
+
+- Operational summaries and indicators.
+- Information related to assigned tasks.
+- Navigation to permitted modules through the sidebar.
+- Notifications and relevant activity information.
+- The logout option.
+
+## 8.6. Role-Based User Instructions
+
+### 8.6.1. Hotel Manager (Manager)
+
+The Manager has access to management functions and supervises hotel operations.
+
+Main areas include:
+
+1. **Dashboard:** View operational information and indicators.
+2. **Rooms:** View and manage room information.
+3. **Guests:** View and manage guest records.
+4. **Reservations:** Create, view, and manage reservations.
+5. **Housekeeping:** Supervise housekeeping activities.
+6. **Maintenance:** View and manage maintenance activities and tickets.
+7. **Assets:** Manage hotel assets.
+8. **Inventory:** Manage stock items and quantities.
+9. **Food Inventory:** Manage food stock and expiry information.
+10. **Purchasing:** Review and manage purchase requests.
+11. **Expenses:** Record and review expenses.
+12. **Employees:** Manage employee information.
+13. **Tasks:** Manage and track tasks.
+14. **Reviews:** View and manage reviews.
+15. **Notifications:** View system notifications.
+16. **Timeline:** View recorded events.
+
+### 8.6.2. Reception
+
+Reception staff handle workflows related to rooms, guests, and reservations.
+
+Main topics covered by this guide:
+
+- Viewing room information.
+- Creating and managing guest records.
+- Creating and tracking reservations.
+- Checking room status.
+- Performing permitted guest check-in and check-out workflows.
+- Reviewing information required for reception operations.
+
+Available operations must follow the permissions assigned to the Reception role.
+
+### 8.6.3. Housekeeping
+
+Housekeeping staff are responsible for room cleaning and preparation activities.
+
+Main sections available to this role:
+
+- Dashboard
+- Rooms
+- Guest Requests
 - Housekeeping
-- Maintenance
-- Inventory
+- Tasks
+- Notifications
 
-After signing in, each user can access the sections and operations permitted by their assigned role.
+#### Housekeeping Workflow
 
-## 8.2 General User Guide
+1. Log in to the system.
+2. View assigned tasks.
+3. Review room-related requests.
+4. Open the relevant task details.
+5. Perform the permitted task operations.
+6. Update the task status using the available system functions.
 
-This section is intended for all system users and covers the following topics:
+**Access Restrictions:**
 
-1. Signing in with valid account credentials.
-2. Navigating the dashboard and role-specific sidebar.
-3. Understanding the sections available to each role.
-4. Viewing notifications and following system messages.
-5. Logging out of the account.
-6. Understanding error messages and reporting problems.
-7. Following basic account security and information-protection practices.
+- Housekeeping staff can access their assigned tasks and related requests.
+- Room information is available for viewing.
+- Housekeeping staff cannot manually change room statuses.
+- The Reviews section is not included in this role's navigation.
 
-## 8.3 Manager Guide
+### 8.6.4. Maintenance
 
-The Manager has access to the administrative sections of the system. This guide should cover the following workflows:
+Maintenance staff handle assigned maintenance tickets.
 
-- Viewing the management dashboard and overall hotel operations.
-- Managing rooms, guests, and reservations.
-- Managing employees and user accounts.
-- Managing tasks and monitoring operations across departments.
-- Managing guest requests and housekeeping operations.
-- Managing maintenance tickets and hotel assets.
-- Managing inventory and food stock information.
-- Reviewing and managing purchase requests.
-- Recording and reviewing expenses.
-- Viewing guest reviews and responding to them.
-- Viewing notifications and events recorded in the system timeline.
+#### Maintenance Workflow
 
-## 8.4 Reception Guide
+1. Log in to the system.
+2. View the list of assigned maintenance tickets.
+3. Review ticket details.
+4. Select Start when the operation is permitted.
+5. Perform the required maintenance work.
+6. Select Resolve after completing the work.
+7. Verify the ticket status.
 
-This section describes the workflows available to Reception staff:
+**Access Restrictions:**
 
-- Viewing rooms and related room information.
-- Viewing and managing guest information.
-- Creating and managing reservations.
-- Performing guest check-in and check-out within the permissions of the Reception role.
-- Viewing and tracking guest requests.
-- Viewing guest reviews and performing related task operations where the required permissions are available.
+- Maintenance staff can only view their assigned tickets.
+- They can perform the permitted Start and Resolve operations.
+- They cannot create, edit, delete, or close maintenance tickets.
 
-## 8.5 Housekeeping Guide
+### 8.6.5. Inventory
 
-Housekeeping users have access only to tasks assigned to them and related guest requests.
+Inventory staff manage stock items, food inventory, and purchasing activities within their assigned permissions.
 
-This section covers:
+Main topics covered by this guide:
 
-- Viewing room information in read-only mode.
-- Viewing housekeeping tasks assigned to the user.
-- Starting and completing authorized housekeeping tasks.
-- Viewing guest requests related to housekeeping.
-- Tracking the status of assigned tasks and related requests.
-- Using housekeeping checklists, if the corresponding functionality is available in the UI.
+- Viewing and managing inventory items.
+- Recording stock changes.
+- Reviewing low-stock notifications.
+- Managing food inventory records.
+- Checking food expiry dates.
+- Creating and tracking purchase requests.
+- Reviewing purchase request statuses according to assigned permissions.
 
-Housekeeping users are not permitted to manually change room statuses or manage other employees' tasks.
+## 8.7. General Operations
 
-## 8.6 Maintenance Guide
+This section explains common operations available in different modules.
 
-Maintenance users have access to maintenance tickets assigned to them.
+### 8.7.1. Viewing and Searching Records
 
-This section covers:
+1. Open the required module.
+2. View the available records.
+3. Use the Search field, if available.
+4. Apply available filters to narrow the results.
+5. Select a record to view more details.
 
-- Viewing the list of assigned maintenance tickets.
-- Viewing ticket details and related information.
-- Starting work on an assigned ticket.
-- Recording that an issue has been resolved and completing the permitted operation.
-- Viewing related asset and maintenance-skill information within the user's access permissions.
+### 8.7.2. Creating a New Record
 
-Maintenance users are not permitted to create, edit, delete, or close maintenance tickets. Full ticket management is reserved for the Manager role.
+1. Open the relevant module.
+2. Select the Create or Add option.
+3. Enter the required information.
+4. Check all mandatory fields.
+5. Save the record.
+6. Verify the result.
 
-## 8.7 Inventory Guide
+This operation is available only when the current user has the required permission.
 
-This section describes workflows related to inventory and purchasing:
+### 8.7.3. Editing a Record
 
-- Viewing and managing inventory items within the role's permissions.
-- Recording and tracking stock movements.
-- Reviewing inventory quantities.
-- Viewing low-stock alerts.
-- Managing food inventory and expiry-date information.
-- Following notifications related to stock levels and food expiry.
-- Creating and tracking purchase requests within the available permissions.
+1. Find the required record.
+2. Select the Edit option.
+3. Modify the permitted information.
+4. Save the changes.
+5. Verify the updated information.
 
-## 8.8 Standard Procedure Template
+### 8.7.4. Viewing Historical Records
 
-Each operational procedure in the final manual should include:
+In modules that provide a History section, previous records and completed activities can be reviewed there.
 
-1. **Title and Purpose:** Identify the operation being explained.
-2. **Authorized Role:** Specify the role or roles permitted to perform it.
-3. **Prerequisites:** Describe the conditions required before starting.
-4. **Steps:** Provide clear, numbered instructions.
-5. **Screenshot:** Include an actual screenshot from the running application.
-6. **Expected Result:** Describe the expected status or message after the operation.
-7. **Possible Errors:** Explain common errors and how to handle them.
-8. **Security Notes:** Describe relevant access restrictions and information-protection requirements.
+Moving a record to a History view does not necessarily mean that the record has been deleted from the database.
 
-## 8.9 Screenshot Requirements
+## 8.8. Notifications and Error Handling
 
-- Screenshots must be captured from the actual running application.
-- Screenshots must match the final application interface.
-- Personal information belonging to guests and employees, passwords, tokens, and other confidential information must be hidden or redacted.
-- Each screenshot must be clear and relevant to the documented step.
-- Screenshots should include a short title or explanation.
-- Mockups or fabricated images must not be presented as evidence of actual system functionality.
+### Notifications
 
-## 8.10 Finalization Checklist
+Users can view notifications related to their activities and responsibilities.
 
-Before publishing the final user manual, complete the following checks:
+Examples include:
 
-- [ ] Review the final access permissions for every role in the backend and frontend.
-- [ ] Verify the actual steps of each workflow.
-- [ ] Capture screenshots from the final application.
-- [ ] Ensure that all instructions match the actual interface and navigation.
-- [ ] Remove steps that are unavailable or have not been verified.
-- [ ] Review the text and ensure consistent terminology in Persian and English.
-- [ ] Recheck the manual after any relevant application changes.
+- Assigned tasks.
+- Inventory-related alerts.
+- Events related to hotel operations.
+- Other notifications generated by the system.
 
-**Document Status:** Initial user manual outline. Detailed operational instructions and screenshots will be added after verification of the final application interface and workflows.
+### Error Handling
+
+If an error message appears:
+
+1. Read the message carefully.
+2. Review the operation that caused the error.
+3. Avoid repeatedly submitting the same unsuccessful operation.
+4. If the issue continues, report it to the system administrator.
+
+## 8.9. Logging Out
+
+To log out:
+
+1. Select the Logout option.
+2. Confirm the action if a confirmation message appears.
+3. Wait until the application redirects you to the login page.
+4. Close the browser if necessary.
+
+Users should log out after completing their work, especially when using shared devices.
+
+## 8.10. Security Recommendations
+
+- Do not share your login credentials.
+- Use your account only for authorized operations.
+- Log out after completing your work.
+- Verify information before saving records.
+- Do not delete or modify records without permission.
+- Report unusual system activity to the system administrator.
+- Keep error messages available when reporting technical issues.
+
+## 8.11. Required Screenshots for the Complete User Guide
+
+The following screenshots should be captured from the running application to turn this outline into a complete visual guide:
+
+| ID | Required Screenshot | Description |
+|---|---|---|
+| IMG-01 | Login Page | Login form |
+| IMG-02 | Manager Dashboard | Manager dashboard overview |
+| IMG-03 | Reception Dashboard | Reception role interface |
+| IMG-04 | Rooms Page | Room list and details |
+| IMG-05 | Reservations Page | Reservation list and form |
+| IMG-06 | Housekeeping Page | Tasks and related requests |
+| IMG-07 | Maintenance Page | Ticket list and permitted actions |
+| IMG-08 | Inventory Page | Inventory items and stock |
+| IMG-09 | Food Inventory Page | Food stock and expiry information |
+| IMG-10 | Purchasing Page | Purchase requests and statuses |
+| IMG-11 | Notifications Page | Notification list |
+| IMG-12 | Error Modal | Example of a global error message |
+
+Screenshots must be captured from the actual application. Real personal or confidential information must not be exposed in the images.
+
+## 8.12. Remaining Work
+
+The following tasks remain before this document can become the final user guide:
+
+1. Add actual screenshots of the application.
+2. Record the exact steps for each operation based on the final user interface.
+3. Prepare separate visual instructions for each user role.
+4. Complete the guest QR Code instructions after implementation and testing.
+5. Review the guide against the final delivered software version.
+
+## 8.13. Conclusion
+
+This document defines the initial structure of the Hotel Management System user guide. It is organized according to the system's user roles so that each user can follow instructions relevant to their responsibilities.
+
+After adding actual screenshots and detailed operational steps, this document can be developed into a complete software user manual.
+
+**Document status:** User guide outline draft
+
+**Version:** 1.0

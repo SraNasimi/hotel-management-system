@@ -1,27 +1,36 @@
 # 6. Installation and Configuration
 
-> **Documentation status:** This guide reflects the verified development environment and current project configuration. The backend dependency manifest has been created and its installation has been checked. Django migrations were successfully applied during test execution, and the frontend production build completed successfully. However, a complete installation on a completely clean environment still requires independent verification.
+> **Documentation status:** This document is based on the current backend and frontend structure and the reported development environment. Backend dependency installation, Django configuration checks, and the frontend production build have been performed in the development environment. However, a complete installation on a clean machine and production deployment still require independent verification.
 
 ## 6.1. Prerequisites
 
-The following tools and technologies are used by the project:
+The following tools are required to run the project:
 
-| Tool / Technology | Version or Configuration |
+| Tool | Version or Description |
 |---|---|
-| Python | 3.11.2 |
+| Python | 3.11.2 in the reported development environment |
 | Django | 5.2.17 |
-| Node.js | 24.12.0 |
+| Node.js | 24.12.0 in the reported development environment |
 | npm | Distributed with Node.js |
-| PostgreSQL | 18.6 |
+| PostgreSQL | 18.6 in the reported development environment |
 | Django REST Framework | 3.18.1 |
+| Simple JWT | 5.5.1 |
 | psycopg | 3.3.6 |
-| Git | 2.51.2.windows.1 |
+| Git | 2.51.2.windows.1 in the reported development environment |
 
-The backend is developed using Django and Django REST Framework. The frontend uses Next.js, React, and TypeScript.
+Exact Python dependency versions are specified in `requirements.txt`. Main JavaScript dependency versions are specified in `package.json`.
 
-## 6.2. Backend Setup
+### Required Tools
 
-### Step 1: Open the Backend Directory
+- Python and pip
+- Node.js and npm
+- PostgreSQL
+- Git
+- PowerShell or a similar terminal
+
+## 6.2. Backend Installation and Configuration
+
+### Step 1: Navigate to the Backend Directory
 
 Open PowerShell and navigate to the backend directory:
 
@@ -29,9 +38,11 @@ Open PowerShell and navigate to the backend directory:
 cd Desktop\hotel-management-system\backend
 ```
 
-### Step 2: Create and Activate a Virtual Environment
+This is an example path based on the reported development environment. Adjust it if the project is stored elsewhere.
 
-Create a Python virtual environment:
+### Step 2: Create a Python Virtual Environment
+
+Create a virtual environment by running:
 
 ```powershell
 python -m venv venv
@@ -43,116 +54,161 @@ Activate it:
 .\venv\Scripts\Activate.ps1
 ```
 
+After activation, the virtual environment name is usually displayed at the beginning of the terminal prompt.
+
+If PowerShell blocks the activation script, use an appropriate execution policy for the current user or run the commands from another suitable terminal.
+
 ### Step 3: Install Backend Dependencies
 
-The backend dependency manifest is available in `requirements.txt`.
+Backend dependencies are listed in `requirements.txt`.
 
-Install the required packages by running:
+Install them by running:
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-The current manifest includes:
+The main dependencies include:
 
-- Django
-- django-cors-headers
-- Django REST Framework
-- djangorestframework-simplejwt
-- psycopg with binary support
-- python-dotenv
+| Package | Purpose |
+|---|---|
+| Django | Main backend framework |
+| django-cors-headers | Cross-Origin Resource Sharing configuration |
+| djangorestframework | REST API implementation |
+| djangorestframework-simplejwt | JWT-based authentication |
+| psycopg[binary] | PostgreSQL connectivity for Python |
+| python-dotenv | Loading environment variables from `.env` |
 
-The exact package versions are specified in `requirements.txt`. This file should be updated whenever project dependencies change.
+The exact package versions are recorded in `requirements.txt`.
 
-### Step 4: Configure Environment Variables
+### Step 4: Configure Backend Environment Variables
 
-Create or update the `.env` file in the backend directory.
+Create a file named `.env` in the backend root directory.
 
 Example configuration:
 
 ```dotenv
 SECRET_KEY=replace-with-a-secure-random-secret
 DEBUG=True
-DB_PASSWORD=replace-with-your-local-postgres-password
+DB_PASSWORD=your-postgresql-password
+
+ALLOWED_HOSTS=localhost,127.0.0.1
+CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 ```
 
-These are sample values and must be replaced with values appropriate for the target environment.
+Variable descriptions:
 
-- `SECRET_KEY` must be replaced with a secure, randomly generated value.
-- `DEBUG=True` is intended only for local development.
-- `DB_PASSWORD` must match the password of the PostgreSQL user configured for the project.
+| Variable | Description |
+|---|---|
+| `SECRET_KEY` | Django secret key; required |
+| `DEBUG` | Enables or disables Debug mode; defaults to False |
+| `DB_PASSWORD` | PostgreSQL user password |
+| `ALLOWED_HOSTS` | List of permitted Django hosts |
+| `CORS_ALLOWED_ORIGINS` | List of permitted Cross-Origin request origins |
 
-The `.env` file must not be committed to the Git repository.
+`SECRET_KEY` must be a secure, randomly generated secret. Do not use the sample value in a real environment.
 
-### Step 5: Configure PostgreSQL
+The current backend configuration also supports additional security variables:
 
-Start the PostgreSQL service and ensure that the required database and user exist.
+```dotenv
+SECURE_SSL_REDIRECT=False
+SECURE_HSTS_SECONDS=0
+SESSION_COOKIE_SECURE=False
+CSRF_COOKIE_SECURE=False
+```
 
-The reported development configuration is:
+These values are intended for local development. Production values must be configured according to the HTTPS setup and the server's security policy.
+
+**Security note:** The `.env` file must not contain confidential values committed to the Git repository. Verify that environment files are excluded from version control before distributing the project.
+
+### Step 5: Create the PostgreSQL Database
+
+Start the PostgreSQL service.
+
+The database configuration defined in `config/settings.py` is:
 
 | Setting | Value |
 |---|---|
-| Database name | `hotel_management` |
+| Database Engine | `django.db.backends.postgresql` |
+| Database Name | `hotel_management` |
+| Username | `postgres` |
+| Password | `DB_PASSWORD` environment variable |
 | Host | `localhost` |
 | Port | `5432` |
-| Database username | `postgres` |
-| Password | Provided through `DB_PASSWORD` |
 
-The database name, username, and connection settings must match the Django database configuration.
+If the database is created using PostgreSQL tools or pgAdmin, its name must exactly match `hotel_management`.
+
+Example SQL command:
+
+```sql
+CREATE DATABASE hotel_management;
+```
+
+The PostgreSQL user must also have the required permissions to connect to and operate on this database.
 
 ### Step 6: Apply Database Migrations
 
-From the backend directory, run:
+After configuring the database connection, run the following command from the backend directory:
 
 ```powershell
 python manage.py migrate
 ```
 
-This command applies the available Django migrations to the configured database.
+This command applies the migrations defined in the Django applications to the configured database.
+
+If successful, the required database tables are created or updated.
 
 ### Step 7: Create an Administrator Account
 
-If an administrator account has not already been created, use:
+To create the initial administrator account, run:
 
 ```powershell
 python manage.py createsuperuser
 ```
 
-Follow the prompts to enter the required account information.
+Enter the required information, such as username, email address, and password.
 
-### Step 8: Check the Backend Configuration
+This account can be used to access Django Admin. Administrative access within the main application must also follow the role assigned to the user.
 
-Run the following command to check the Django configuration:
+### Step 8: Check Django Configuration
+
+To perform an initial configuration check, run:
 
 ```powershell
 python manage.py check
 ```
 
-The verified development environment produced the following output:
+The successful output reported in the development environment was:
 
 ```text
 System check identified no issues (0 silenced).
 ```
 
-### Step 9: Start the Backend Server
+This command checks for Django system configuration issues but does not independently verify every system integration.
 
-Start the local Django development server:
+### Step 9: Run the Backend Development Server
+
+Start the Django development server by running:
 
 ```powershell
 python manage.py runserver
 ```
 
-The default development address is:
+Default address:
 
 `http://127.0.0.1:8000/`
 
-A successful server startup alone does not guarantee that every API endpoint or application workflow is functioning correctly.
+Project API prefix:
 
-## 6.3. Frontend Setup
+`http://127.0.0.1:8000/api/`
 
-### Step 1: Open the Frontend Directory
+A browser, Postman, or similar tool can be used to inspect and test the API endpoints.
 
-Open another PowerShell window and navigate to the frontend directory:
+## 6.3. Frontend Installation and Configuration
+
+### Step 1: Navigate to the Frontend Directory
+
+Open a separate PowerShell window and navigate to the frontend directory:
 
 ```powershell
 cd Desktop\hotel-management-system\frontend
@@ -160,92 +216,167 @@ cd Desktop\hotel-management-system\frontend
 
 ### Step 2: Configure the API URL
 
-Configure `NEXT_PUBLIC_API_URL` to match the actual backend address and API path.
+Create the following file in the frontend root directory:
 
-Example:
+`.env.local`
+
+Example content:
 
 ```dotenv
 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api
 ```
 
-The value must be consistent with the way API request URLs are constructed in the frontend source code.
+This variable specifies the backend API base URL used by the frontend.
 
-Variables prefixed with `NEXT_PUBLIC_` may be exposed to client-side code. Therefore, confidential information such as passwords and secret keys must never be stored in them.
+If this variable is not configured, the `getApiBaseUrl()` function uses the current browser protocol and hostname and assigns port 8000 to the backend URL.
+
+In a Server-Side environment, the function throws an error if `NEXT_PUBLIC_API_URL` is not configured.
+
+**Security note:** Variables prefixed with `NEXT_PUBLIC_` may be visible in browser-side code. Therefore, passwords, private keys, and other confidential information must never be stored in them.
 
 ### Step 3: Install Frontend Dependencies
 
-If `package-lock.json` exists and is consistent with `package.json`, install the dependencies using:
+The project includes the following dependency files:
+
+- `package.json`
+- `package-lock.json`
+
+Install the dependencies using the lock file:
 
 ```powershell
 npm ci
 ```
 
-Otherwise, review the dependency files and determine the appropriate installation procedure.
+This command installs the dependencies according to the versions recorded in `package-lock.json`.
 
-### Step 4: Start the Frontend Development Server
+### Step 4: Run the Development Server
 
-Run the following command:
+Start the frontend development server:
 
 ```powershell
 npm run dev
 ```
 
-The default local development address is:
+Default frontend address:
 
 `http://localhost:3000`
 
+At this stage, the frontend should be able to communicate with the backend API.
+
 ### Step 5: Build the Production Version
 
-To generate the frontend production build, run:
+To create the frontend production build, run:
 
 ```powershell
 npm run build
 ```
 
-The frontend production build has been completed successfully in the project's development environment.
+If the generated build needs to be run in a Node.js environment, use the following command after the build succeeds:
 
-A successful build confirms that the build process completed; it does not independently guarantee that every page, API integration, or runtime workflow works correctly.
+```powershell
+npm run start
+```
 
-## 6.4. Security and Environment Notes
+This command starts the frontend production server.
 
-The following security practices should be observed before deployment:
+A successful build confirms that the build process completed. However, the functionality of all pages, API requests, and system workflows must be tested separately.
 
-- Never commit `SECRET_KEY`, database passwords, access tokens, or other confidential values to the source repository.
-- Keep `DEBUG=True` restricted to local development and use `DEBUG=False` in production.
-- Configure `ALLOWED_HOSTS` according to the actual domains used by the deployment environment.
-- Restrict `CORS_ALLOWED_ORIGINS` to the permitted frontend origins.
-- Do not assume that development addresses such as `localhost` and `127.0.0.1` are appropriate for production.
-- Review the contents of `db.sqlite3` before sharing or distributing the project to avoid unintentionally exposing sensitive information or real data.
-- Back up the database and required project data according to the project's backup policy.
-- Configure HTTPS, secure cookies, and other production security settings before making the application publicly accessible.
-- Keep the `.env` file outside version control.
+## 6.4. Running the Backend and Frontend Together
 
-## 6.5. Installation and Configuration Verification
+To run the system locally, open two separate PowerShell windows.
 
-The following checks have been performed in the current development environment:
+**Window 1 — Backend**
 
-| Verification Item | Result |
+```powershell
+cd Desktop\hotel-management-system\backend
+.\venv\Scripts\Activate.ps1
+python manage.py runserver
+```
+
+**Window 2 — Frontend**
+
+```powershell
+cd Desktop\hotel-management-system\frontend
+npm run dev
+```
+
+After both applications start successfully:
+
+| Component | Address |
 |---|---|
-| Backend dependency manifest exists | Confirmed |
-| Dependencies installed using `requirements.txt` | Successful |
-| Django system check | No issues identified |
-| Django migrations | Successfully applied during test execution |
-| Backend automated test suite | 496 tests passed |
+| Frontend | `http://localhost:3000` |
+| Backend | `http://127.0.0.1:8000` |
+| Backend API | `http://127.0.0.1:8000/api/` |
+
+For communication between the two applications to work correctly, the backend CORS configuration must allow the frontend origin.
+
+## 6.5. Important Production Environment Settings
+
+The current project settings are suitable for local development and must be reviewed before public deployment.
+
+The main configurable environment variables include:
+
+| Variable | Purpose |
+|---|---|
+| `SECRET_KEY` | Django secret key |
+| `DEBUG` | Debug mode |
+| `ALLOWED_HOSTS` | Permitted domains and hosts |
+| `DB_PASSWORD` | Database password |
+| `CORS_ALLOWED_ORIGINS` | Permitted frontend origins |
+| `SECURE_SSL_REDIRECT` | Redirect HTTP requests to HTTPS |
+| `SECURE_HSTS_SECONDS` | Configure HSTS duration |
+| `SESSION_COOKIE_SECURE` | Configure secure session cookies |
+| `CSRF_COOKIE_SECURE` | Configure secure CSRF cookies |
+| `NEXT_PUBLIC_API_URL` | Frontend API base URL |
+
+The following items must be reviewed before public deployment:
+
+- Use `DEBUG=False`.
+- Generate and securely store `SECRET_KEY`.
+- Configure `ALLOWED_HOSTS` according to the actual deployment domain.
+- Restrict `CORS_ALLOWED_ORIGINS` to trusted origins.
+- Configure HTTPS and related security settings.
+- Store the database password securely.
+- Back up the PostgreSQL database.
+- Keep environment files and confidential information outside version control.
+- Review database and temporary files before distribution.
+
+## 6.6. Installation and Configuration Verification
+
+The following items have been checked in the reported development environment:
+
+| Item | Result |
+|---|---|
+| `requirements.txt` exists | Confirmed |
+| Backend dependencies installed | Completed |
+| Django configuration check using `manage.py check` | No issues identified |
+| Django migrations applied | Completed |
+| `package.json` and `package-lock.json` exist | Confirmed |
 | Frontend production build | Successful |
+| All application workflows after a fresh installation | Requires independent verification |
 
-These results demonstrate that the current development environment has been configured successfully. However, they should not be interpreted as proof that installation on a completely new machine or manual testing of every project feature has been completed.
+These results describe the current development environment. They should not be interpreted as proof of a complete installation on a new machine or confirmation that all features work correctly in production.
 
-## 6.6. Remaining Verification Tasks
+## 6.7. Remaining Verification Tasks
 
-Before considering the installation procedure fully reproducible, the following tasks should be completed:
+To ensure that the installation procedure is reproducible, the following tasks must be completed:
 
-1. Perform the complete installation procedure in a clean environment.
-2. Verify PostgreSQL database creation and connection settings.
-3. Confirm that all required migrations can be applied to a fresh database.
-4. Verify that environment variables are loaded correctly by both the backend and frontend.
-5. Start both applications and verify communication between the frontend and backend API.
-6. Verify the initial administrator account creation procedure.
-7. Review production settings, including allowed hosts, CORS, HTTPS, and secure cookies.
-8. Compare all documented commands and paths against the final project repository structure.
+1. Perform all installation steps from the beginning on a clean machine.
+2. Verify database creation and PostgreSQL user permissions.
+3. Confirm that all migrations can be applied to an empty database.
+4. Verify that backend and frontend environment variables are loaded correctly.
+5. Verify communication between the frontend and backend API.
+6. Verify the initial administrator account creation process.
+7. Check user access with different roles after installation.
+8. Review production security settings.
+9. Test the main pages and workflows after a fresh project startup.
 
-**Final status:** The installation and configuration guide has been updated to reflect the verified development environment. Installation on a completely clean environment and production deployment still require independent verification.
+**Final status:** This installation and configuration guide reflects the current source code and reported development environment. A complete clean-environment installation and production deployment still require independent verification.
+
+---
+
+**Document version:** 1.2
+
+**Document type:** Installation and Configuration
+
+**Project:** Hotel Management System

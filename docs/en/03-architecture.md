@@ -1,200 +1,259 @@
-# 3. System Architecture and Technology Stack
+# 3. System Architecture and Technologies
 
-## 3.1 Architectural Overview
+## 3.1 Architecture Overview
 
-The Hotel Management System consists of two main components: a web frontend and an API backend.
+The Hotel Management System consists of two main components:
 
-The frontend is responsible for presenting the user interface, collecting user input, and sending requests to the backend. The backend handles server-side application logic, data validation, authentication, access control, and database operations.
+1. **Frontend:** The web user interface, responsible for displaying pages, receiving user input, and sending requests to the backend.
+2. **Backend:** The server-side component, responsible for business logic, data validation, authentication, authorization, and database communication.
 
-The frontend communicates with the backend through API endpoints. Django REST Framework provides the API layer, while the Django ORM is used to interact with the database.
+Communication between these components takes place through APIs. The backend uses Django REST Framework to process requests and provide the data required by the frontend.
 
-JWT-based authentication is configured through Simple JWT. However, the complete behavior of login, token refresh, logout, and authorization must be verified through code review and testing before being considered fully validated.
+The overall architecture follows this workflow:
+
+- Users interact with the frontend through a web browser.
+- The frontend sends requests to the backend API.
+- The backend receives and validates each request.
+- When necessary, the backend communicates with the database through the Django ORM.
+- The processing result is returned to the frontend through an API response.
 
 ## 3.2 Technologies Used
 
-The following technologies have been identified in the project structure and configuration.
-
-| Layer | Technology | Evidence / Notes |
+| Layer | Technology | Version or Description |
 |---|---|---|
-| Frontend framework | Next.js | Version declared in `package.json`: `16.3.6` |
-| UI library | React | Version declared in `package.json`: `19.2.8` |
-| Frontend language | TypeScript | `.tsx` files and `tsconfig.json` |
-| Backend framework | Django | Installed version: `5.2.17` |
-| API framework | Django REST Framework | `INSTALLED_APPS` and ViewSets |
-| Authentication | Simple JWT | DRF configuration and token endpoints |
-| Database | PostgreSQL | `DATABASES` configuration |
-| Frontend API requests | Fetch API | `src/lib/api.ts` |
-| Frontend routing | Next.js App Router | `src/app/` |
+| Frontend framework | Next.js | 16.3.6 |
+| UI library | React | 19.2.8 |
+| Frontend language | TypeScript | Major version 5 |
+| Frontend routing | Next.js App Router | `src/app/` structure |
+| Backend framework | Django | 5.2.17 in the reviewed environment |
+| API framework | Django REST Framework | 3.18.1 in the reviewed environment |
+| Authentication | Simple JWT | 5.5.1 in the reviewed environment |
+| Database | PostgreSQL | Main configured database |
+| API communication | Fetch API | Through the `apiFetch` function |
+| JWT decoding in frontend | jwt-decode | Version 4 |
+| QR Code library | qrcode.react | Version 4.2.0 listed as a dependency; the complete guest workflow is not implemented |
 
-The versions listed above should be consistent with the project's dependency files and runtime environment. A version declared in a project file and a version installed in the execution environment are not necessarily the same.
+The backend versions listed above refer to the installed versions in the reviewed environment. They do not necessarily mean that every dependency version is pinned in the project's dependency files.
 
-## 3.3 Backend Organization
+## 3.3 Backend Architecture
 
-The backend is organized into Django domain applications. Each application is responsible for a particular area of hotel operations, such as rooms, guests, reservations, housekeeping, maintenance, inventory, and other operational workflows.
+The backend is developed using Django and Django REST Framework. Its structure is organized into separate Django applications.
 
-Common components within this structure include:
+Each application is responsible for a specific area of hotel management.
 
-- **Models:** Define data entities, fields, and relationships.
-- **Serializers:** Convert data into API-compatible formats and validate incoming data.
-- **Views and ViewSets:** Implement operations and process API requests.
+The main backend applications include:
+
+- `users`: User management, authentication, and permissions
+- `rooms`: Room management
+- `guests`: Guest information management
+- `reservations`: Reservation management
+- `housekeeping`: Housekeeping operations
+- `maintenance`: Maintenance requests and tickets
+- `assets`: Hotel asset management
+- `inventory`: Inventory management
+- `purchasing`: Purchase request management
+- `expenses`: Expense management
+- `employees`: Employee management
+- `tasks`: Task management
+- `guest_requests`: Guest request management
+- `reviews`: Reviews and ratings
+- `notifications`: Notification management
+- `food_expiry`: Food expiration management
+- `hotel_timeline`: System event records
+
+The main components of each Django application include:
+
+- **Models:** Define entities, fields, and data structures.
+- **Serializers:** Convert data into API-compatible formats and validate input.
+- **Views and ViewSets:** Process requests and execute operations.
 - **URLs:** Define API routes.
-- **Permissions:** Determine whether users may access specific operations or records.
+- **Permissions:** Determine which users can access specific data and operations.
 
-The main API routes are included through `config/urls.py`, with application endpoints organized under the `/api/` prefix.
+The main application routes are defined in `config/urls.py`. Most application API routes are included under the `/api/` prefix.
 
-The main authentication endpoints are:
+## 3.4 Frontend Architecture
 
-- `/api/token/` — obtains authentication tokens.
-- `/api/token/refresh/` — refreshes an access token.
+The frontend is developed using Next.js and React, with TypeScript used for implementation.
 
-Detailed endpoint behavior, HTTP methods, request and response formats, and permissions should be documented in the API reference.
+The project uses the Next.js App Router. Main application pages are located in `src/app/`, while dashboard-related pages are organized under the `(dashboard)` route group.
 
-## 3.4 Frontend Organization
+Important frontend components include:
 
-The main frontend pages and routes are located under `src/app/`. The project uses the Next.js App Router, with dashboard-related routes organized under the `(dashboard)` route group.
+- `src/app/`: Application pages and routes
+- `src/components/`: Reusable UI components
+- `src/auth/`: Authentication-related functions
+- `src/lib/`: Utility functions and API communication
+- `src/components/Sidebar.tsx`: Sidebar navigation and access to system sections
+- `src/components/AuthGuard.tsx`: Initial authentication check for protected pages
+- `src/components/GlobalErrorProvider.tsx`: Global frontend error handling
 
-The `src/lib/api.ts` module centralizes much of the frontend's communication with the backend. Its responsibilities in the current implementation include:
+### 3.4.1 API Communication
 
-- Sending requests to API endpoints.
-- Reading the access token from `localStorage`.
-- Adding an `Authorization: Bearer ...` header when a token is available.
-- Attempting token refresh under certain conditions, including some `401 Unauthorized` responses.
-- Processing API errors and converting them into errors that can be handled by the frontend.
+The main frontend API communication function is `apiFetch`, implemented in `src/lib/api.ts`.
 
-The `AuthGuard` component checks for an access token before rendering protected content.
+Its responsibilities include:
 
-However, the presence of a token in browser storage does not by itself prove that the token is valid or that the user is authorized to perform an operation. Authentication and authorization must also be enforced by the backend.
+1. Building request URLs using the API base URL.
+2. Adding the `Content-Type: application/json` header to requests with a body when necessary.
+3. Reading the access token from `localStorage`.
+4. Adding the `Authorization: Bearer` header when an access token is available.
+5. Sending requests using the Fetch API.
+6. Attempting to obtain a new access token through the refresh endpoint when a 401 response is received and a refresh token is available.
+7. Retrying the original request after a successful token refresh.
+8. Processing API errors and converting them into messages that can be handled by the frontend.
+9. Handling responses with no content and a 204 status code.
+
+The API base URL is read from the `NEXT_PUBLIC_API_URL` environment variable. If it is not configured, the frontend uses the current browser hostname with port 8000 and the `/api` prefix.
 
 ## 3.5 Authentication and Authorization
 
-Authentication and authorization involve both the frontend and the backend.
+The system uses JSON Web Token (JWT) authentication through Simple JWT.
 
-### 3.5.1 Authentication Workflow
+The system defines five main user roles:
 
-The general authentication workflow is as follows:
+- `MANAGER`
+- `RECEPTION`
+- `HOUSEKEEPING`
+- `MAINTENANCE`
+- `INVENTORY`
 
-1. The user enters a username and password in the frontend.
+### 3.5.1 Authentication Process
+
+The general login process follows these steps:
+
+1. The user enters a username and password.
 2. The frontend sends an authentication request to `/api/token/`.
-3. If authentication succeeds, the frontend receives the tokens returned by the API.
-4. According to the current implementation, the tokens are stored in `localStorage`.
-5. API requests include the access token in the `Authorization: Bearer ...` header when available.
-6. Under the configured conditions, the frontend can request a new access token through `/api/token/refresh/`.
+3. The backend validates the submitted credentials.
+4. If authentication succeeds, JWT tokens are returned in the response.
+5. The frontend stores the access and refresh tokens in `localStorage`.
+6. Protected API requests are sent with the access token.
+7. If the access token expires, the frontend can use `/api/token/refresh/` to obtain a new access token.
 
-The behavior of logout, token expiration, failed refresh attempts, and redirection to the login page must be verified through testing.
+During logout, the stored authentication tokens are removed from the browser.
 
-### 3.5.2 Authorization
+### 3.5.2 Backend Authentication Configuration
 
-The reported Django REST Framework defaults include JWT authentication and `IsAuthenticated`. Individual views may define custom permissions or allow public access. Therefore, each API endpoint must be reviewed separately.
+The Django REST Framework configuration includes:
 
-The system defines five user roles:
+- `JWTAuthentication` as the default authentication method.
+- `IsAuthenticated` as the default permission for endpoints that do not define a custom permission.
+- Request throttling for authenticated and anonymous users.
 
-- **MANAGER**
-- **RECEPTION**
-- **HOUSEKEEPING**
-- **MAINTENANCE**
-- **INVENTORY**
+However, individual endpoints may define custom permissions or allow public access. Therefore, access rules must be reviewed separately for each API endpoint.
 
-Each role must have access only to the operations permitted for that role.
+### 3.5.3 Role-Based Authorization
 
-Important access restrictions include:
+Access control is implemented at two levels:
 
-- Housekeeping staff can access their assigned tasks and related housekeeping requests. Room information is view-only for this role, and staff cannot manually change room status.
-- Maintenance staff can access their assigned maintenance tickets and perform the permitted operations: viewing, starting, and resolving tickets.
+- **Frontend:** Controls the visibility of pages, menus, and features according to the user's role.
+- **Backend:** Enforces the actual permissions required to perform operations and access data.
+
+Important restrictions include:
+
+- Housekeeping staff can access their assigned tasks and requests related to their work. Room information is available in read-only mode, and staff cannot manually change room status.
+- Maintenance staff can access only their assigned maintenance tickets.
+- Maintenance staff can view, start, and resolve their assigned tickets.
 - Maintenance staff cannot create, edit, delete, or close maintenance tickets.
-- Task and ticket assignment restrictions must be enforced by the backend, not only by the frontend.
+- The manager has broader administrative access to the system.
 
-Frontend menu visibility and route guards are not substitutes for server-side authorization. The backend must enforce permissions for every protected operation.
+Hiding menus or buttons in the frontend is not sufficient for access control. The backend must also validate the permissions required for each operation.
 
-### 3.5.3 Guest Access Workflow
+### 3.5.4 Guest Access and QR Code
 
-Guests do not have separate user accounts or an independent system dashboard.
+Guests do not have independent user accounts or a dedicated staff-system dashboard in the current version.
 
-The intended guest-facing workflow uses a room-specific QR Code. Guests can scan the QR Code to submit room-related service requests and provide reviews.
+The backend provides public API endpoints for guest request submission and review submission, including:
 
-This workflow is designed to operate without requiring a separate guest login system. The relationship between the QR Code, room, guest request, and review must be verified through implementation review and runtime testing.
+- `/api/public-guest-requests/`
+- `/api/public-reviews/submit/`
 
-### 3.5.4 Security Considerations
+However, the existence of public APIs does not mean that the guest-facing interface or the complete QR Code workflow has been implemented.
 
-In the current implementation, authentication tokens are stored in `localStorage`. This approach should be considered during the security review because JavaScript executing in the same origin may be able to access these values.
+The `qrcode.react` library is included in the frontend dependencies, but the reviewed source does not contain a complete executable guest page or finalized room-specific QR Code workflow.
 
-The project should be reviewed for:
-
-- Cross-site scripting (XSS) risks and appropriate mitigation measures.
-- Exposure of authentication tokens and sensitive information.
-- Correct handling of expired or invalid tokens.
-- Proper logout behavior and prevention of unauthorized access to protected pages.
-- Server-side permission enforcement for different user roles.
-
-These are security considerations to evaluate; they do not necessarily indicate that a vulnerability has been confirmed.
+Therefore, the room-specific QR Code feature and guest-facing interface must be considered not yet implemented in the current version. They should not be documented as completed features.
 
 ## 3.6 Database Configuration
 
-The supplied backend configuration specifies PostgreSQL with the following settings:
+The main database configured in the backend is PostgreSQL.
 
-| Setting | Configured Value |
+The reviewed configuration contains the following settings:
+
+| Setting | Value |
 |---|---|
 | Database engine | PostgreSQL |
 | Database name | `hotel_management` |
+| Username | `postgres` |
 | Host | `localhost` |
 | Port | `5432` |
-| Database username | `postgres` |
-| Database password | Read from `DB_PASSWORD` |
+| Password | Read from `DB_PASSWORD` |
 
-These values describe the supplied configuration. They do not independently confirm that the database is running or that a successful connection has been established.
+The backend communicates with the database through the Django ORM.
 
-The supplied project archive also contains a `db.sqlite3` file, while the reviewed database settings specify PostgreSQL rather than SQLite.
-
-Before final distribution, the purpose and contents of this file, whether it is an old or test database, and whether it is still needed should be investigated. It should not be assumed to be the active application database.
+A file named `db.sqlite3` was also found in the supplied project archive. However, the reviewed backend settings specify PostgreSQL. The purpose of the SQLite file and whether it is an old or test database should be determined before final distribution.
 
 ## 3.7 Environment Variables
 
-The following environment variables have been identified in the project configuration:
+The project configuration uses environment variables to manage application settings.
 
 | Variable | Purpose |
 |---|---|
-| `SECRET_KEY` | Django secret key. The reported configuration raises an error if it is missing. |
-| `DEBUG` | Controls Django's debug mode; the reported default is `False`. |
-| `DB_PASSWORD` | Password used to connect to PostgreSQL. |
-| `NEXT_PUBLIC_API_URL` | Base API URL used by the frontend to construct request URLs. |
+| `SECRET_KEY` | Django secret key; the application raises an error if it is missing. |
+| `DEBUG` | Controls Django debug mode; its default value is `False`. |
+| `DB_PASSWORD` | PostgreSQL database password |
+| `ALLOWED_HOSTS` | Defines the hosts allowed by Django |
+| `CORS_ALLOWED_ORIGINS` | Defines the origins allowed to make cross-origin requests |
+| `NEXT_PUBLIC_API_URL` | Defines the frontend API base URL |
 
-Before final delivery, the required variables should be documented in an example configuration file, such as `.env.example`. Actual secret values must be kept out of the source repository.
+Sensitive values must be stored outside the source code and must not be committed to a public repository.
 
-Variables prefixed with `NEXT_PUBLIC_` in Next.js are intended for values that may be exposed to the browser. They must not contain passwords, secret keys, or other confidential information.
+In Next.js, variables prefixed with `NEXT_PUBLIC_` may be exposed to browser-side code. Therefore, passwords and confidential keys must not be stored in these variables.
 
-## 3.8 Interaction Between System Components
+To complete the installation documentation, the required variables and non-sensitive example values should be listed in a sample configuration file such as `.env.example`.
 
-The conceptual interaction between the main system components follows these steps:
+## 3.8 Architectural Security Considerations
 
-1. A user interacts with the application through a web browser.
-2. The frontend sends the required request to the backend API.
-3. The backend processes the request and performs the applicable authentication, authorization, and validation checks.
-4. When necessary, the backend accesses the database through the Django ORM.
-5. The backend returns the processing result through the API response.
-6. The frontend processes the response and presents the result to the user.
+In the current implementation, authentication tokens are stored in `localStorage`. This approach should be considered during the security review because JavaScript running on the same origin may be able to access the stored values.
 
-This description represents the conceptual communication flow and does not replace the final system architecture diagram.
+The following items should be evaluated during the final security review:
+
+- Cross-site scripting (XSS) risks and appropriate mitigation measures.
+- Prevention of authentication token and sensitive information exposure.
+- Application behavior when tokens expire or become invalid.
+- Correct logout behavior and prevention of unauthorized access to protected pages.
+- Server-side permission enforcement for all user roles.
+- Security of public API endpoints.
+- Validation of the relationship between guest requests and their associated rooms if the QR Code workflow is implemented.
+
+The frontend `AuthGuard` checks whether an access token exists in the browser and redirects the user to the login page when no token is found. This check alone does not prove that the token is valid or that the user is authorized to perform an operation. Final authentication and authorization checks are performed by the backend.
 
 ## 3.9 Architecture and Design Diagrams
 
-The following diagrams are intentionally omitted from this revision and will be prepared during the design-documentation stage:
+The following diagrams are required to complete the system design documentation:
 
-- **System Architecture Diagram:** Illustrates the major application components and their interactions.
-- **Use Case Diagram:** Illustrates the interactions between user roles and system functions.
-- **Entity-Relationship Diagram (ERD):** Represents database entities and their relationships.
-- **Sequence Diagrams:** Describe the interactions involved in important workflows.
-- **Activity Diagrams:** Illustrate the steps and decisions within selected processes.
-- **Deployment Diagram:** Represents the application's runtime components and deployment environment.
+- **System Architecture Diagram:** Shows the communication between the frontend, backend, and database.
+- **Use Case Diagram:** Shows how different user roles interact with the system.
+- **Entity Relationship Diagram (ERD):** Represents database entities and their relationships.
+- **Sequence Diagrams:** Describe the sequence of interactions in important workflows.
+- **Activity Diagrams:** Illustrate the steps and decisions within selected workflows.
+- **Deployment Diagram:** Represents the runtime components and deployment environment.
 
-All diagrams must be consistent with the final source code, database models, API routes, and verified application behavior.
+These diagrams must be based on the final source code, database models, API routes, and verified system behavior.
 
 ## 3.10 Conclusion
 
-The Hotel Management System follows an architecture that separates the web interface from server-side application logic and uses APIs for communication between these components.
+The Hotel Management System follows an architecture that separates the frontend from the backend and uses APIs for communication between them.
 
-The frontend is developed using Next.js, React, and TypeScript, while the backend is implemented using Django and Django REST Framework. The supplied database configuration indicates the use of PostgreSQL, and JWT-based authentication is configured through Simple JWT.
+The frontend is developed using Next.js, React, and TypeScript. The backend is implemented using Django and Django REST Framework. PostgreSQL is the main configured database, and authentication is implemented using JWT through Simple JWT.
 
-Finalizing this document requires verification of the technology versions, database connectivity, authentication and authorization behavior, and the preparation of the architecture and design diagrams.
+The Django application structure, role management, API communication, and frontend page organization can be identified in the project source code.
 
-**Document version:** 1.0  
-**Document type:** System Architecture and Technology Stack  
+Items such as the complete guest QR Code workflow, final security review, architecture diagrams, and final verification of authentication behavior remain to be completed in subsequent stages.
+
+---
+
+**Document version:** 1.1
+
+**Document type:** System Architecture and Technology Stack
+
 **Project:** Hotel Management System

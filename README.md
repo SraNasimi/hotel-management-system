@@ -1,134 +1,173 @@
 # Hotel Management System
 
-A web-based hotel operations management system built with Django REST
-Framework and Next.js. It provides role-based access to day-to-day hotel
-workflows through a REST API and a responsive web interface.
+A web-based hotel operations management system developed as a bachelor's project using Django REST Framework and Next.js. The application provides role-based access to hotel operations through a RESTful API and a responsive web interface.
 
 ## Main Features
 
--   JWT-based authentication
--   Role-based dashboards and permissions
--   Room and guest management
--   Reservation management
--   Housekeeping tasks and guest requests
--   Maintenance tickets
--   Inventory and food-expiry tracking
--   Purchasing requests
--   Employee and task management
--   Expenses and reviews
--   Notifications and dashboard reporting
--   Hotel activity timeline
--   Shared frontend error handling
+- JWT-based authentication
+- Role-based dashboards and access permissions
+- Room and guest management
+- Reservation management
+- Housekeeping operations and guest requests
+- Maintenance ticket management
+- Asset management
+- Inventory and food-expiry tracking
+- Purchasing request management
+- Employee management
+- Task management
+- Expense tracking
+- Guest reviews
+- Notifications and dashboard reporting
+- Hotel activity timeline
+- Shared frontend error handling
 
 ## User Roles
 
-The system includes these roles:
+The system supports five user roles:
 
--   **Manager** --- hotel-wide operational overview and management
-    access
--   **Reception** --- reception and guest/reservation workflows
--   **Housekeeping** --- assigned housekeeping work and related room
-    information
--   **Maintenance** --- assigned maintenance tickets and permitted
-    ticket actions
--   **Inventory** --- inventory and purchasing workflows
+| Role | Main Responsibilities |
+|---|---|
+| **Manager** | Hotel-wide operational overview and management access |
+| **Reception** | Reception operations, guest information, and reservation workflows |
+| **Housekeeping** | Assigned housekeeping tasks and related room information |
+| **Maintenance** | Assigned maintenance tickets and permitted ticket actions |
+| **Inventory** | Inventory operations and purchasing workflows |
 
-Access is controlled by the application's authentication and permission
-rules. The exact actions available to each role depend on the
-implemented permissions.
+Access to application features is controlled by authentication and role-based permission rules. Available actions vary according to each role's permissions.
 
 ## Technology Stack
 
 ### Backend
 
--   Python 3.11
--   Django 5.2
--   Django REST Framework
--   Simple JWT
--   PostgreSQL
--   `psycopg` PostgreSQL driver
--   `python-dotenv`
+- Python 3.11
+- Django 5.2
+- Django REST Framework
+- Simple JWT
+- PostgreSQL
+- `psycopg` PostgreSQL driver
+- `python-dotenv`
 
 ### Frontend
 
--   Next.js 16
--   React 19
--   TypeScript
--   Tailwind CSS
--   ESLint
+- Next.js 16
+- React 19
+- TypeScript
+- Tailwind CSS
+- ESLint
 
 ## Requirements
 
-Install the following before setup:
+Install the following software before setting up the project:
 
--   Python 3.11
--   Node.js and npm
--   PostgreSQL
--   Git (if cloning the repository)
+- Python 3.11
+- Node.js and npm
+- PostgreSQL
+- Git (if cloning the repository)
 
-The current backend settings expect PostgreSQL at `localhost:5432`, with
-a database named `hotel_management` and the PostgreSQL user `postgres`.
+The current backend configuration uses the following PostgreSQL connection settings:
 
-## Setup
+| Setting | Default value |
+|---|---|
+| Database | `hotel_management` |
+| Username | `postgres` |
+| Host | `localhost` |
+| Port | `5432` |
+| Password | Read from `DB_PASSWORD` |
 
-Run commands from the project root unless a step says otherwise.
+These settings can be adjusted in `backend/config/settings.py`.
 
-### 1. Configure PostgreSQL
+## Installation and Setup
 
-Start PostgreSQL and create a database named `hotel_management`. For
-example, from `psql` as a database administrator:
+The following instructions describe the local development setup on Windows using PowerShell.
 
-``` sql
+### 1. Clone the repository
+
+If you are using Git:
+
+```powershell
+git clone <repository-url>
+cd hotel-management-system
+```
+
+If you already have the project source code, open its root directory in your terminal.
+
+### 2. Create the PostgreSQL database
+
+Start PostgreSQL and create a database named `hotel_management`.
+
+For example, using `psql`:
+
+```sql
 CREATE DATABASE hotel_management;
 ```
 
-If the `postgres` role does not already exist, create or configure a
-database role and adjust `backend/config/settings.py` accordingly.
-Ensure the role has permission to connect to and use the
-`hotel_management` database.
+Make sure the PostgreSQL user has permission to connect to and use this database.
 
-### 2. Configure the backend environment
+### 3. Configure the backend environment
 
-Create `backend/.env` with the following variables. Replace the
-placeholders with your own values; do not commit this file.
+Open the backend directory:
 
-``` dotenv
+```powershell
+cd backend
+```
+
+Create a Python virtual environment:
+
+```powershell
+python -m venv venv
+```
+
+Activate it:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks script execution, use an appropriate execution policy for your environment or activate the virtual environment through another terminal.
+
+Create a `.env` file inside the `backend/` directory:
+
+```dotenv
 SECRET_KEY=replace-with-a-long-random-secret-key
 DEBUG=True
 DB_PASSWORD=your_postgres_password
 ```
 
-`SECRET_KEY` must be a private, randomly generated Django secret. Keep
-`DEBUG=True` only for local development. Do not use development settings
-for a public production deployment.
+Replace the placeholder values with your own configuration.
 
-The database name, database username, host, and port are currently
-configured in `backend/config/settings.py`: - Database:
-`hotel_management` - User: `postgres` - Host: `localhost` - Port:
-`5432` - Password: read from `DB_PASSWORD`
+**Important:**
+- Keep `.env` private and do not commit it to version control.
+- Use a strong, randomly generated Django `SECRET_KEY`.
+- `DEBUG=True` is intended for local development only.
 
-### 3. Install backend dependencies
+### 4. Install backend dependencies
+
+Make sure the virtual environment is active and run:
+
+```powershell
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+```
 
-### 4. Apply database migrations
+### 5. Apply database migrations
 
-With the virtual environment active and the backend `.env` configured:
+From the `backend/` directory, run:
 
-``` powershell
+```powershell
 python manage.py migrate
 ```
 
-Create an administrator account if needed:
+To create an administrator account if needed:
 
-``` powershell
+```powershell
 python manage.py createsuperuser
 ```
 
-### 5. Start the backend
+### 6. Start the backend server
 
-From the `backend` directory:
+Run:
 
-``` powershell
+```powershell
 python manage.py runserver 127.0.0.1:8000
 ```
 
@@ -136,136 +175,188 @@ The backend API base URL is:
 
 `http://127.0.0.1:8000/api`
 
-The Django admin site is available at:
+The Django administration panel is available at:
 
 `http://127.0.0.1:8000/admin/`
 
 Keep this terminal running.
 
-### 6. Configure and start the frontend
+### 7. Configure and start the frontend
 
-Open a second PowerShell terminal:
+Open a second PowerShell terminal and navigate to the project root if necessary.
 
-``` powershell
+Then enter the frontend directory:
+
+```powershell
 cd frontend
 ```
 
-Create `frontend/.env.local` containing:
+Create a `.env.local` file inside `frontend/`:
 
-``` dotenv
+```dotenv
 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api
 ```
 
-Install frontend dependencies and start the development server:
+Install frontend dependencies:
 
-``` powershell
+```powershell
 npm ci
+```
+
+Start the development server:
+
+```powershell
 npm run dev
 ```
 
-Open:
+Open the application in your browser:
 
 `http://localhost:3000`
 
-Keep the backend and frontend terminals running while using the
-application.
+Keep both backend and frontend servers running while using the application.
 
 ## Common Development Commands
 
 ### Backend
 
-Run these from `backend/` with the virtual environment active:
+Run these commands from the `backend/` directory with the virtual environment activated:
 
-``` powershell
-python manage.py check
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver 127.0.0.1:8000
-```
+| Command | Purpose |
+|---|---|
+| `python manage.py check` | Check Django configuration |
+| `python manage.py migrate` | Apply database migrations |
+| `python manage.py createsuperuser` | Create an administrator account |
+| `python manage.py test` | Run backend tests |
+| `python manage.py runserver 127.0.0.1:8000` | Start the development server |
 
 ### Frontend
 
-Run these from `frontend/`:
+Run these commands from the `frontend/` directory:
 
-``` powershell
-npm run dev
-npm run build
-npm run start
-npm run lint
-```
+| Command | Purpose |
+|---|---|
+| `npm ci` | Install dependencies from the lock file |
+| `npm run dev` | Start the development server |
+| `npm run build` | Create a production build |
+| `npm run start` | Start the production server |
+| `npm run lint` | Run ESLint |
 
-`npm run start` serves a production build; run `npm run build` first.
+Run `npm run build` before using `npm run start`.
 
 ## API and Authentication
 
--   API base URL for local development: `http://127.0.0.1:8000/api`
--   JWT token endpoint: `/api/token/`
--   JWT refresh endpoint: `/api/token/refresh/`
--   Dashboard endpoint: `/api/dashboard/`
+The local development API uses the following base URL:
 
-The frontend reads its API base URL from `NEXT_PUBLIC_API_URL`. This
-variable is exposed to the browser by Next.js, so it must not contain
-passwords, secret keys, or other credentials.
+`http://127.0.0.1:8000/api`
+
+Important authentication and dashboard endpoints include:
+
+| Endpoint | Purpose |
+|---|---|
+| `/api/token/` | Obtain JWT access and refresh tokens |
+| `/api/token/refresh/` | Refresh an access token |
+| `/api/dashboard/` | Retrieve dashboard information |
+
+The frontend reads the API base URL from `NEXT_PUBLIC_API_URL`.
+
+This variable is exposed to the browser by Next.js. It must contain only the API address and must never include passwords, secret keys, or other private credentials.
 
 ## Security Notes
 
--   Never commit `backend/.env` or `frontend/.env.local`.
--   Use a strong, randomly generated `SECRET_KEY`.
--   Keep `DEBUG=True` for local development only.
--   Before public deployment, configure HTTPS, secure cookies, allowed
-    hosts, production database credentials, static/media handling, and
-    the relevant Django security settings.
--   Create separate user accounts with only the permissions needed for
-    each role.
--   Do not put real passwords, access tokens, or secret keys in
-    screenshots, source control, or project documentation.
+- Never commit `backend/.env` or `frontend/.env.local`.
+- Use a strong, randomly generated Django `SECRET_KEY`.
+- Keep `DEBUG=True` only during local development.
+- Configure appropriate `ALLOWED_HOSTS` and CORS origins.
+- Use secure production database credentials.
+- Configure HTTPS and appropriate cookie and session security settings before public deployment.
+- Review static and media file handling before production deployment.
+- Assign users only the permissions required for their roles.
+- Never include real passwords, access tokens, or secret keys in source control, screenshots, or documentation.
+
+The current local development configuration should not be considered a production deployment configuration.
 
 ## Project Structure
 
-``` text
+The following is a simplified overview of the project structure:
+
+```text
 hotel-management-system/
 ├── backend/
 │   ├── config/
+│   ├── users/
 │   ├── rooms/
 │   ├── guests/
 │   ├── reservations/
 │   ├── housekeeping/
 │   ├── maintenance/
+│   ├── assets/
 │   ├── inventory/
 │   ├── purchasing/
 │   ├── employees/
 │   ├── tasks/
-│   ├── notifications/
 │   ├── expenses/
 │   ├── reviews/
+│   ├── notifications/
 │   ├── guest_requests/
 │   ├── food_expiry/
 │   ├── hotel_timeline/
-│   ├── users/
-│   └── manage.py
-└── frontend/
-    ├── public/
-    ├── src/
-    ├── package.json
-    └── package-lock.json
+│   ├── manage.py
+│   └── requirements.txt
+│
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   ├── package.json
+│   └── package-lock.json
+│
+├── docs/
+│   ├── README.md
+│   ├── fa/
+│   └── en/
+│
+└── README.md
 ```
 
-## Testing Status
+This structure is intended as a high-level overview. Some application folders may contain additional files and subdirectories.
 
-The following automated checks have been completed in the development environment:
+## Testing and Verification Status
 
-- Backend test suite: 496 tests passed.
-- Django system check: completed without issues.
-- Frontend production build: completed successfully.
+The following verification results have been recorded in the development environment:
 
-These results confirm that the recorded checks passed at the time of execution. They do not guarantee that every possible defect has been identified or that all workflows have been verified in a production environment.
+- **Backend automated tests:** 496 tests passed.
+- **Django system check:** Completed without reported issues.
+- **Frontend production build:** Completed successfully.
 
+These results reflect checks performed at the time of verification. They do not guarantee that every possible defect has been identified or that all workflows have been verified in a clean production environment.
 
+A final review of application behavior, permissions, security settings, and known issues is still required before final submission and deployment.
+
+## Documentation
+
+The project includes bilingual documentation in Persian and English.
+
+Start with the documentation index:
+
+- [Documentation Index](docs/README.md)
+- [Persian Documentation](docs/fa/README.md)
+- [English Documentation](docs/en/README.md)
+
+The documentation covers:
+
+1. Project overview
+2. Functional and non-functional requirements
+3. System architecture
+4. Modules and user roles
+5. API reference
+6. Installation and configuration
+7. Testing and known gaps
+8. User guide outline
+9. Final academic report outline
 
 ## Notes
 
--   No demo credentials are included in this README. Use accounts
-    configured for your local database.
--   This document describes the current local development setup. Review
-    configuration and deployment requirements before hosting the system
-    publicly.
+- No demo credentials are provided in this repository.
+- Use accounts configured in your local database.
+- The installation instructions are intended for local development.
+- Review the documentation and configuration files before deploying the application publicly.
+

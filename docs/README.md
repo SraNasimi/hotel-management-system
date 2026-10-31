@@ -1,60 +1,65 @@
 # Hotel Management System — Documentation
 
-This directory contains the bilingual documentation for the Hotel Management System bachelor’s project.
+This directory contains the bilingual documentation for the Hotel Management System bachelor's project.
 
 ## Documentation Languages
 
-- **Persian (`fa/`)** — مستندات فارسی پروژه
-- **English (`en/`)** — English project documentation
+The documentation is available in two languages:
 
-## Documents
+- **Persian:** [`fa/README.md`](fa/README.md)
+- **English:** [`en/README.md`](en/README.md)
 
-Both language directories contain the following documents:
+Each language directory contains nine documents covering the project overview, requirements, architecture, modules and roles, API reference, installation, testing, user guide, and final report outline.
 
-1. `01-project-overview.md` — Project overview
-2. `02-requirements.md` — Functional and non-functional requirements
-3. `03-architecture.md` — System architecture and technology stack
-4. `04-modules-and-roles.md` — Application modules and user roles
-5. `05-api-reference.md` — Initial API reference
-6. `06-installation-and-configuration.md` — Installation and configuration
-7. `07-testing-and-known-gaps.md` — Testing status and known limitations
-8. `08-user-guide-outline.md` — User guide outline
-9. `09-final-report-outline.md` — Final academic report outline
+## Documentation Structure
 
-Each language directory also contains its own `README.md`, which provides an index and additional notes in that language.
+```text
+docs/
+├── README.md
+├── fa/
+│   ├── README.md
+│   ├── 01-project-overview.md
+│   ├── 02-requirements.md
+│   ├── 03-architecture.md
+│   ├── 04-modules-and-roles.md
+│   ├── 05-api-reference.md
+│   ├── 06-installation-and-configuration.md
+│   ├── 07-testing-and-known-gaps.md
+│   ├── 08-user-guide-outline.md
+│   └── 09-final-report-outline.md
+└── en/
+    ├── README.md
+    ├── 01-project-overview.md
+    ├── 02-requirements.md
+    ├── 03-architecture.md
+    ├── 04-modules-and-roles.md
+    ├── 05-api-reference.md
+    ├── 06-installation-and-configuration.md
+    ├── 07-testing-and-known-gaps.md
+    ├── 08-user-guide-outline.md
+    └── 09-final-report-outline.md
+```
 
 ## Documentation Status
 
-The documentation has been updated to reflect the current project structure, implemented modules, development environment, and available verification results.
+The documentation has been organized into Persian and English versions. It describes the project's requirements, architecture, implemented modules, user roles, API endpoints, installation process, testing status, and planned user and academic guides.
 
-The latest recorded verification results include:
+The documents should be reviewed against the latest source code and actual application behavior before final submission.
 
-- 496 successful backend automated tests.
-- A Django system check completed without reported issues.
-- A successful frontend production build.
-- A backend dependency manifest (`requirements.txt`) with installation checked.
+## Planned Diagrams and Materials
 
-These results reflect checks performed in the current development environment. They do not independently establish that every feature has been manually tested or that installation and deployment have been verified in a clean production environment.
-
-A final consistency and accuracy review against the current source code and actual application behavior is still required.
-
-## Planned Diagrams
-
-The following diagrams are planned for a later revision:
+The following materials are planned for future revisions:
 
 - Use Case Diagrams
 - System Architecture Diagram
 - Entity–Relationship Diagram (ERD)
 - Sequence Diagrams
 - Activity Diagrams
+- Screenshots of the application interfaces
 
-All diagrams should be based on the actual implementation, database models, user roles, permissions, and verified workflows.
+All diagrams and screenshots should reflect the actual implementation and verified system behavior.
 
-## Related Documentation
+## Main Project README
 
-For project introduction, prerequisites, installation instructions, and development commands, see the main `README.md` in the project root.
+For the overall project introduction, technology stack, prerequisites, installation instructions, development commands, and application setup, refer to the main `README.md` in the project root.
 
-For the detailed Persian and English documentation indexes, see:
-
-- `fa/README.md`
-- `en/README.md`
