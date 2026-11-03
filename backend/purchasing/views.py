@@ -94,3 +94,7 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
             "Purchase requests cannot be deleted. "
             "All purchase records must be preserved."
         )
+
+    # ثبت درخواست خرید به نام کاربر احراز هویت‌شده
+    def perform_create(self, serializer):
+        serializer.save(requested_by=self.request.user)

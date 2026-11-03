@@ -13,6 +13,12 @@ from notifications.models import Notification
 from hotel_timeline.models import TimelineEvent
 
 from .models import InventoryItem, StockMovement
+from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+from django.db import close_old_connections
+from django.test import TransactionTestCase
 
 
 class InventoryItemModelTests(TestCase):
@@ -572,4 +578,193 @@ class StockMovementAPITests(TestCase):
         self.assertEqual(
             response.status_code,
             status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+        # بررسی بازگشت کامل عملیات در صورت شکست ایجاد رویداد تایم‌لاین
+    @patch(
+        "inventory.models.create_timeline_event",
+        side_effect=RuntimeError("Timeline creation failed"),
+    )
+    def test_stock_movement_rolls_back_if_timeline_creation_fails(
+        self,
+        mock_create_timeline,
+    ):
+        self.client.force_authenticate(user=self.inventory_employee)
+
+        initial_quantity = self.item.quantity
+
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                self.list_url,
+                {
+                    "item": self.item.id,
+                    "movement_type": "OUT",
+                    "quantity": "21.00",
+                    "description": "Used by housekeeping",
+                },
+                format="json",
+            )
+
+        self.item.refresh_from_db()
+
+        self.assertEqual(self.item.quantity, initial_quantity)
+
+        self.assertFalse(
+            StockMovement.objects.filter(
+                item=self.item,
+            ).exists()
+        )
+
+        self.assertFalse(
+            TimelineEvent.objects.filter(
+                title="Inventory Movement",
+            ).exists()
+        )
+
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=self.manager,
+                title="Low Stock Alert",
+            ).exists()
+        )
+
+    # بررسی بازگشت کامل عملیات در صورت شکست ارسال اعلان کاهش موجودی
+    @patch(
+        "notifications.services.notify_managers",
+        side_effect=RuntimeError("Notification creation failed"),
+    )
+    def test_stock_movement_rolls_back_if_notification_fails(
+        self,
+        mock_notify_managers,
+    ):
+        self.client.force_authenticate(user=self.inventory_employee)
+
+        initial_quantity = self.item.quantity
+
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                self.list_url,
+                {
+                    "item": self.item.id,
+                    "movement_type": "OUT",
+                    "quantity": "21.00",
+                    "description": "Used by housekeeping",
+                },
+                format="json",
+            )
+
+        self.item.refresh_from_db()
+
+        self.assertEqual(self.item.quantity, initial_quantity)
+
+        self.assertFalse(
+            StockMovement.objects.filter(
+                item=self.item,
+            ).exists()
+        )
+
+        self.assertFalse(
+            TimelineEvent.objects.filter(
+                title="Inventory Movement",
+            ).exists()
+        )
+
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=self.manager,
+                title="Low Stock Alert",
+            ).exists()
+        )
+
+class StockMovementConcurrencyTests(TransactionTestCase):
+
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="concurrency_manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
+        self.inventory_employee = User.objects.create_user(
+            username="concurrency_inventory",
+            password="TestPass123!",
+            role=User.Role.INVENTORY,
+        )
+
+        self.item = InventoryItem.objects.create(
+            name="Shampoo",
+            category="Bathroom Supplies",
+            quantity=Decimal("30.00"),
+            minimum_quantity=Decimal("10.00"),
+            unit=InventoryItem.Unit.PIECE,
+            unit_price=50000,
+        )
+
+        self.list_url = reverse("stock-movement-list")
+
+    # بررسی جلوگیری از خروج هم‌زمان بیش از موجودی کالا
+    def test_concurrent_stock_out_requests_cannot_overdraw_inventory(self):
+        barrier = Barrier(2)
+
+        def create_stock_out_request():
+            close_old_connections()
+
+            try:
+                client = APIClient()
+                client.force_authenticate(
+                    user=self.inventory_employee
+                )
+
+                barrier.wait(timeout=15)
+
+                response = client.post(
+                    self.list_url,
+                    {
+                        "item": self.item.id,
+                        "movement_type": "OUT",
+                        "quantity": "20.00",
+                        "description": "Concurrent stock out",
+                    },
+                    format="json",
+                )
+
+                return response.status_code
+
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(create_stock_out_request)
+                for _ in range(2)
+            ]
+
+            response_statuses = [
+                future.result(timeout=30)
+                for future in futures
+            ]
+
+        self.item.refresh_from_db()
+
+        self.assertEqual(
+            response_statuses.count(status.HTTP_201_CREATED),
+            1,
+        )
+
+        self.assertEqual(
+            response_statuses.count(status.HTTP_400_BAD_REQUEST),
+            1,
+        )
+
+        self.assertEqual(
+            self.item.quantity,
+            Decimal("10.00"),
+        )
+
+        self.assertEqual(
+            StockMovement.objects.filter(
+                item=self.item,
+                movement_type=StockMovement.MovementType.OUT,
+            ).count(),
+            1,
         )

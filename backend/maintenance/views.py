@@ -1,3 +1,7 @@
+
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -11,6 +15,7 @@ from notifications.models import Notification
 
 from hotel_timeline.utils import create_timeline_event
 from hotel_timeline.models import TimelineEvent
+
 
 class MaintenanceTicketPermission(BasePermission):
     def has_permission(self, request, view):
@@ -34,10 +39,11 @@ class MaintenanceTicketPermission(BasePermission):
 
         return False
 
+
 class MaintenanceTicketViewSet(viewsets.ModelViewSet):
     queryset = MaintenanceTicket.objects.all().order_by(
-    "-created_at",
-    "-id"
+        "-created_at",
+        "-id"
     )
     serializer_class = MaintenanceTicketSerializer
     permission_classes = [MaintenanceTicketPermission]
@@ -55,88 +61,109 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
 
         return queryset
 
+    # دریافت تیکت با قفل برای جلوگیری از تغییرات هم‌زمان
+    def get_locked_ticket(self):
+        queryset = self.filter_queryset(
+            self.get_queryset().select_for_update()
+        )
+
+        lookup_url_kwarg = self.lookup_url_kwarg or "pk"
+
+        filter_kwargs = {
+            self.lookup_field: self.kwargs[lookup_url_kwarg]
+        }
+
+        ticket = get_object_or_404(
+            queryset,
+            **filter_kwargs
+        )
+
+        self.check_object_permissions(self.request, ticket)
+
+        return ticket
+
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
-        ticket = self.get_object()
+        with transaction.atomic():
+            ticket = self.get_locked_ticket()
 
-        if ticket.status != MaintenanceTicket.Status.OPEN:
-            return Response(
-                {"detail": "Only open tickets can be started."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            if ticket.status != MaintenanceTicket.Status.OPEN:
+                return Response(
+                    {"detail": "Only open tickets can be started."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        ticket.status = MaintenanceTicket.Status.IN_PROGRESS
-        ticket.save(actor=request.user)
+            ticket.status = MaintenanceTicket.Status.IN_PROGRESS
+            ticket.save(actor=request.user)
 
-        return Response(
-            MaintenanceTicketSerializer(
+            response_data = MaintenanceTicketSerializer(
                 ticket,
                 context={"request": request}
-            ).data,
+            ).data
+
+        return Response(
+            response_data,
             status=status.HTTP_200_OK,
         )
 
     @action(detail=True, methods=["post"], url_path="resolve")
     def resolve(self, request, pk=None):
-        ticket = self.get_object()
+        with transaction.atomic():
+            ticket = self.get_locked_ticket()
 
-        if ticket.status != MaintenanceTicket.Status.IN_PROGRESS:
-            return Response(
-                {"detail": "Only in-progress tickets can be resolved."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            if ticket.status != MaintenanceTicket.Status.IN_PROGRESS:
+                return Response(
+                    {"detail": "Only in-progress tickets can be resolved."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        ticket.status = MaintenanceTicket.Status.RESOLVED
-        ticket.save(actor=request.user)
+            ticket.status = MaintenanceTicket.Status.RESOLVED
+            ticket.save(actor=request.user)
 
-        return Response(
-            MaintenanceTicketSerializer(
+            response_data = MaintenanceTicketSerializer(
                 ticket,
                 context={"request": request}
-            ).data,
+            ).data
+
+        return Response(
+            response_data,
             status=status.HTTP_200_OK,
         )
 
     @action(detail=True, methods=["post"], url_path="close")
     def close(self, request, pk=None):
-        ticket = self.get_object()
+        with transaction.atomic():
+            ticket = self.get_locked_ticket()
 
-        if ticket.status != MaintenanceTicket.Status.RESOLVED:
-            return Response(
-                {"detail": "Only resolved tickets can be closed."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            if ticket.status != MaintenanceTicket.Status.RESOLVED:
+                return Response(
+                    {"detail": "Only resolved tickets can be closed."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        ticket.status = MaintenanceTicket.Status.CLOSED
-        ticket.save(actor=request.user)
+            ticket.status = MaintenanceTicket.Status.CLOSED
+            ticket.save(actor=request.user)
 
-        return Response(
-            MaintenanceTicketSerializer(
+            response_data = MaintenanceTicketSerializer(
                 ticket,
                 context={"request": request}
-            ).data,
+            ).data
+
+        return Response(
+            response_data,
             status=status.HTTP_200_OK,
         )
 
     def perform_create(self, serializer):
         ticket = serializer.save(
-            reported_by=self.request.user
-        )
-
-        create_timeline_event(
-            title="Maintenance Created",
-            description=(
-                f"Maintenance ticket '{ticket.title}' "
-                f"for Room {ticket.room.number} was created."
-            ),
-            event_type=TimelineEvent.EventType.MAINTENANCE,
-            room_number=ticket.room.number,
+            reported_by=self.request.user,
             actor=self.request.user,
         )
 
         if ticket.assigned_to:
             create_timeline_event(
-                title="Maintenance Assigned",description=(
+                title="Maintenance Assigned",
+                description=(
                     f"Maintenance ticket '{ticket.title}' "
                     f"was assigned to "
                     f"{ticket.assigned_to.get_full_name() or ticket.assigned_to.username}."

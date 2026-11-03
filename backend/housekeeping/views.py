@@ -1,20 +1,21 @@
+
+from django.db import transaction
+from django.db.models import Q
+
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
-from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.response import Response
 
 from .models import HousekeepingTask, HousekeepingChecklistItem
 from .serializers import (
     HousekeepingTaskSerializer,
     HousekeepingChecklistItemSerializer,
 )
+
 from users.permissions import IsManagerOrHousekeeping
-
-from notifications.models import Notification
-from notifications.services import notify_user
-
 from hotel_timeline.utils import create_timeline_event
-from django.db.models import Q
 
 
 class HousekeepingTaskViewSet(viewsets.ModelViewSet):
@@ -36,24 +37,40 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
 
         return queryset
 
-    # Only managers can edit housekeeping tasks.
+    # جلوگیری از ویرایش وظایف تکمیل‌شده توسط همه کاربران
     def update(self, request, *args, **kwargs):
         if request.user.role != "MANAGER":
             raise PermissionDenied(
                 "Only managers can edit housekeeping tasks."
             )
 
+        task = self.get_object()
+
+        if task.status == HousekeepingTask.Status.COMPLETED:
+            raise PermissionDenied(
+                "Completed housekeeping tasks cannot be edited."
+            )
+
         return super().update(request, *args, **kwargs)
 
+    # جلوگیری از ویرایش جزئی وظایف تکمیل‌شده توسط همه کاربران
     def partial_update(self, request, *args, **kwargs):
         if request.user.role != "MANAGER":
             raise PermissionDenied(
                 "Only managers can edit housekeeping tasks."
             )
 
+        task = self.get_object()
+
+        if task.status == HousekeepingTask.Status.COMPLETED:
+            raise PermissionDenied(
+                "Completed housekeeping tasks cannot be edited."
+            )
+
         return super().partial_update(request, *args, **kwargs)
 
-    # Create housekeeping tasks.
+    # ایجاد وظیفه نظافت و ثبت رویدادهای مربوط به آن
+    @transaction.atomic
     def perform_create(self, serializer):
         if self.request.user.role != "MANAGER":
             raise PermissionDenied(
@@ -62,7 +79,7 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
 
         task = serializer.save()
 
-        # Timeline: Created
+        # ثبت رویداد ایجاد وظیفه در تاریخچه هتل
         create_timeline_event(
             title="Housekeeping Created",
             description=(
@@ -74,79 +91,120 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
             actor=self.request.user,
         )
 
-        # Assignment + Notification
+        # ثبت رویداد تخصیص وظیفه در صورت مشخص بودن مسئول
         if task.assigned_to:
-            employee_name = (
-                task.assigned_to.get_full_name()
-                or task.assigned_to.username
-            )
-
             create_timeline_event(
                 title="Housekeeping Assigned",
                 description=(
                     f"Housekeeping task for Room {task.room.number} "
-                    f"was assigned to {employee_name}."
+                    f"was assigned to {task.assigned_to.username}."
                 ),
                 event_type="HOUSEKEEPING",
                 room_number=task.room.number,
                 actor=self.request.user,
             )
 
+    # ثبت تغییر مسئول وظیفه و به‌روزرسانی وضعیت اتاق‌ها
+    @transaction.atomic
+    def perform_update(self, serializer):
+        old_room = serializer.instance.room
+        old_assigned_to = serializer.instance.assigned_to
+
+        task = serializer.save()
+
+        new_room = task.room
+        new_assigned_to = task.assigned_to
+
+        # به‌روزرسانی وضعیت اتاق قبلی در صورت تغییر اتاق
+        from rooms.services import refresh_room_status
+
+        if old_room.pk != new_room.pk:
+            refresh_room_status(old_room)
+
+        # به‌روزرسانی وضعیت اتاق جدید
+        refresh_room_status(new_room)
+
+        # اطلاع‌رسانی در صورت تغییر مسئول وظیفه
+        if old_assigned_to != new_assigned_to and new_assigned_to:
+            from notifications.models import Notification
+            from notifications.services import notify_user
+
             notify_user(
-                title="Housekeeping Assignment",
-                message=(
-                    f"New housekeeping task assigned to you: "
-                    f"Room {task.room.number}"
-                ),
-                notification_type=(
-                    Notification.NotificationType.HOUSEKEEPING
-                ),
-                user=task.assigned_to,
+                title="New Housekeeping Task",
+                message=f"Room {task.room.number} needs cleaning.",
+                notification_type=Notification.NotificationType.HOUSEKEEPING,
+                user=new_assigned_to,
             )
 
-    # Start a housekeeping task.
+            create_timeline_event(
+                title="Housekeeping Assigned",
+                description=(
+                    f"Housekeeping task for Room {task.room.number} "
+                    f"was assigned to {new_assigned_to.username}."
+                ),
+                event_type="HOUSEKEEPING",
+                room_number=task.room.number,
+                actor=self.request.user,
+            )
+
+    # شروع وظیفه نظافت
+    @transaction.atomic
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
-            task = self.get_object()
+        task = self.get_object()
 
-            if task.status != HousekeepingTask.Status.PENDING:
-                return Response(
-                    {"detail": "Only pending tasks can be started."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+        # قفل کردن وظیفه برای جلوگیری از شروع هم‌زمان
+        task = HousekeepingTask.objects.select_for_update().get(
+            pk=task.pk
+        )
 
-            if (
-                request.user.role == "HOUSEKEEPING"
-                and task.assigned_to
-                and task.assigned_to != request.user
-            ):
-                raise PermissionDenied(
-                    "You can only start tasks assigned to you."
-                )
-
-            # Automatically assign an unassigned task to the
-            # housekeeping employee who starts it.
-            if (
-                request.user.role == "HOUSEKEEPING"
-                and task.assigned_to is None
-            ):
-                task.assigned_to = request.user
-
-            task.status = HousekeepingTask.Status.IN_PROGRESS
-            task.save(
-                actor=request.user,
-                update_fields=["status", "assigned_to"],
-            )
-
+        if task.status != HousekeepingTask.Status.PENDING:
             return Response(
-                HousekeepingTaskSerializer(task).data,
-                status=status.HTTP_200_OK,
+                {"detail": "Only pending tasks can be started."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-    # Complete a housekeeping task.
+        if (
+            request.user.role == "HOUSEKEEPING"
+            and task.assigned_to
+            and task.assigned_to != request.user
+        ):
+            raise PermissionDenied(
+                "You can only start tasks assigned to you."
+            )
+
+        # اختصاص خودکار وظیفه بدون مسئول به نیروی شروع‌کننده
+        if (
+            request.user.role == "HOUSEKEEPING"
+            and task.assigned_to is None
+        ):
+            task.assigned_to = request.user
+
+        task.status = HousekeepingTask.Status.IN_PROGRESS
+        task.save(
+            actor=request.user,
+            update_fields=["status", "assigned_to"],
+        )
+
+        # به‌روزرسانی وضعیت اتاق پس از شروع وظیفه نظافت
+        from rooms.services import refresh_room_status
+        refresh_room_status(task.room)
+
+        return Response(
+            HousekeepingTaskSerializer(task).data,
+            status=status.HTTP_200_OK,
+        )
+    
+    # تکمیل وظیفه نظافت
+    @transaction.atomic
     @action(detail=True, methods=["post"], url_path="complete")
     def complete(self, request, pk=None):
         task = self.get_object()
+
+        # قفل کردن وظیفه برای جلوگیری از تکمیل هم‌زمان
+        task = HousekeepingTask.objects.select_for_update().get(
+            pk=task.pk
+        )
 
         if task.status != HousekeepingTask.Status.IN_PROGRESS:
             return Response(
@@ -166,10 +224,8 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
                 "You can only complete tasks assigned to you."
             )
 
-        # All checklist items must be completed first.
-        if task.checklist_items.filter(
-            is_completed=False
-        ).exists():
+        # تمام آیتم‌های چک‌لیست باید تکمیل شده باشند
+        if task.checklist_items.filter(is_completed=False).exists():
             return Response(
                 {
                     "detail": (
@@ -186,8 +242,9 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
             HousekeepingTaskSerializer(task).data,
             status=status.HTTP_200_OK,
         )
-
-    # Only managers can add checklist items.
+    
+    # فقط مدیر می‌تواند به چک‌لیست وظیفه آیتم اضافه کند
+    @transaction.atomic
     @action(
         detail=True,
         methods=["post"],
@@ -201,79 +258,94 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
 
         task = self.get_object()
 
+        # قفل کردن وظیفه برای جلوگیری از تداخل با تکمیل آن
+        task = HousekeepingTask.objects.select_for_update().get(
+            pk=task.pk
+        )
+
+        # جلوگیری از افزودن آیتم به وظیفه تکمیل‌شده
+        if task.status == HousekeepingTask.Status.COMPLETED:
+            raise PermissionDenied(
+                "Checklist items of completed tasks cannot be changed."
+            )
+
         serializer = HousekeepingChecklistItemSerializer(
             data=request.data
         )
         serializer.is_valid(raise_exception=True)
-
         serializer.save(task=task)
 
         return Response(
             HousekeepingTaskSerializer(task).data,
             status=status.HTTP_201_CREATED,
         )
-
+    
+    # تکمیل آیتم چک‌لیست توسط مدیر یا نیروی نظافت
+    @transaction.atomic
     @action(
-            detail=True,
-            methods=["post"],
-            url_path="checklist/(?P<item_id>[^/.]+)/complete"
-        )
+        detail=True,
+        methods=["post"],
+        url_path="checklist/(?P<item_id>[^/.]+)/complete"
+    )
     def complete_checklist_item(
-            self,
-            request,
-            pk=None,
-            item_id=None
-        ):
-            task = self.get_object()
+        self,
+        request,
+        pk=None,
+        item_id=None,
+    ):
+        task = self.get_object()
 
-            # Only managers and housekeeping employees can complete items.
-            if request.user.role not in ["MANAGER", "HOUSEKEEPING"]:
-                raise PermissionDenied(
-                    "You are not allowed to complete checklist items."
-                )
+        # قفل کردن وظیفه برای جلوگیری از تداخل با تکمیل آن
+        task = HousekeepingTask.objects.select_for_update().get(
+            pk=task.pk
+        )
 
-            # Housekeeping can only complete items assigned to them.
-            if (
-                request.user.role == "HOUSEKEEPING"
-                and task.assigned_to_id != request.user.id
-            ):
-                raise PermissionDenied(
-                    "You can only complete checklist items "
-                    "for tasks assigned to you."
-                )
-
-            # Completed tasks cannot be modified.
-            if task.status == HousekeepingTask.Status.COMPLETED:
-                raise PermissionDenied(
-                    "Checklist items of completed tasks cannot be changed."
-                )
-
-            try:
-                item = task.checklist_items.get(
-                    pk=item_id
-                )
-            except HousekeepingChecklistItem.DoesNotExist:
-                return Response(
-                    {"detail": "Checklist item not found."},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-
-            # Prevent repeated completion.
-            if item.is_completed:
-                return Response(
-                    {"detail": "This checklist item is already completed."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            item.mark_completed(request.user)
-
-            return Response(
-                HousekeepingChecklistItemSerializer(item).data,
-                status=status.HTTP_200_OK,
+        # فقط مدیر و نیروی نظافت اجازه تکمیل آیتم را دارند
+        if request.user.role not in ["MANAGER", "HOUSEKEEPING"]:
+            raise PermissionDenied(
+                "You are not allowed to complete checklist items."
             )
 
-    # Only managers can delete tasks.
-    # Completed tasks cannot be deleted by anyone.
+        # نیروی نظافت فقط می‌تواند چک‌لیست وظایف خودش را تکمیل کند
+        if (
+            request.user.role == "HOUSEKEEPING"
+            and task.assigned_to_id != request.user.id
+        ):
+            raise PermissionDenied(
+                "You can only complete checklist items "
+                "for tasks assigned to you."
+            )
+
+        # جلوگیری از تغییر وظایف تکمیل‌شده
+        if task.status == HousekeepingTask.Status.COMPLETED:
+            raise PermissionDenied(
+                "Checklist items of completed tasks cannot be changed."
+            )
+
+        try:
+            item = task.checklist_items.get(pk=item_id)
+        except HousekeepingChecklistItem.DoesNotExist:
+            return Response(
+                {"detail": "Checklist item not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # جلوگیری از تکمیل مجدد یک آیتم
+        if item.is_completed:
+            return Response(
+                {"detail": "This checklist item is already completed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        item.mark_completed(request.user)
+
+        return Response(
+            HousekeepingChecklistItemSerializer(item).data,
+            status=status.HTTP_200_OK,
+        )
+    
+    # فقط مدیر می‌تواند وظایف نظافت را حذف کند
+    # وظایف تکمیل‌شده قابل حذف نیستند
     def perform_destroy(self, instance):
         if self.request.user.role != "MANAGER":
             raise PermissionDenied(

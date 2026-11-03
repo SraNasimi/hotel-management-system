@@ -1,5 +1,5 @@
 
-from django.db import models
+from django.db import models, transaction
 from django.core.validators import MinValueValidator
 from users.models import User
 from hotel_timeline.utils import create_timeline_event
@@ -62,6 +62,7 @@ class Expense(models.Model):
     def __str__(self):
         return f"{self.title} - {self.amount}"
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         is_new = self.pk is None
 

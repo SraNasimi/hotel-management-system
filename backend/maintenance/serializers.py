@@ -36,6 +36,7 @@ class MaintenanceTicketSerializer(serializers.ModelSerializer):
 
         return full_name or obj.assigned_to.username
 
+    # بررسی معتبر بودن مسئول انتخاب‌شده برای تیکت تعمیرات
     def validate_assigned_to(self, user):
         if user is None:
             return user
@@ -50,25 +51,52 @@ class MaintenanceTicketSerializer(serializers.ModelSerializer):
                 "Selected employee is inactive."
             )
 
-        skill = self.initial_data.get("skill")
-
-        if skill:
-            try:
-                skill_id = int(skill)
-            except (TypeError, ValueError):
-                raise serializers.ValidationError(
-                    "Invalid maintenance skill."
-                )
-
-            if not user.maintenance_skills.filter(
-                id=skill_id
-            ).exists():
-                raise serializers.ValidationError(
-                    "Selected employee does not have this maintenance skill."
-                )
-
         return user
 
+    # بررسی تطابق مهارت مسئول و اتاق دارایی با اتاق تیکت
+    def validate(self, attrs):
+        assigned_to = attrs.get(
+            "assigned_to",
+            self.instance.assigned_to if self.instance else None,
+        )
+
+        skill = attrs.get(
+            "skill",
+            self.instance.skill if self.instance else None,
+        )
+
+        room = attrs.get(
+            "room",
+            self.instance.room if self.instance else None,
+        )
+
+        asset = attrs.get(
+            "asset",
+            self.instance.asset if self.instance else None,
+        )
+
+        if (
+            assigned_to
+            and skill
+            and not assigned_to.maintenance_skills.filter(
+                pk=skill.pk
+            ).exists()
+        ):
+            raise serializers.ValidationError({
+                "assigned_to": (
+                    "Selected employee does not have this maintenance skill."
+                )
+            })
+
+        if asset and room and asset.room_id != room.id:
+            raise serializers.ValidationError({
+                "asset": (
+                    "Selected asset does not belong to this room."
+                )
+            })
+
+        return attrs
+    
     def create(self, validated_data):
         actor = validated_data.pop("actor", None)
 

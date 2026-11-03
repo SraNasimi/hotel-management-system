@@ -2,6 +2,7 @@ from rest_framework import viewsets
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 from notifications.models import Notification
 from notifications.services import notify_managers_and_inventory
+from django.db import transaction
 
 from .models import (
     Food,
@@ -57,10 +58,9 @@ class FoodItemViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class FoodStockViewSet(viewsets.ModelViewSet):
-    queryset = FoodStockMovement.objects.select_related(
-        "stock",
-        "stock__item",
-        "stock__item__food",
+    queryset = FoodStock.objects.select_related(
+        "item",
+        "item__food",
     ).all()
 
     serializer_class = FoodStockSerializer
@@ -92,6 +92,7 @@ class FoodStockMovementViewSet(viewsets.ModelViewSet):
     serializer_class = FoodStockMovementSerializer
     permission_classes = [ManagerOrInventoryStockPermission]
 
+    @transaction.atomic
     def perform_create(self, serializer):
         movement = serializer.save()
         movement.apply_movement(actor=self.request.user)

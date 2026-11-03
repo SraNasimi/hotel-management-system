@@ -16,6 +16,11 @@ from reviews.models import Review
 from rooms.models import Room
 from tasks.models import Task
 from users.models import MaintenanceSkill, User
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+from django.db import close_old_connections
+from django.test import TransactionTestCase
 
 
 class ReviewModelTests(TestCase):
@@ -454,6 +459,99 @@ class ReviewAPITests(TestCase):
             status.HTTP_401_UNAUTHORIZED,
         )
 
+        # بررسی بازگشت ساخت Task در صورت شکست ایجاد رویداد Timeline
+    def test_create_task_rolls_back_when_timeline_creation_fails(self):
+        self.client.force_authenticate(user=self.reception)
+
+        with patch(
+            "reviews.views.create_timeline_event",
+            side_effect=Exception("Timeline failure"),
+        ):
+            with self.assertRaises(Exception):
+                self.client.post(
+                    reverse("review-create-task", args=[self.review.id]),
+                    {
+                        "title": "Check room issue",
+                        "description": "Inspect the reported issue.",
+                        "assigned_to": self.housekeeping.id,
+                        "priority": "HIGH",
+                    },
+                    format="json",
+                )
+
+        self.assertFalse(
+            Task.objects.filter(
+                title="Check room issue",
+                review=self.review,
+            ).exists()
+        )
+
+     # بررسی بازگشت پاسخ کارمند در صورت شکست ایجاد رویداد Timeline
+    def test_review_reply_rolls_back_when_timeline_creation_fails(self):
+        self.client.force_authenticate(user=self.manager)
+
+        original_reply = self.review.staff_reply
+
+        with patch(
+            "reviews.views.create_timeline_event",
+            side_effect=Exception("Timeline failure"),
+        ):
+            with self.assertRaises(Exception):
+                self.client.post(
+                    reverse("review-reply", args=[self.review.id]),
+                    {"staff_reply": "Thank you for your feedback."},
+                    format="json",
+                )
+
+        self.review.refresh_from_db()
+
+        self.assertEqual(self.review.staff_reply, original_reply)
+        self.assertIsNone(self.review.replied_at)
+
+        # بررسی رد پاسخ null
+    def test_review_reply_rejects_null_value(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            reverse("review-reply", args=[self.review.id]),
+            {"staff_reply": None},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد پاسخ عددی
+    def test_review_reply_rejects_numeric_value(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            reverse("review-reply", args=[self.review.id]),
+            {"staff_reply": 12345},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد پاسخ از نوع لیست
+    def test_review_reply_rejects_list_value(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            reverse("review-reply", args=[self.review.id]),
+            {"staff_reply": ["Good", "Thanks"]},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
 
 class PublicReviewAPITests(TestCase):
     def setUp(self):
@@ -585,4 +683,283 @@ class PublicReviewAPITests(TestCase):
         self.assertEqual(
             response.status_code,
             status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+        # ساخت رزرو فعال برای آزمایش ثبت نظر عمومی
+    def create_active_reservation(self):
+        today = timezone.localdate()
+
+        return Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=today - timezone.timedelta(days=2),
+            check_out=today + timezone.timedelta(days=2),
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+    # بررسی ثبت موفق نظر در زمان اقامت فعال
+    def test_guest_can_submit_review_during_active_stay(self):
+        reservation = self.create_active_reservation()
+
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "rating": 5,
+                "comment": "Excellent stay",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        review = Review.objects.get(reservation=reservation)
+
+        self.assertEqual(review.guest, self.guest)
+        self.assertEqual(review.room, self.room)
+        self.assertEqual(review.rating, 5)
+        self.assertEqual(review.comment, "Excellent stay")
+        self.assertTrue(review.is_published)
+
+    # بررسی جلوگیری از ثبت نظر بدون اقامت فعال
+    def test_guest_cannot_submit_review_without_active_stay(self):
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "rating": 4,
+                "comment": "Good stay",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(Review.objects.filter(room=self.room).count(), 2)
+
+    # بررسی جلوگیری از ثبت نظر پیش از تاریخ ورود
+    def test_guest_cannot_submit_review_before_check_in(self):
+        today = timezone.localdate()
+
+        Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=today + timezone.timedelta(days=1),
+            check_out=today + timezone.timedelta(days=3),
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "rating": 5,
+                "comment": "Good",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی جلوگیری از ثبت نظر پس از پایان اقامت
+    def test_guest_cannot_submit_review_after_check_out(self):
+        today = timezone.localdate()
+
+        Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=today - timezone.timedelta(days=3),
+            check_out=today,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "rating": 5,
+                "comment": "Good",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی جلوگیری از ثبت نظر تکراری برای یک رزرو
+    def test_guest_cannot_submit_duplicate_review_for_same_stay(self):
+        reservation = self.create_active_reservation()
+
+        Review.objects.create(
+            guest=self.guest,
+            reservation=reservation,
+            room=self.room,
+            rating=4,
+            comment="Previous review",
+        )
+
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "rating": 5,
+                "comment": "Another review",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        self.assertEqual(
+            Review.objects.filter(reservation=reservation).count(),
+            1,
+        )
+
+    # بررسی جلوگیری از ثبت نظر در صورت وجود چند اقامت فعال برای اتاق
+    def test_guest_cannot_submit_review_when_multiple_active_stays_exist(self):
+        self.create_active_reservation()
+
+        another_guest = Guest.objects.create(
+            first_name="Mina",
+            last_name="Ahmadi",
+            phone="09120000005",
+        )
+
+        today = timezone.localdate()
+
+        Reservation.objects.create(
+            guest=another_guest,
+            room=self.room,
+            check_in=today - timezone.timedelta(days=1),
+            check_out=today + timezone.timedelta(days=2),
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "rating": 4,
+                "comment": "Good",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
+        )
+        # بررسی بازگشت ثبت نظر در صورت شکست ایجاد رویداد Timeline
+    def test_review_creation_rolls_back_when_timeline_creation_fails(self):
+        reservation = self.create_active_reservation()
+
+        with patch(
+            "reviews.models.create_timeline_event",
+            side_effect=Exception("Timeline failure"),
+        ):
+            with self.assertRaises(Exception):
+                self.client.post(
+                    reverse("public-review-submit"),
+                    {
+                        "room_id": self.room.id,
+                        "rating": 5,
+                        "comment": "Excellent stay",
+                    },
+                    format="json",
+                )
+
+        self.assertFalse(
+            Review.objects.filter(reservation=reservation).exists()
+        )
+class ConcurrentPublicReviewSubmissionTests(TransactionTestCase):
+
+    def setUp(self):
+        self.guest = Guest.objects.create(
+            first_name="Concurrent",
+            last_name="Guest",
+            phone="09120000006",
+        )
+
+        self.room = Room.objects.create(
+            number="CON401",
+            floor=4,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        today = timezone.localdate()
+
+        self.reservation = Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=today - timezone.timedelta(days=1),
+            check_out=today + timezone.timedelta(days=2),
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        self.url = reverse("public-review-submit")
+
+    # بررسی جلوگیری از ثبت دو نظر هم‌زمان برای یک رزرو
+    def test_concurrent_requests_create_only_one_review(self):
+        barrier = Barrier(2)
+
+        def submit_review():
+            close_old_connections()
+
+            try:
+                barrier.wait(timeout=10)
+
+                client = APIClient()
+
+                return client.post(
+                    self.url,
+                    {
+                        "room_id": self.room.id,
+                        "rating": 5,
+                        "comment": "Concurrent review",
+                    },
+                    format="json",
+                ).status_code
+
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(submit_review)
+                for _ in range(2)
+            ]
+
+            responses = [
+                future.result(timeout=30)
+                for future in futures
+            ]
+
+        self.assertCountEqual(
+            responses,
+            [
+                status.HTTP_201_CREATED,
+                status.HTTP_409_CONFLICT,
+            ],
+        )
+
+        self.assertEqual(
+            Review.objects.filter(
+                reservation=self.reservation,
+            ).count(),
+            1,
         )

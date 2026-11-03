@@ -3,15 +3,15 @@ from django.db.models import Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.mixins import (
-ListModelMixin,
-RetrieveModelMixin,
-DestroyModelMixin,
+    ListModelMixin,
+    RetrieveModelMixin,
 )
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
 from .models import GuestRequest
 from .serializers import GuestRequestSerializer
+
 
 class GuestRequestPermission(BasePermission):
     """
@@ -22,7 +22,7 @@ class GuestRequestPermission(BasePermission):
 
     Department staff can access unassigned requests or requests
     assigned to themselves. Only Managers and Reception can cancel
-    or delete requests.
+    requests. Guest requests cannot be deleted.
     """
 
     STAFF_ROLES = ["HOUSEKEEPING", "MAINTENANCE"]
@@ -50,25 +50,24 @@ class GuestRequestPermission(BasePermission):
 
         return False
 
+
 class GuestRequestViewSet(
     viewsets.GenericViewSet,
     ListModelMixin,
     RetrieveModelMixin,
-    DestroyModelMixin,
-    ):
+):
     queryset = GuestRequest.objects.all().order_by("-created_at", "-id")
     serializer_class = GuestRequestSerializer
     permission_classes = [GuestRequestPermission]
 
     def get_queryset(self):
         user = self.request.user
+        role = getattr(user, "role", None)
 
         queryset = GuestRequest.objects.all().order_by(
             "-created_at",
             "-id",
         )
-
-        role = getattr(user, "role", None)
 
         if role in ["MANAGER", "RECEPTION"]:
             return queryset
@@ -105,11 +104,10 @@ class GuestRequestViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Department staff can only take unassigned requests
-        # or requests already assigned to themselves.
+        # کارمند فقط می‌تواند درخواست تخصیص‌نیافته یا درخواست خودش را شروع کند.
         if role in ["HOUSEKEEPING", "MAINTENANCE"]:
             if (
-                guest_request.assigned_to is not None
+                guest_request.assigned_to_id is not None
                 and guest_request.assigned_to_id != request.user.id
             ):
                 return Response(
@@ -117,7 +115,7 @@ class GuestRequestViewSet(
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            # Claim an unassigned request.
+            # درخواست تخصیص‌نیافته به کارمند فعلی واگذار می‌شود.
             guest_request.assigned_to = request.user
 
         guest_request.status = GuestRequest.Status.IN_PROGRESS
@@ -146,7 +144,7 @@ class GuestRequestViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Department staff can complete only their own assigned requests.
+        # کارمند فقط می‌تواند درخواست تخصیص‌یافته به خودش را تکمیل کند.
         if (
             role in ["HOUSEKEEPING", "MAINTENANCE"]
             and guest_request.assigned_to_id != request.user.id
@@ -182,10 +180,11 @@ class GuestRequestViewSet(
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
+
         if guest_request.status in [
-                GuestRequest.Status.COMPLETED,
-                GuestRequest.Status.CANCELLED,
-            ]:
+            GuestRequest.Status.COMPLETED,
+            GuestRequest.Status.CANCELLED,
+        ]:
             return Response(
                 {
                     "detail": (

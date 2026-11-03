@@ -1,7 +1,3 @@
-from django.test import TestCase
-
-# Create your tests here.
-
 from datetime import timedelta
 from decimal import Decimal
 
@@ -15,6 +11,12 @@ from users.models import User
 from inventory.models import InventoryItem, StockMovement
 from purchasing.models import PurchaseRequest
 from notifications.models import Notification
+from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+from django.db import close_old_connections
+from django.test import TransactionTestCase
 
 
 class PurchaseRequestModelTests(TestCase):
@@ -648,4 +650,232 @@ class PurchaseRequestAPITests(TestCase):
                 newer.id,
                 older.id,
             ],
+        )
+
+    # بررسی امکان ویرایش درخواست خرید در انتظار توسط مدیر
+    def test_manager_can_edit_pending_purchase(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"quantity": "8.00"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.purchase.refresh_from_db()
+
+        self.assertEqual(
+            self.purchase.quantity,
+            Decimal("8.00"),
+        )
+        self.assertEqual(
+            self.purchase.status,
+            PurchaseRequest.Status.PENDING,
+        )
+
+    # بررسی ایجاد دو رویداد تایم‌لاین پس از تکمیل خرید
+    def test_complete_purchase_creates_timeline_event(self):
+        from hotel_timeline.models import TimelineEvent
+
+        self.purchase.status = PurchaseRequest.Status.APPROVED
+        self.purchase.save(update_fields=["status"])
+
+        previous_count = TimelineEvent.objects.count()
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(self.complete_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        new_events = TimelineEvent.objects.filter(
+            id__gt=previous_count
+        )
+
+        self.assertEqual(new_events.count(), 2)
+
+        self.assertTrue(
+            new_events.filter(
+                title="Inventory Movement",
+                event_type="INVENTORY",
+            ).exists()
+        )
+
+        self.assertTrue(
+            new_events.filter(
+                title="Purchase Completed",
+                event_type="PURCHASE",
+            ).exists()
+        )
+
+        # بررسی ثبت درخواست خرید به نام کاربر احراز هویت‌شده
+    def test_requested_by_is_set_to_authenticated_user_on_create(self):
+        self.client.force_authenticate(user=self.inventory_user)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "item": self.item.id,
+                "quantity": "5.00",
+                "priority": "HIGH",
+                "requested_by": self.manager.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        purchase = PurchaseRequest.objects.get(id=response.data["id"])
+        self.assertEqual(purchase.requested_by, self.inventory_user)
+
+    # بررسی جلوگیری از تغییر درخواست‌کننده هنگام ویرایش درخواست خرید
+    def test_requested_by_cannot_be_changed_on_update(self):
+        self.client.force_authenticate(user=self.inventory_user)
+
+        response = self.client.patch(
+            self.detail_url,
+            {
+                "requested_by": self.manager.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.purchase.refresh_from_db()
+        self.assertEqual(self.purchase.requested_by, self.inventory_user)
+
+        # بررسی بازگشت تمام تغییرات در صورت شکست ثبت رویداد تکمیل خرید
+    def test_complete_purchase_rolls_back_if_timeline_creation_fails(self):
+        self.client.force_authenticate(user=self.manager)
+
+        self.purchase.status = PurchaseRequest.Status.APPROVED
+        self.purchase.save(update_fields=["status"])
+
+        original_quantity = self.item.quantity
+        original_movement_count = StockMovement.objects.filter(
+            item=self.item
+        ).count()
+
+        with patch(
+            "purchasing.models.create_timeline_event",
+            side_effect=RuntimeError("Timeline creation failed"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(self.complete_url, format="json")
+
+        self.item.refresh_from_db()
+        self.purchase.refresh_from_db()
+
+        self.assertEqual(self.item.quantity, original_quantity)
+        self.assertEqual(
+            self.purchase.status,
+            PurchaseRequest.Status.APPROVED,
+        )
+        self.assertIsNone(self.purchase.completed_at)
+
+        self.assertEqual(
+            StockMovement.objects.filter(item=self.item).count(),
+            original_movement_count,
+        )
+
+        # بررسی جلوگیری از ثبت درخواست خرید با مقدار منفی از طریق API
+    def test_create_purchase_with_negative_quantity_fails(self):
+        self.client.force_authenticate(user=self.inventory_user)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "item": self.item.id,
+                "quantity": "-1.00",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+class PurchaseCompletionConcurrencyTests(TransactionTestCase):
+
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="purchase_concurrency_manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
+        self.inventory_user = User.objects.create_user(
+            username="purchase_concurrency_inventory",
+            password="TestPass123!",
+            role=User.Role.INVENTORY,
+        )
+
+        self.item = InventoryItem.objects.create(
+            name="Shampoo",
+            category="Bathroom Supplies",
+            quantity=Decimal("10.00"),
+            minimum_quantity=Decimal("2.00"),
+            unit=InventoryItem.Unit.PIECE,
+            unit_price=100,
+        )
+
+        self.purchase = PurchaseRequest.objects.create(
+            item=self.item,
+            quantity=Decimal("5.00"),
+            requested_by=self.inventory_user,
+            status=PurchaseRequest.Status.APPROVED,
+        )
+
+    # بررسی جلوگیری از تکمیل هم‌زمان یک درخواست خرید
+    def test_concurrent_completion_does_not_add_inventory_twice(self):
+        barrier = Barrier(2)
+
+        def complete_purchase():
+            close_old_connections()
+
+            try:
+                purchase = PurchaseRequest.objects.get(
+                    pk=self.purchase.pk
+                )
+                actor = User.objects.get(pk=self.manager.pk)
+
+                barrier.wait(timeout=15)
+
+                purchase.complete_purchase(actor=actor)
+
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(complete_purchase)
+                for _ in range(2)
+            ]
+
+            for future in futures:
+                future.result(timeout=30)
+
+        self.item.refresh_from_db()
+        self.purchase.refresh_from_db()
+
+        self.assertEqual(
+            self.item.quantity,
+            Decimal("15.00"),
+        )
+
+        self.assertEqual(
+            self.purchase.status,
+            PurchaseRequest.Status.COMPLETED,
+        )
+
+        self.assertEqual(
+            StockMovement.objects.filter(
+                item=self.item,
+                movement_type=StockMovement.MovementType.IN,
+            ).count(),
+            1,
         )

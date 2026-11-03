@@ -1,5 +1,5 @@
 
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.utils import timezone
 
 from rest_framework import viewsets, status, serializers
@@ -98,13 +98,24 @@ class PublicReviewSubmissionView(APIView):
                     status=status.HTTP_409_CONFLICT,
                 )
 
-            review = Review.objects.create(
-                guest=reservation.guest,
-                reservation=reservation,
-                room=reservation.room,
-                rating=rating,
-                comment=comment,
-                is_published=True,
+        try:
+            # ایجاد Review در تراکنش مستقل برای مدیریت درخواست‌های هم‌زمان
+            with transaction.atomic():
+                review = Review.objects.create(
+                    guest=reservation.guest,
+                    reservation=reservation,
+                    room=reservation.room,
+                    rating=serializer.validated_data["rating"],
+                    comment=serializer.validated_data["comment"],
+                    is_published=True,
+                )
+
+        except IntegrityError:
+            return Response(
+                {
+                    "detail": "A review has already been submitted for this reservation."
+                },
+                status=status.HTTP_409_CONFLICT,
             )
 
         return Response(
@@ -114,6 +125,23 @@ class PublicReviewSubmissionView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+    
+class ReviewReplySerializer(serializers.Serializer):
+    staff_reply = serializers.CharField(
+        max_length=2000,
+        required=True,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict) and "staff_reply" in data:
+            if not isinstance(data["staff_reply"], str):
+                raise serializers.ValidationError({
+                    "staff_reply": "Reply must be a text value."
+                })
+
+        return super().to_internal_value(data)
 
 
 class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
@@ -122,16 +150,14 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsManagerOrReception]
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def reply(self, request, pk=None):
         review = self.get_object()
 
-        reply_text = request.data.get("staff_reply", "").strip()
+        serializer = ReviewReplySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
 
-        if not reply_text:
-            return Response(
-                {"detail": "Reply cannot be empty."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        reply_text = serializer.validated_data["staff_reply"]
 
         review.staff_reply = reply_text
         review.replied_at = timezone.now()
@@ -156,8 +182,9 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
             ReviewSerializer(review).data,
             status=status.HTTP_200_OK,
         )
-
+    
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def create_task(self, request, pk=None):
         review = self.get_object()
 

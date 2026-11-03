@@ -14,10 +14,30 @@ class EmployeeSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = [
             "id",
+            "user",
             "activation_code",
+            "is_active",
             "created_at",
         ]
 
+    # جلوگیری از تغییر نقش پس از اتصال حساب کاربری
+    def validate(self, attrs):
+        employee = self.instance
+
+        if (
+            employee
+            and employee.user_id is not None
+            and "role" in attrs
+            and attrs["role"] != employee.role
+        ):
+            raise serializers.ValidationError({
+                "role": (
+                    "Employee role cannot be changed "
+                    "after account activation."
+                )
+            })
+
+        return attrs
 
 class EmployeeActivationSerializer(serializers.Serializer):
     activation_code = serializers.CharField(

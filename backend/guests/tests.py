@@ -147,3 +147,105 @@ class GuestAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data[0]["id"], self.guest.id)
         self.assertEqual(response.data[1]["id"], older_guest.id)
+
+        # بررسی اینکه نقش تعمیرات اجازه مشاهده فهرست مهمان‌ها را ندارد
+    def test_maintenance_cannot_list_guests(self):
+        maintenance = User.objects.create_user(
+            username="guest_maintenance",
+            password="TestPass123!",
+            role="MAINTENANCE",
+        )
+
+        self.client.force_authenticate(user=maintenance)
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی اینکه نقش انبارداری اجازه مشاهده فهرست مهمان‌ها را ندارد
+    def test_inventory_cannot_list_guests(self):
+        inventory = User.objects.create_user(
+            username="guest_inventory",
+            password="TestPass123!",
+            role="INVENTORY",
+        )
+
+        self.client.force_authenticate(user=inventory)
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # بررسی رد کردن ایمیل نامعتبر هنگام ایجاد مهمان
+    def test_guest_invalid_email_is_rejected(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "first_name": "Sara",
+                "last_name": "Karimi",
+                "phone": "09111111111",
+                "email": "invalid-email",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی الزامی بودن نام و نام خانوادگی مهمان
+    def test_guest_name_fields_are_required(self):
+        self.client.force_authenticate(user=self.manager)
+
+        payloads = [
+            {
+                "last_name": "Karimi",
+                "phone": "09111111111",
+            },
+            {
+                "first_name": "Sara",
+                "phone": "09111111112",
+            },
+        ]
+
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                response = self.client.post(
+                    self.list_url,
+                    payload,
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
+        # بررسی امکان ایجاد مهمان بدون فیلدهای اختیاری
+    def test_guest_can_be_created_without_optional_fields(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "first_name": "Nima",
+                "last_name": "Rostami",
+                "phone": "09123456780",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        guest = Guest.objects.get(phone="09123456780")
+        self.assertEqual(guest.email, "")
+        self.assertEqual(guest.national_id, "")
+        self.assertEqual(guest.nationality, "")
+        self.assertEqual(guest.notes, "")

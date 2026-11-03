@@ -12,6 +12,7 @@ from rooms.models import Room
 from housekeeping.models import HousekeepingTask, HousekeepingChecklistItem
 from reservations.models import Reservation
 from hotel_timeline.models import TimelineEvent
+from unittest.mock import patch
 
 
 class HousekeepingModelTests(TestCase):
@@ -54,28 +55,59 @@ class HousekeepingModelTests(TestCase):
         self.assertIsNotNone(task.completed_at)
         self.assertEqual(self.room.status, Room.RoomStatus.AVAILABLE)
 
-    # بررسی حفظ وضعیت تعمیر اتاق در صورت وجود تعمیر فعال هنگام تکمیل نظافت
+    # بررسی حفظ وضعیت تعمیر اتاق پس از تکمیل نظافت در صورت وجود تیکت تعمیر فعال
     def test_complete_task_keeps_room_in_maintenance_if_active_ticket_exists(self):
         from maintenance.models import MaintenanceTicket
 
-        ticket_fields = {
-            field.name for field in MaintenanceTicket._meta.get_fields()
-        }
-        self.assertIn("room", ticket_fields)
+        # ایجاد تیکت تعمیر فعال برای اتاق
+        ticket = MaintenanceTicket.objects.create(
+            room=self.room,
+            title="Broken air conditioner",
+            description="The air conditioner is not working.",
+            priority=MaintenanceTicket.Priority.HIGH,
+            status=MaintenanceTicket.Status.OPEN,
+            reported_by=self.employee,
+        )
 
-        # ایجاد تیکت تعمیر با حداقل اطلاعات موردنیاز مدل واقعی
+        self.room.refresh_from_db()
+
+        # اطمینان از اینکه اتاق به دلیل تیکت تعمیر در وضعیت تعمیر است
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
+
+        # ایجاد وظیفه نظافت در حال انجام
         task = HousekeepingTask.objects.create(
             room=self.room,
             status=HousekeepingTask.Status.IN_PROGRESS,
             assigned_to=self.employee,
         )
 
-        # این تست در سطح API و مدل بررسی می‌شود؛ ساخت تیکت تعمیر
-        # در تست اختصاصی اپ maintenance کامل‌تر بررسی خواهد شد.
+        # تکمیل وظیفه نظافت
         task.complete_task(actor=self.employee)
 
         task.refresh_from_db()
-        self.assertEqual(task.status, HousekeepingTask.Status.COMPLETED)
+        self.room.refresh_from_db()
+        ticket.refresh_from_db()
+
+        # بررسی تکمیل وظیفه نظافت
+        self.assertEqual(
+            task.status,
+            HousekeepingTask.Status.COMPLETED,
+        )
+
+        # بررسی فعال ماندن تیکت تعمیر
+        self.assertEqual(
+            ticket.status,
+            MaintenanceTicket.Status.OPEN,
+        )
+
+        # بررسی اینکه اتاق همچنان در وضعیت تعمیر باقی مانده است
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
 
     # بررسی ثبت کاربری که آیتم چک‌لیست را تکمیل کرده است
     def test_checklist_item_records_completing_user(self):
@@ -94,6 +126,34 @@ class HousekeepingModelTests(TestCase):
         self.assertTrue(item.is_completed)
         self.assertIsNotNone(item.completed_at)
         self.assertEqual(item.completed_by, self.employee)
+
+    # بررسی بازگشت تمام تغییرات دیتابیس در صورت خطا هنگام ثبت رویداد تکمیل نظافت
+    @patch(
+        "housekeeping.models.create_timeline_event",
+        side_effect=Exception("Timeline error"),
+    )
+    def test_complete_task_rolls_back_if_timeline_event_fails(self, mock_timeline):
+        task = HousekeepingTask.objects.create(
+            room=self.room,
+            status=HousekeepingTask.Status.IN_PROGRESS,
+            assigned_to=self.employee,
+        )
+
+        with self.assertRaises(Exception):
+            task.complete_task(actor=self.employee)
+
+        task.refresh_from_db()
+        self.room.refresh_from_db()
+
+        self.assertEqual(
+            task.status,
+            HousekeepingTask.Status.IN_PROGRESS,
+        )
+        self.assertIsNone(task.completed_at)
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.CLEANING,
+        )
 
 
 class HousekeepingAPITests(APITestCase):
@@ -408,4 +468,435 @@ class HousekeepingAPITests(APITestCase):
         )
         self.assertTrue(
             HousekeepingTask.objects.filter(pk=self.task.pk).exists()
+        )
+
+    def test_housekeeping_employee_cannot_delete_incomplete_task(self):
+        self.client.force_authenticate(user=self.employee)
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertTrue(
+            HousekeepingTask.objects.filter(
+                pk=self.task.pk
+            ).exists()
+        )
+
+    # بررسی ارسال فقط یک اعلان به کارمند مسئول هنگام ایجاد وظیفه تخصیص‌یافته
+    def test_assigned_task_sends_notification_only_to_assigned_employee(self):
+        from notifications.models import Notification
+
+        # حذف اعلان‌های قبلی برای مستقل بودن نتیجه تست
+        Notification.objects.filter(
+            recipient__in=[self.employee, self.other_employee],
+            title="New Housekeeping Task",
+        ).delete()
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "room": self.room.id,
+                "assigned_to": self.employee.id,
+                "notes": "Clean the room",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        assigned_notifications = Notification.objects.filter(
+            recipient=self.employee,
+            title="New Housekeeping Task",
+        )
+
+        other_notifications = Notification.objects.filter(
+            recipient=self.other_employee,
+            title="New Housekeeping Task",
+        )
+
+        self.assertEqual(assigned_notifications.count(), 1)
+        self.assertEqual(other_notifications.count(), 0)
+
+    # بررسی ارسال یک اعلان به تمام کارمندان نظافت برای وظیفه بدون مسئول
+    def test_unassigned_task_sends_notification_to_all_housekeeping_employees(self):
+        from notifications.models import Notification
+
+        # حذف اعلان‌های قبلی برای مستقل بودن نتیجه تست
+        Notification.objects.filter(
+            recipient__in=[self.employee, self.other_employee],
+            title="New Housekeeping Task",
+        ).delete()
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "room": self.room.id,
+                "notes": "Clean the room",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        for employee in [self.employee, self.other_employee]:
+            notifications = Notification.objects.filter(
+                recipient=employee,
+                title="New Housekeeping Task",
+            )
+
+            self.assertEqual(notifications.count(), 1)
+
+        # بررسی ارسال یک اعلان به مسئول جدید پس از تغییر مسئول وظیفه
+    def test_changing_assignee_sends_notification_to_new_employee(self):
+        from notifications.models import Notification
+
+        # حذف اعلان‌های قبلی برای مستقل بودن نتیجه تست
+        Notification.objects.filter(
+            recipient__in=[self.employee, self.other_employee],
+            title="New Housekeeping Task",
+        ).delete()
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"assigned_to": self.other_employee.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.other_employee,
+                title="New Housekeeping Task",
+            ).count(),
+            1,
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.employee,
+                title="New Housekeeping Task",
+            ).count(),
+            0,
+        )
+
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.assigned_to, self.other_employee)
+
+        # بررسی جلوگیری از ارسال اعلان در صورت تغییر نکردن مسئول وظیفه
+    def test_unchanged_assignee_does_not_send_notification(self):
+        from notifications.models import Notification
+
+        # حذف اعلان‌های قبلی برای مستقل بودن نتیجه تست
+        Notification.objects.filter(
+            recipient__in=[self.employee, self.other_employee],
+            title="New Housekeeping Task",
+        ).delete()
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Updated cleaning notes"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertEqual(
+            Notification.objects.filter(
+                title="New Housekeeping Task",
+            ).count(),
+            0,
+        )
+
+        # بررسی حذف مسئول وظیفه بدون ارسال اعلان جدید
+    def test_removing_assignee_does_not_send_notification(self):
+        from notifications.models import Notification
+
+        # حذف اعلان‌های قبلی برای مستقل بودن نتیجه تست
+        Notification.objects.filter(
+            recipient__in=[self.employee, self.other_employee],
+            title="New Housekeeping Task",
+        ).delete()
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"assigned_to": None},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.task.refresh_from_db()
+        self.assertIsNone(self.task.assigned_to)
+
+        self.assertEqual(
+            Notification.objects.filter(
+                title="New Housekeeping Task",
+            ).count(),
+            0,
+        )
+
+        # بررسی جلوگیری از افزودن آیتم چک‌لیست به وظیفه تکمیل‌شده
+    def test_manager_cannot_add_checklist_item_to_completed_task(self):
+        self.task.status = HousekeepingTask.Status.COMPLETED
+        self.task.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            reverse(
+                "housekeeping-add-checklist-item",
+                args=[self.task.id],
+            ),
+            {"title": "Clean bathroom"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertFalse(
+            self.task.checklist_items.filter(
+                title="Clean bathroom"
+            ).exists()
+        )
+
+        # بررسی جلوگیری از ویرایش کامل وظیفه تکمیل‌شده توسط مدیر
+    def test_manager_cannot_update_completed_task(self):
+        self.task.status = HousekeepingTask.Status.COMPLETED
+        self.task.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.put(
+            self.detail_url,
+            {
+                "room": self.room.id,
+                "assigned_to": self.employee.id,
+                "notes": "Updated notes",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.task.refresh_from_db()
+        self.assertNotEqual(self.task.notes, "Updated notes")
+
+        # بررسی جلوگیری از ویرایش جزئی وظیفه تکمیل‌شده توسط مدیر
+    def test_manager_cannot_partial_update_completed_task(self):
+        self.task.status = HousekeepingTask.Status.COMPLETED
+        self.task.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Updated notes"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.task.refresh_from_db()
+        self.assertNotEqual(self.task.notes, "Updated notes")
+
+        # بررسی امکان حذف وظیفه ناتمام توسط مدیر
+    def test_manager_can_delete_incomplete_task(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+        self.assertFalse(
+            HousekeepingTask.objects.filter(
+                pk=self.task.pk
+            ).exists()
+        )
+
+        # بررسی بازگشت ایجاد وظیفه و اعلان در صورت خطا هنگام ثبت رویداد Timeline
+    def test_create_task_rolls_back_if_timeline_event_fails(self):
+        from notifications.models import Notification
+
+        initial_task_count = HousekeepingTask.objects.count()
+        initial_notification_count = Notification.objects.count()
+
+        self.client.force_authenticate(user=self.manager)
+
+        with patch(
+            "housekeeping.views.create_timeline_event",
+            side_effect=RuntimeError("Timeline error"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                    self.list_url,
+                    {
+                        "room": self.room.id,
+                        "assigned_to": self.employee.id,
+                        "notes": "Rollback test",
+                    },
+                    format="json",
+                )
+
+        self.assertEqual(
+            HousekeepingTask.objects.count(),
+            initial_task_count,
+        )
+
+        self.assertEqual(
+            Notification.objects.count(),
+            initial_notification_count,
+        )
+
+        # بررسی بازگشت تغییر مسئول و اعلان در صورت خطا هنگام ثبت رویداد تخصیص
+    def test_update_task_rolls_back_if_timeline_event_fails(self):
+        from notifications.models import Notification
+
+        initial_notification_count = Notification.objects.count()
+
+        self.client.force_authenticate(user=self.manager)
+
+        with patch(
+            "housekeeping.views.create_timeline_event",
+            side_effect=RuntimeError("Timeline error"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.patch(
+                    self.detail_url,
+                    {"assigned_to": self.other_employee.id},
+                    format="json",
+                )
+
+        self.task.refresh_from_db()
+
+        self.assertEqual(
+            self.task.assigned_to,
+            self.employee,
+        )
+
+        self.assertEqual(
+            Notification.objects.count(),
+            initial_notification_count,
+        )
+
+        # بررسی به‌روزرسانی وضعیت اتاق قبلی و جدید هنگام انتقال وظیفه نظافت
+    def test_changing_task_room_updates_both_room_statuses(self):
+        from rooms.models import Room
+
+        new_room = Room.objects.create(
+            number="9999",
+            floor=1,
+            room_type=Room.RoomType.SINGLE,
+            capacity=1,
+            price_per_night=100,
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"room": new_room.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.room.refresh_from_db()
+        new_room.refresh_from_db()
+        self.task.refresh_from_db()
+
+        self.assertEqual(self.task.room, new_room)
+
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.AVAILABLE,
+        )
+
+        self.assertEqual(
+            new_room.status,
+            Room.RoomStatus.CLEANING,
+        )
+
+    # بررسی تغییر وضعیت اتاق به CLEANING هنگام شروع وظیفه نظافت
+    def test_starting_task_changes_room_status_to_cleaning(self):
+        self.room.status = Room.RoomStatus.AVAILABLE
+        self.room.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.employee)
+
+        response = self.client.post(
+            reverse("housekeeping-start", args=[self.task.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.room.refresh_from_db()
+
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.CLEANING,
+        )
+
+        # بررسی باقی‌ماندن اتاق در وضعیت CLEANING پس از تکمیل یکی از چند وظیفه فعال
+    def test_completing_one_of_multiple_active_tasks_keeps_room_cleaning(self):
+        self.task.status = HousekeepingTask.Status.IN_PROGRESS
+        self.task.save(update_fields=["status"])
+
+        second_task = HousekeepingTask.objects.create(
+            room=self.room,
+            status=HousekeepingTask.Status.PENDING,
+        )
+
+        self.room.status = Room.RoomStatus.CLEANING
+        self.room.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            reverse("housekeeping-complete", args=[self.task.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.task.refresh_from_db()
+        second_task.refresh_from_db()
+        self.room.refresh_from_db()
+
+        self.assertEqual(
+            self.task.status,
+            HousekeepingTask.Status.COMPLETED,
+        )
+
+        self.assertEqual(
+            second_task.status,
+            HousekeepingTask.Status.PENDING,
+        )
+
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.CLEANING,
         )

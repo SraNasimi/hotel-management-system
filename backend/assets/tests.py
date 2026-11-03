@@ -17,6 +17,7 @@ from maintenance.models import MaintenanceTicket
 from notifications.models import Notification
 from rooms.models import Room
 from users.models import User, MaintenanceSkill
+from unittest.mock import patch
 
 
 class AssetModelTests(TestCase):
@@ -74,7 +75,7 @@ class AssetModelTests(TestCase):
         )
         self.assertIsNone(asset.room)
 
-    # بررسی نمایش پیش‌فرض تاریخچه دارایی
+    # بررسی نمایش خوانای تاریخچه دارایی
     def test_asset_history_string_representation(self):
         history = AssetHistory.objects.create(
             asset=self.asset,
@@ -82,9 +83,10 @@ class AssetModelTests(TestCase):
             to_room=self.room,
             performed_by=self.manager,
         )
+
         self.assertEqual(
             str(history),
-            f"AssetHistory object ({history.pk})",
+            "AC-101 - CREATED",
         )
 
     # بررسی ترتیب برنامه‌های سرویس دوره‌ای
@@ -371,6 +373,124 @@ class AssetAPITests(TestCase):
         )
         self.assertEqual(response.status_code, 405)
 
+        # بررسی جلوگیری از جابه‌جایی دارایی دارای تیکت تعمیر باز
+    def test_asset_with_open_ticket_cannot_be_moved(self):
+        new_room = Room.objects.create(
+            number="203",
+            floor=2,
+            room_type=Room.RoomType.SINGLE,
+            capacity=1,
+            price_per_night=100,
+        )
+
+        MaintenanceTicket.objects.create(
+            room=self.room,
+            asset=self.asset,
+            title="AC Repair",
+            description="Air conditioner needs repair.",
+            reported_by=self.manager,
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.patch(
+            reverse("asset-detail", args=[self.asset.pk]),
+            {"room": new_room.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.room, self.room)
+
+        self.assertFalse(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="MOVED",
+            ).exists()
+        )
+
+        # بررسی جلوگیری از جابه‌جایی دارایی دارای تیکت تعمیر در حال انجام
+    def test_asset_with_in_progress_ticket_cannot_be_moved(self):
+        new_room = Room.objects.create(
+            number="204",
+            floor=2,
+            room_type=Room.RoomType.SINGLE,
+            capacity=1,
+            price_per_night=100,
+        )
+
+        MaintenanceTicket.objects.create(
+            room=self.room,
+            asset=self.asset,
+            title="AC Repair",
+            description="Air conditioner is being repaired.",
+            reported_by=self.manager,
+            status=MaintenanceTicket.Status.IN_PROGRESS,
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.patch(
+            reverse("asset-detail", args=[self.asset.pk]),
+            {"room": new_room.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.room, self.room)
+
+        self.assertFalse(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="MOVED",
+            ).exists()
+        )
+
+        # بررسی امکان جابه‌جایی دارایی پس از حل شدن تیکت تعمیر
+    def test_asset_with_resolved_ticket_can_be_moved(self):
+        new_room = Room.objects.create(
+            number="205",
+            floor=2,
+            room_type=Room.RoomType.SINGLE,
+            capacity=1,
+            price_per_night=100,
+        )
+
+        MaintenanceTicket.objects.create(
+            room=self.room,
+            asset=self.asset,
+            title="AC Repair",
+            description="Air conditioner repair completed.",
+            reported_by=self.manager,
+            status=MaintenanceTicket.Status.RESOLVED,
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.patch(
+            reverse("asset-detail", args=[self.asset.pk]),
+            {"room": new_room.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.room, new_room)
+
+        self.assertTrue(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="MOVED",
+                from_room=self.room,
+                to_room=new_room,
+            ).exists()
+        )
 
 class PreventiveMaintenanceAPITests(TestCase):
     def setUp(self):
@@ -539,6 +659,36 @@ class PreventiveMaintenanceAPITests(TestCase):
         self.assertIn(self.plan.pk, ids)
         self.assertNotIn(other_plan.pk, ids)
 
+        # بررسی جلوگیری از ثبت سرویس توسط کارمند تعمیرات غیرمسئول
+    def test_other_maintenance_cannot_record_service(self):
+        self.client.force_authenticate(self.other_maintenance)
+
+        response = self.client.post(
+            reverse(
+                "preventive-maintenance-plan-record-service",
+                args=[self.plan.pk],
+            ),
+            {
+                "description": "Unauthorized service",
+                "cost": "500",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+        self.assertFalse(
+            PreventiveMaintenanceRecord.objects.filter(
+                plan=self.plan
+            ).exists()
+        )
+
+        self.assertFalse(
+            Expense.objects.filter(
+                title=f"Preventive Maintenance: {self.plan.title}"
+            ).exists()
+        )
+
     # بررسی ممنوعیت ساخت برنامه توسط کارمند تعمیرات
     def test_maintenance_cannot_create_plan(self):
         self.client.force_authenticate(self.maintenance)
@@ -572,6 +722,58 @@ class PreventiveMaintenanceAPITests(TestCase):
         ids = [item["id"] for item in response.data]
         self.assertIn(self.plan.pk, ids)
 
+    # بررسی محدوده زمانی و مرزهای فهرست برنامه‌های نزدیک به سررسید
+    def test_upcoming_plans_includes_boundary_dates_only(self):
+        today = timezone.localdate()
+
+        due_today = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Due today",
+            interval_days=30,
+            next_due_date=today,
+            assigned_to=self.maintenance,
+        )
+
+        due_in_30_days = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Due in 30 days",
+            interval_days=30,
+            next_due_date=today + timedelta(days=30),
+            assigned_to=self.maintenance,
+        )
+
+        due_in_31_days = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Due in 31 days",
+            interval_days=30,
+            next_due_date=today + timedelta(days=31),
+            assigned_to=self.maintenance,
+        )
+
+        inactive_plan = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Inactive upcoming plan",
+            interval_days=30,
+            next_due_date=today + timedelta(days=5),
+            assigned_to=self.maintenance,
+            is_active=False,
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.get(
+            reverse("preventive-maintenance-plan-upcoming")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        ids = [item["id"] for item in response.data]
+
+        self.assertIn(due_today.pk, ids)
+        self.assertIn(due_in_30_days.pk, ids)
+        self.assertNotIn(due_in_31_days.pk, ids)
+        self.assertNotIn(inactive_plan.pk, ids)
+
     # بررسی فهرست برنامه‌های عقب‌افتاده
     def test_overdue_plans_endpoint(self):
         overdue = PreventiveMaintenancePlan.objects.create(
@@ -591,6 +793,49 @@ class PreventiveMaintenanceAPITests(TestCase):
         ids = [item["id"] for item in response.data]
         self.assertIn(overdue.pk, ids)
         self.assertNotIn(self.plan.pk, ids)
+
+        # بررسی مرز تاریخ امروز و حذف برنامه‌های غیرفعال از فهرست عقب‌افتاده
+    def test_overdue_plans_excludes_today_and_inactive_plans(self):
+        today = timezone.localdate()
+
+        overdue_plan = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Yesterday overdue",
+            interval_days=30,
+            next_due_date=today - timedelta(days=1),
+            assigned_to=self.maintenance,
+        )
+
+        due_today = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Due today",
+            interval_days=30,
+            next_due_date=today,
+            assigned_to=self.maintenance,
+        )
+
+        inactive_overdue = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Inactive overdue",
+            interval_days=30,
+            next_due_date=today - timedelta(days=5),
+            assigned_to=self.maintenance,
+            is_active=False,
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.get(
+            reverse("preventive-maintenance-plan-overdue")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        ids = [item["id"] for item in response.data]
+
+        self.assertIn(overdue_plan.pk, ids)
+        self.assertNotIn(due_today.pk, ids)
+        self.assertNotIn(inactive_overdue.pk, ids)
 
     # بررسی ثبت سرویس و به‌روزرسانی سررسید برنامه
     def test_record_service_updates_plan_and_creates_expense(self):
@@ -637,10 +882,64 @@ class PreventiveMaintenanceAPITests(TestCase):
             ).exists()
         )
 
-    # بررسی جلوگیری از ثبت سرویس برای برنامه غیرفعال
+    # بررسی جلوگیری از ثبت سرویس تکراری برای یک برنامه در همان روز
+    def test_record_service_cannot_be_registered_twice_in_one_day(self):
+        self.client.force_authenticate(self.manager)
+
+        url = reverse(
+            "preventive-maintenance-plan-record-service",
+            args=[self.plan.pk],
+        )
+
+        first_response = self.client.post(
+            url,
+            {
+                "description": "Filter replacement",
+                "cost": "1250.50",
+            },
+            format="json",
+        )
+
+        self.assertEqual(first_response.status_code, 201)
+
+        second_response = self.client.post(
+            url,
+            {
+                "description": "Duplicate service",
+                "cost": "2000.00",
+            },
+            format="json",
+        )
+
+        self.assertEqual(second_response.status_code, 400)
+
+        self.assertEqual(
+            PreventiveMaintenanceRecord.objects.filter(
+                plan=self.plan,
+            ).count(),
+            1,
+        )
+
+        self.assertEqual(
+            Expense.objects.filter(
+                title=f"Preventive Maintenance: {self.plan.title}",
+            ).count(),
+            1,
+        )
+
+        self.assertEqual(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="PREVENTIVE_SERVICE",
+            ).count(),
+            1,
+        )
+
+    # بررسی جلوگیری از ثبت سرویس و آثار جانبی برای برنامه غیرفعال
     def test_inactive_plan_cannot_record_service(self):
         self.plan.is_active = False
         self.plan.save()
+
         self.client.force_authenticate(self.manager)
 
         response = self.client.post(
@@ -648,15 +947,40 @@ class PreventiveMaintenanceAPITests(TestCase):
                 "preventive-maintenance-plan-record-service",
                 args=[self.plan.pk],
             ),
-            {"description": "Service", "cost": "100"},
+            {
+                "description": "Service",
+                "cost": "100",
+            },
             format="json",
         )
 
         self.assertEqual(response.status_code, 400)
+
         self.assertFalse(
             PreventiveMaintenanceRecord.objects.filter(
                 plan=self.plan
             ).exists()
+        )
+
+        self.assertFalse(
+            Expense.objects.filter(
+                title=f"Preventive Maintenance: {self.plan.title}"
+            ).exists()
+        )
+
+        self.assertFalse(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="PREVENTIVE_SERVICE",
+            ).exists()
+        )
+
+        self.plan.refresh_from_db()
+
+        self.assertIsNone(self.plan.last_service_date)
+        self.assertEqual(
+            self.plan.next_due_date,
+            timezone.localdate() + timedelta(days=10),
         )
 
     # بررسی رد هزینه منفی در سریالایزر سابقه سرویس
@@ -719,3 +1043,106 @@ class PreventiveMaintenanceAPITests(TestCase):
         self.client.force_authenticate(self.reception)
         response = self.client.get(self.records_url)
         self.assertEqual(response.status_code, 403)
+
+        # بررسی بازگشت کامل تغییرات در صورت شکست ایجاد هزینه سرویس
+    def test_record_service_rolls_back_if_expense_creation_fails(self):
+        self.client.force_authenticate(self.manager)
+
+        original_next_due_date = self.plan.next_due_date
+
+        url = reverse(
+            "preventive-maintenance-plan-record-service",
+            args=[self.plan.pk],
+        )
+
+        with patch(
+            "assets.views.Expense.objects.create",
+            side_effect=Exception("Expense creation failed"),
+        ):
+            with self.assertRaises(Exception):
+                self.client.post(
+                    url,
+                    {
+                        "description": "Filter replacement",
+                        "cost": "1250.50",
+                    },
+                    format="json",
+                )
+
+        self.plan.refresh_from_db()
+
+        self.assertFalse(
+            PreventiveMaintenanceRecord.objects.filter(
+                plan=self.plan
+            ).exists()
+        )
+
+        self.assertFalse(
+            Expense.objects.filter(
+                title=f"Preventive Maintenance: {self.plan.title}"
+            ).exists()
+        )
+
+        self.assertFalse(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="PREVENTIVE_SERVICE",
+            ).exists()
+        )
+
+        self.assertIsNone(self.plan.last_service_date)
+        self.assertEqual(
+            self.plan.next_due_date,
+            original_next_due_date,
+        )
+        # بررسی بازگشت کامل تغییرات در صورت شکست ایجاد تاریخچه دارایی
+    def test_record_service_rolls_back_if_asset_history_creation_fails(self):
+        self.client.force_authenticate(self.manager)
+
+        original_next_due_date = self.plan.next_due_date
+
+        url = reverse(
+            "preventive-maintenance-plan-record-service",
+            args=[self.plan.pk],
+        )
+
+        with patch(
+            "assets.views.AssetHistory.objects.create",
+            side_effect=Exception("Asset history creation failed"),
+        ):
+            with self.assertRaises(Exception):
+                self.client.post(
+                    url,
+                    {
+                        "description": "Filter replacement",
+                        "cost": "1250.50",
+                    },
+                    format="json",
+                )
+
+        self.plan.refresh_from_db()
+
+        self.assertFalse(
+            PreventiveMaintenanceRecord.objects.filter(
+                plan=self.plan
+            ).exists()
+        )
+
+        self.assertFalse(
+            Expense.objects.filter(
+                title=f"Preventive Maintenance: {self.plan.title}"
+            ).exists()
+        )
+
+        self.assertFalse(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="PREVENTIVE_SERVICE",
+            ).exists()
+        )
+
+        self.assertIsNone(self.plan.last_service_date)
+        self.assertEqual(
+            self.plan.next_due_date,
+            original_next_due_date,
+        )

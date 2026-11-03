@@ -1,12 +1,12 @@
 from django.core.validators import MinValueValidator
-from django.db import models
-
+from django.db import models, transaction
 from users.models import User
 from inventory.models import InventoryItem
 from notifications.models import Notification
 from notifications.services import notify_managers
 from hotel_timeline.utils import create_timeline_event
 from decimal import Decimal
+
 
 
 class PurchaseRequest(models.Model):
@@ -93,31 +93,49 @@ class PurchaseRequest(models.Model):
         self.approved_at = timezone.now()
         self.save()
 
+        # تکمیل تراکنشی خرید با قفل ردیف برای جلوگیری از تکمیل هم‌زمان
+    @transaction.atomic
     def complete_purchase(self, actor=None):
         from django.utils import timezone
         from inventory.models import StockMovement
 
-        if self.status != self.Status.APPROVED:
+        purchase = (
+            PurchaseRequest.objects
+            .select_for_update()
+            .get(pk=self.pk)
+        )
+
+        if purchase.status != self.Status.APPROVED:
+            self.refresh_from_db()
             return
 
+        item = (
+            InventoryItem.objects
+            .select_for_update()
+            .get(pk=purchase.item_id)
+        )
+
         movement = StockMovement.objects.create(
-            item=self.item,
+            item=item,
             movement_type=StockMovement.MovementType.IN,
-            quantity=self.quantity,
-            description=f"Purchase request completed: {self.id}",
+            quantity=purchase.quantity,
+            description=f"Purchase request completed: {purchase.id}",
         )
 
         movement.apply_movement(actor=actor)
 
-        self.status = self.Status.COMPLETED
-        self.completed_at = timezone.now()
-        self.save()
+        purchase.status = self.Status.COMPLETED
+        purchase.completed_at = timezone.now()
+        purchase.save(update_fields=["status", "completed_at"])
+
+        self.status = purchase.status
+        self.completed_at = purchase.completed_at
 
         create_timeline_event(
             title="Purchase Completed",
             description=(
-                f"Purchase of {self.quantity} {self.item.unit} "
-                f"of {self.item.name} was completed."
+                f"Purchase of {purchase.quantity} {item.unit} "
+                f"of {item.name} was completed."
             ),
             event_type="PURCHASE",
             actor=actor,

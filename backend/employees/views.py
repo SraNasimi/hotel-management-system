@@ -1,4 +1,4 @@
-
+from django.db import transaction
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -22,6 +22,8 @@ class EmployeeViewSet(viewsets.ModelViewSet):
     serializer_class = EmployeeSerializer
     permission_classes = [IsManager]
 
+        # ثبت اتمیک کارمند و رویداد Timeline
+    @transaction.atomic
     def perform_create(self, serializer):
         role = serializer.validated_data.get("role")
 
@@ -48,6 +50,8 @@ class EmployeeViewSet(viewsets.ModelViewSet):
             actor=self.request.user,
         )
 
+    # تغییر اتمیک وضعیت کارمند، حساب کاربری و رویداد Timeline
+    @transaction.atomic
     @action(detail=True, methods=["post"])
     def toggle_status(self, request, pk=None):
         employee = self.get_object()
@@ -86,7 +90,6 @@ class EmployeeViewSet(viewsets.ModelViewSet):
             "id": employee.id,
             "is_active": employee.is_active,
         })
-
 
 class EmployeeActivationRateThrottle(AnonRateThrottle):
     scope = "employee_activation"

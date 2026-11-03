@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 
 from expenses.models import Expense
 from users.models import User
+from unittest.mock import patch
 
 
 class ExpenseModelTests(TestCase):
@@ -290,6 +291,51 @@ class ExpenseAPITests(TestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
+    # بررسی جلوگیری از مشاهده جزئیات هزینه توسط کاربر غیرمدیر
+    def test_non_manager_cannot_retrieve_expense(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.get(
+            reverse("expense-detail", args=[self.expense.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی جلوگیری از ویرایش هزینه توسط کاربر غیرمدیر
+    def test_non_manager_cannot_update_expense(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.patch(
+            reverse("expense-detail", args=[self.expense.id]),
+            {"title": "Unauthorized Update"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی جلوگیری از حذف هزینه توسط کاربر غیرمدیر
+    def test_non_manager_cannot_delete_expense(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.delete(
+            reverse("expense-detail", args=[self.expense.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertTrue(
+            Expense.objects.filter(pk=self.expense.id).exists()
+        )
+
     # بررسی مرتب‌سازی هزینه‌ها بر اساس تاریخ نزولی
     def test_expenses_are_ordered_by_date_descending(self):
         Expense.objects.create(
@@ -397,3 +443,78 @@ class ExpenseAPITests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # بررسی تعیین خودکار ثبت‌کننده هزینه از کاربر احراز هویت‌شده
+    def test_expense_recorded_by_is_current_user(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.url,
+            {
+                "title": "Current User Expense",
+                "category": "FOOD",
+                "amount": "500.00",
+                "expense_date": str(date.today()),
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        expense = Expense.objects.get(title="Current User Expense")
+        self.assertEqual(expense.recorded_by, self.manager)
+
+    # بررسی جلوگیری از جعل ثبت‌کننده هزینه توسط مدیر
+    def test_manager_cannot_assign_another_recorded_by(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.url,
+            {
+                "title": "Spoofed Recorder Expense",
+                "category": "FOOD",
+                "amount": "500.00",
+                "expense_date": str(date.today()),
+                "recorded_by": self.reception.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        expense = Expense.objects.get(title="Spoofed Recorder Expense")
+        self.assertEqual(expense.recorded_by, self.manager)
+
+    # بررسی rollback ثبت هزینه در صورت شکست ایجاد رویداد Timeline
+    @patch(
+        "expenses.models.create_timeline_event",
+        side_effect=Exception("Timeline failure"),
+    )
+    def test_expense_creation_rolls_back_if_timeline_fails(
+        self,
+        mock_timeline,
+    ):
+        self.client.force_authenticate(user=self.manager)
+        self.client.raise_request_exception = False
+
+        response = self.client.post(
+            self.url,
+            {
+                "title": "Rollback Expense",
+                "category": "FOOD",
+                "amount": "750.00",
+                "expense_date": str(date.today()),
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+        self.assertFalse(
+            Expense.objects.filter(title="Rollback Expense").exists()
+        )
+
+        mock_timeline.assert_called_once()

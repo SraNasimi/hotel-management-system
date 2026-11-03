@@ -230,6 +230,93 @@ class UserAuthenticationTests(APITestCase):
             self.reception.check_password(self.password)
         )
 
+        # بررسی امکان ویرایش نقش و اطلاعات کاربر توسط مدیر
+    def test_manager_can_update_user_role_and_details(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            f"/api/users/{self.reception.id}/",
+            {
+                "first_name": "Updated",
+                "role": User.Role.HOUSEKEEPING,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.reception.refresh_from_db()
+
+        self.assertEqual(self.reception.first_name, "Updated")
+        self.assertEqual(
+            self.reception.role,
+            User.Role.HOUSEKEEPING,
+        )
+    # بررسی جلوگیری از تغییر نام کاربری توسط کاربر عادی
+    def test_user_cannot_change_own_username(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.patch(
+            "/api/users/me/",
+            {"username": "new_reception_username"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.reception.refresh_from_db()
+        self.assertEqual(
+            self.reception.username,
+            "test_reception",
+        )
+
+    # بررسی جلوگیری از تغییر وضعیت فعال بودن توسط کاربر عادی
+    def test_user_cannot_change_own_active_status(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.patch(
+            "/api/users/me/",
+            {"is_active": False},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.reception.refresh_from_db()
+        self.assertTrue(self.reception.is_active)
+
+    # بررسی امکان ویرایش نقش و اطلاعات کاربر توسط مدیر
+    def test_manager_can_update_user_role_and_details(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            f"/api/users/{self.reception.id}/",
+            {
+                "first_name": "Updated",
+                "role": User.Role.HOUSEKEEPING,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.reception.refresh_from_db()
+
+        self.assertEqual(self.reception.first_name, "Updated")
+        self.assertEqual(
+            self.reception.role,
+            User.Role.HOUSEKEEPING,
+        )
+
 
 # =========================================================
 # تست‌های مهارت تعمیرات و کاربران قابل ارجاع به وظایف
@@ -369,6 +456,156 @@ class MaintenanceSkillAndAssigneeTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        users = (
+            response.data["results"]
+            if isinstance(response.data, dict) and "results" in response.data
+            else response.data
+        )
+
+        self.assertEqual(len(users), 0)
+
+        # بررسی فقط‌خواندنی بودن API مهارت‌ها و کارکنان قابل ارجاع
+    def test_maintenance_skills_and_assignees_are_read_only(self):
+        self.client.force_authenticate(user=self.manager)
+
+        skill_url = (
+            f"/api/users/maintenance-skills/{self.skill.id}/"
+        )
+
+        # ایجاد مهارت جدید نباید مجاز باشد
+        create_skill_response = self.client.post(
+            "/api/users/maintenance-skills/",
+            {
+                "name": "New Skill",
+                "description": "New description",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            create_skill_response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+        # ویرایش مهارت نباید مجاز باشد
+        update_skill_response = self.client.patch(
+            skill_url,
+            {"name": "Updated Skill"},
+            format="json",
+        )
+
+        self.assertEqual(
+            update_skill_response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+        # حذف مهارت نباید مجاز باشد
+        delete_skill_response = self.client.delete(skill_url)
+
+        self.assertEqual(
+            delete_skill_response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+        # ایجاد مستقیم کارمند قابل ارجاع نیز نباید مجاز باشد
+        create_assignee_response = self.client.post(
+            "/api/users/task-assignees/",
+            {
+                "username": "new_assignee",
+                "role": User.Role.HOUSEKEEPING,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            create_assignee_response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    # بررسی مرتب‌سازی مهارت‌های تعمیرات بر اساس نام
+    def test_maintenance_skills_are_ordered_by_name(self):
+        MaintenanceSkill.objects.create(name="Zoology")
+        MaintenanceSkill.objects.create(name="Accounting")
+        MaintenanceSkill.objects.create(name="Electrical Repair")
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(
+            "/api/users/maintenance-skills/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        skills = (
+            response.data["results"]
+            if isinstance(response.data, dict) and "results" in response.data
+            else response.data
+        )
+
+        names = [skill["name"] for skill in skills]
+
+        self.assertEqual(names, sorted(names))
+
+    # بررسی مرتب‌سازی کارکنان قابل ارجاع بر اساس نام و نام کاربری
+    def test_task_assignees_are_ordered_by_name_and_username(self):
+        alpha_employee = User.objects.create_user(
+            username="alpha_employee",
+            password="TestPass!2026",
+            first_name="Alice",
+            last_name="Smith",
+            role=User.Role.HOUSEKEEPING,
+        )
+
+        zulu_employee = User.objects.create_user(
+            username="zulu_employee",
+            password="TestPass!2026",
+            first_name="Zoe",
+            last_name="Smith",
+            role=User.Role.HOUSEKEEPING,
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(
+            "/api/users/task-assignees/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        users = (
+            response.data["results"]
+            if isinstance(response.data, dict) and "results" in response.data
+            else response.data
+        )
+
+        usernames = [user["username"] for user in users]
+
+        self.assertLess(
+            usernames.index(alpha_employee.username),
+            usernames.index(zulu_employee.username),
+        )
+
+    # بررسی بازگرداندن فهرست خالی برای شناسه مهارت معتبر اما ناموجود
+    def test_nonexistent_skill_id_returns_empty_assignee_list(self):
+        self.client.force_authenticate(user=self.manager)
+
+        nonexistent_skill_id = self.skill.id + 10000
+
+        response = self.client.get(
+            f"/api/users/task-assignees/?skill={nonexistent_skill_id}"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
 
         users = (
             response.data["results"]

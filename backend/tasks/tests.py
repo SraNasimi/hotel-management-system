@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from users.models import User, MaintenanceSkill
+from users.models import User
 from tasks.models import Task
 
 
@@ -53,10 +53,7 @@ class TaskModelTests(TestCase):
             priority=Task.Priority.HIGH,
         )
 
-        self.assertEqual(
-            task.description,
-            "Prepare room for guest",
-        )
+        self.assertEqual(task.description, "Prepare room for guest")
         self.assertEqual(task.due_date, due_date)
         self.assertEqual(task.priority, Task.Priority.HIGH)
 
@@ -175,6 +172,23 @@ class TaskAPITests(TestCase):
             status.HTTP_401_UNAUTHORIZED,
         )
 
+        # بررسی جلوگیری از دسترسی کاربر دارای نقش غیرمجاز به وظایف
+    def test_user_with_invalid_role_cannot_list_tasks(self):
+        invalid_user = User.objects.create_user(
+            username="invalid_user",
+            password="TestPass123!",
+            role="INVALID",
+        )
+
+        self.client.force_authenticate(user=invalid_user)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
     # بررسی امکان مشاهده تمام وظایف توسط مدیر
     def test_manager_can_list_all_tasks(self):
         self.client.force_authenticate(user=self.manager)
@@ -250,10 +264,7 @@ class TaskAPITests(TestCase):
         response = self.client.get(self.housekeeping_task_url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(
-            response.data["id"],
-            self.housekeeping_task.id,
-        )
+        self.assertEqual(response.data["id"], self.housekeeping_task.id)
 
     # بررسی امکان ایجاد وظیفه توسط مدیر
     def test_manager_can_create_task(self):
@@ -299,9 +310,7 @@ class TaskAPITests(TestCase):
 
         response = self.client.post(
             self.list_url,
-            {
-                "title": "Unauthorized task",
-            },
+            {"title": "Unauthorized task"},
             format="json",
         )
 
@@ -310,7 +319,7 @@ class TaskAPITests(TestCase):
             status.HTTP_403_FORBIDDEN,
         )
 
-    # بررسی جلوگیری از ویرایش وظیفه توسط کارمندی که آن را ایجاد نکرده
+    # بررسی جلوگیری از ویرایش وظیفه توسط کارمندی که به آن دسترسی ندارد
     def test_employee_cannot_edit_unassigned_task(self):
         self.client.force_authenticate(user=self.housekeeping)
 
@@ -358,7 +367,7 @@ class TaskAPITests(TestCase):
             status.HTTP_403_FORBIDDEN,
         )
 
-    # بررسی جلوگیری از شروع وظیفه‌ای که در وضعیت در انتظار نیست
+    # بررسی جلوگیری از شروع دوباره وظیفه در حال انجام
     def test_assignee_cannot_start_task_twice(self):
         self.housekeeping_task.status = Task.Status.IN_PROGRESS
         self.housekeeping_task.save(update_fields=["status"])
@@ -431,17 +440,17 @@ class TaskAPITests(TestCase):
             status.HTTP_403_FORBIDDEN,
         )
 
-    # بررسی امکان حذف وظیفه تکمیل‌نشده توسط مدیر
-    def test_manager_can_delete_incomplete_task(self):
+    # بررسی جلوگیری از حذف وظیفه تکمیل‌نشده توسط مدیر و حفظ سابقه آن
+    def test_manager_cannot_delete_incomplete_task(self):
         self.client.force_authenticate(user=self.manager)
 
         response = self.client.delete(self.manager_task_url)
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
         )
-        self.assertFalse(
+        self.assertTrue(
             Task.objects.filter(pk=self.manager_task.pk).exists()
         )
 
@@ -454,6 +463,9 @@ class TaskAPITests(TestCase):
         self.assertEqual(
             response.status_code,
             status.HTTP_403_FORBIDDEN,
+        )
+        self.assertTrue(
+            Task.objects.filter(pk=self.housekeeping_task.pk).exists()
         )
 
     # بررسی جلوگیری از حذف وظیفه تکمیل‌شده توسط مدیر
@@ -559,4 +571,521 @@ class TaskAPITests(TestCase):
         self.assertEqual(
             response.data["assigned_to_name"],
             self.housekeeping.username,
+        )
+
+    # بررسی اینکه کارمند پذیرش نتواند وضعیت وظیفه را تغییر دهد
+    def test_reception_cannot_update_task_status(self):
+        task = Task.objects.create(
+            title="Test Task",
+            assigned_to=self.reception,
+            created_by=self.reception,
+            status=Task.Status.PENDING,
+        )
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.patch(
+            reverse("task-detail", kwargs={"pk": task.pk}),
+            {"status": Task.Status.IN_PROGRESS},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.PENDING)
+
+    # بررسی اینکه کارمند پذیرش نتواند وظیفه‌ای را تکمیل کند
+    def test_reception_cannot_complete_task(self):
+        task = Task.objects.create(
+            title="Test Task",
+            assigned_to=self.reception,
+            created_by=self.reception,
+            status=Task.Status.IN_PROGRESS,
+        )
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.post(
+            reverse("task-complete", kwargs={"pk": task.pk})
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.IN_PROGRESS)
+
+    # بررسی امکان لغو وظیفه در انتظار توسط مدیر
+    def test_manager_can_cancel_pending_task(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {"status": Task.Status.CANCELLED},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.manager_task.refresh_from_db()
+        self.assertEqual(
+            self.manager_task.status,
+            Task.Status.CANCELLED,
+        )
+
+    # بررسی امکان لغو وظیفه در حال انجام توسط مدیر
+    def test_manager_can_cancel_in_progress_task(self):
+        self.housekeeping_task.status = Task.Status.IN_PROGRESS
+        self.housekeeping_task.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.housekeeping_task_url,
+            {"status": Task.Status.CANCELLED},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.housekeeping_task.refresh_from_db()
+        self.assertEqual(
+            self.housekeeping_task.status,
+            Task.Status.CANCELLED,
+        )
+
+    # بررسی جلوگیری از لغو وظیفه توسط کارمند عادی
+    def test_employee_cannot_cancel_task(self):
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.patch(
+            self.housekeeping_task_url,
+            {"status": Task.Status.CANCELLED},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.housekeeping_task.refresh_from_db()
+        self.assertEqual(
+            self.housekeeping_task.status,
+            Task.Status.PENDING,
+        )
+
+    # بررسی جلوگیری از تکمیل مستقیم وظیفه در انتظار توسط مدیر
+    def test_manager_cannot_complete_pending_task_directly(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {"status": Task.Status.COMPLETED},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.manager_task.refresh_from_db()
+        self.assertEqual(
+            self.manager_task.status,
+            Task.Status.PENDING,
+        )
+
+    # بررسی امکان تکمیل وظیفه در حال انجام توسط مدیر
+    def test_manager_can_complete_in_progress_task(self):
+        self.manager_task.status = Task.Status.IN_PROGRESS
+        self.manager_task.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {"status": Task.Status.COMPLETED},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.manager_task.refresh_from_db()
+        self.assertEqual(
+            self.manager_task.status,
+            Task.Status.COMPLETED,
+        )
+        self.assertIsNotNone(self.manager_task.completed_at)
+
+    # بررسی جلوگیری از ویرایش وظیفه لغوشده
+    def test_cancelled_task_cannot_be_edited(self):
+        self.manager_task.status = Task.Status.CANCELLED
+        self.manager_task.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {"title": "Edited cancelled task"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.manager_task.refresh_from_db()
+        self.assertEqual(self.manager_task.title, "Manager task")
+
+        # بررسی امکان ویرایش اطلاعات و تخصیص وظیفه توسط مدیر
+    def test_manager_can_update_task_details_and_assignee(self):
+        new_assignee = User.objects.create_user(
+            username="new_assignee",
+            password="TestPass123!",
+            role=User.Role.MAINTENANCE,
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {
+                "title": "Updated task",
+                "description": "Updated description",
+                "priority": Task.Priority.URGENT,
+                "assigned_to": new_assignee.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.manager_task.refresh_from_db()
+
+        self.assertEqual(self.manager_task.title, "Updated task")
+        self.assertEqual(
+            self.manager_task.description,
+            "Updated description",
+        )
+        self.assertEqual(
+            self.manager_task.priority,
+            Task.Priority.URGENT,
+        )
+        self.assertEqual(
+            self.manager_task.assigned_to,
+            new_assignee,
+        )
+
+        # بررسی ذخیره هم‌زمان تغییر اطلاعات و تکمیل وظیفه توسط مدیر
+    def test_manager_can_update_details_while_completing_task(self):
+        self.manager_task.status = Task.Status.IN_PROGRESS
+        self.manager_task.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {
+                "title": "Updated and completed task",
+                "description": "Task completed successfully",
+                "status": Task.Status.COMPLETED,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.manager_task.refresh_from_db()
+
+        self.assertEqual(
+            self.manager_task.title,
+            "Updated and completed task",
+        )
+        self.assertEqual(
+            self.manager_task.description,
+            "Task completed successfully",
+        )
+        self.assertEqual(
+            self.manager_task.status,
+            Task.Status.COMPLETED,
+        )
+        self.assertIsNotNone(self.manager_task.completed_at)
+
+        # بررسی جلوگیری از ثبت رویداد تکراری هنگام تکمیل دوباره وظیفه
+    def test_completing_task_twice_does_not_create_duplicate_timeline(self):
+        from hotel_timeline.models import TimelineEvent
+
+        self.housekeeping_task.status = Task.Status.IN_PROGRESS
+        self.housekeeping_task.save(update_fields=["status"])
+
+        complete_url = reverse(
+            "task-complete",
+            kwargs={"pk": self.housekeeping_task.pk},
+        )
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        first_response = self.client.post(complete_url)
+
+        self.assertEqual(
+            first_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        previous_count = TimelineEvent.objects.filter(
+            title="Task Completed",
+            event_type="TASK",
+        ).count()
+
+        second_response = self.client.post(complete_url)
+
+        self.assertEqual(
+            second_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(
+            TimelineEvent.objects.filter(
+                title="Task Completed",
+                event_type="TASK",
+            ).count(),
+            previous_count,
+        )
+
+        # بررسی امکان تکمیل وظیفه در حال انجام توسط مدیر از مسیر اختصاصی
+    def test_manager_can_complete_task_using_action(self):
+        self.manager_task.status = Task.Status.IN_PROGRESS
+        self.manager_task.save(update_fields=["status"])
+
+        complete_url = reverse(
+            "task-complete",
+            kwargs={"pk": self.manager_task.pk},
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(complete_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.manager_task.refresh_from_db()
+
+        self.assertEqual(
+            self.manager_task.status,
+            Task.Status.COMPLETED,
+        )
+        self.assertIsNotNone(self.manager_task.completed_at)
+
+        # بررسی بازگرداندن مقدار None برای نام مسئول وظیفه تخصیص‌نیافته
+    def test_serializer_returns_none_for_unassigned_task(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.manager_task_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data["assigned_to_name"])
+
+        # بررسی غیرقابل‌تغییر بودن فیلدهای محاسبه‌شده در Serializer
+    def test_computed_serializer_fields_are_read_only(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {
+                "title": "Updated task",
+                "room_number": "999",
+                "asset_name": "Fake asset",
+                "skill_name": "Fake skill",
+                "assigned_to_name": "Fake employee",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.manager_task.refresh_from_db()
+
+        self.assertEqual(self.manager_task.title, "Updated task")
+        self.assertIsNone(response.data["room_number"])
+        self.assertIsNone(response.data["asset_name"])
+        self.assertIsNone(response.data["skill_name"])
+        self.assertIsNone(response.data["assigned_to_name"])
+
+        # بررسی مرتب‌سازی وظایف بر اساس تاریخ ایجاد و شناسه
+    def test_manager_sees_tasks_ordered_by_created_at_and_id(self):
+        now = timezone.now()
+
+        Task.objects.filter(pk=self.manager_task.pk).update(
+            created_at=now - timedelta(days=4)
+        )
+        Task.objects.filter(pk=self.reception_task.pk).update(
+            created_at=now - timedelta(days=3)
+        )
+        Task.objects.filter(pk=self.housekeeping_task.pk).update(
+            created_at=now - timedelta(days=2)
+        )
+        Task.objects.filter(pk=self.maintenance_task.pk).update(
+            created_at=now - timedelta(days=1)
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertEqual(
+            [item["id"] for item in response.data],
+            [
+                self.maintenance_task.id,
+                self.housekeeping_task.id,
+                self.reception_task.id,
+                self.manager_task.id,
+            ],
+        )
+
+        # بررسی بازگرداندن نام دارایی مرتبط با وظیفه
+    def test_serializer_returns_asset_name(self):
+        from assets.models import Asset
+
+        asset = Asset.objects.create(
+            code="ASSET-TEST-001",
+            name="Room Television",
+            asset_type=Asset.AssetType.TV,
+        )
+
+        self.manager_task.asset = asset
+        self.manager_task.save(update_fields=["asset"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.manager_task_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["asset_name"], "Room Television")
+
+        # بررسی غیرقابل‌تغییر بودن فیلدهای محاسبه‌شده در Serializer
+    def test_computed_serializer_fields_are_read_only(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {
+                "title": "Updated task",
+                "room_number": "999",
+                "asset_name": "Fake asset",
+                "skill_name": "Fake skill",
+                "assigned_to_name": "Fake employee",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.manager_task.refresh_from_db()
+
+        self.assertEqual(self.manager_task.title, "Updated task")
+        self.assertIsNone(response.data["room_number"])
+        self.assertIsNone(response.data["asset_name"])
+        self.assertIsNone(response.data["skill_name"])
+        self.assertIsNone(response.data["assigned_to_name"])
+
+        # بررسی مرتب‌سازی وظایف بر اساس تاریخ ایجاد و شناسه
+    def test_manager_sees_tasks_ordered_by_created_at_and_id(self):
+        now = timezone.now()
+
+        Task.objects.filter(pk=self.manager_task.pk).update(
+            created_at=now - timedelta(days=4)
+        )
+        Task.objects.filter(pk=self.reception_task.pk).update(
+            created_at=now - timedelta(days=3)
+        )
+        Task.objects.filter(pk=self.housekeeping_task.pk).update(
+            created_at=now - timedelta(days=2)
+        )
+        Task.objects.filter(pk=self.maintenance_task.pk).update(
+            created_at=now - timedelta(days=1)
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertEqual(
+            [item["id"] for item in response.data],
+            [
+                self.maintenance_task.id,
+                self.housekeeping_task.id,
+                self.reception_task.id,
+                self.manager_task.id,
+            ],
+        )
+
+    # بررسی بازگرداندن شماره اتاق مرتبط با Review وظیفه
+    def test_serializer_returns_room_number(self):
+        from guests.models import Guest
+        from reviews.models import Review
+        from rooms.models import Room
+
+        room = Room.objects.create(
+            number="901",
+            floor=9,
+            room_type="SINGLE",
+            capacity=1,
+            price_per_night=1000,
+        )
+
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09120000000",
+        )
+
+        review = Review.objects.create(
+            guest=guest,
+            room=room,
+            rating=Review.Rating.FIVE,
+            comment="Good room",
+        )
+
+        self.manager_task.review = review
+        self.manager_task.save(update_fields=["review"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.manager_task_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["room_number"], room.number)
+
+    # بررسی بازگرداندن نام مهارت نگهداری مرتبط با وظیفه
+    def test_serializer_returns_skill_name(self):
+        from users.models import MaintenanceSkill
+
+        skill = MaintenanceSkill.objects.create(
+            name="Electrical Repair",
+            description="Electrical maintenance tasks",
+        )
+
+        self.manager_task.skill = skill
+        self.manager_task.save(update_fields=["skill"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.manager_task_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["skill_name"],
+            "Electrical Repair",
         )

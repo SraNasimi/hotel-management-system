@@ -311,6 +311,40 @@ class MaintenanceTicketAPITests(TestCase):
                 room=self.other_room,
             ).exists()
         )
+        # بررسی ثبت تنها یک رویداد ایجاد تیکت در تایم‌لاین
+        self.assertEqual(
+            TimelineEvent.objects.filter(
+                title="Maintenance Created",
+                room_number=self.other_room.number,
+            ).count(),
+            1,
+        )
+
+        # بررسی ثبت مدیر ایجادکننده تیکت در تاریخچه هتل
+    def test_manager_is_recorded_as_actor_when_creating_ticket(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "room": self.room.id,
+                "title": "Actor Test",
+                "description": "Testing timeline actor.",
+                "priority": "MEDIUM",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        # بررسی ثبت مدیر ایجادکننده در رویداد تاریخچه
+        event_exists = TimelineEvent.objects.filter(
+            title="Maintenance Created",
+            room_number=self.room.number,
+            actor=self.manager,
+        ).exists()
+
+        self.assertTrue(event_exists)
 
     # بررسی جلوگیری از ایجاد تیکت توسط کارمند تعمیرات
     def test_maintenance_employee_cannot_create_ticket(self):
@@ -487,3 +521,93 @@ class MaintenanceTicketAPITests(TestCase):
         self.client.force_authenticate(user=self.tech)
         response = self.client.delete(self.detail_url)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        # بررسی به‌روزرسانی وضعیت اتاق قبلی پس از انتقال تیکت تعمیرات
+    def test_updating_ticket_room_refreshes_old_room_status(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"room": self.other_room.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.room.refresh_from_db()
+
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.AVAILABLE,
+        )
+
+        # بررسی جلوگیری از تغییر مسئول تیکت به نیروی فاقد مهارت موردنیاز
+    def test_manager_cannot_assign_ticket_to_employee_without_existing_skill(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"assigned_to": self.other_tech.id},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی جلوگیری از انتخاب دارایی متعلق به اتاق دیگر
+    def test_manager_cannot_assign_asset_from_another_room(self):
+        from assets.models import Asset
+
+        asset = Asset.objects.create(
+            code="AC-503",
+            name="Air Conditioner",
+            asset_type=Asset.AssetType.AIR_CONDITIONER,
+            room=self.other_room,
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "room": self.room.id,
+                "asset": asset.id,
+                "title": "Broken AC",
+                "description": "The air conditioner does not work.",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی جلوگیری از تغییر اتاق تیکت بدون تغییر دارایی ناسازگار
+    def test_manager_cannot_change_room_while_keeping_asset_from_old_room(self):
+        from assets.models import Asset
+
+        asset = Asset.objects.create(
+            code="AC-502",
+            name="Air Conditioner",
+            asset_type=Asset.AssetType.AIR_CONDITIONER,
+            room=self.room,
+        )
+
+        self.ticket.asset = asset
+        self.ticket.save()
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"room": self.other_room.id},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )

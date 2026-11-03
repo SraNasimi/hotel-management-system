@@ -183,6 +183,22 @@ class GuestRequestModelTests(TestCase):
 
         self.assertTrue(request.tracking_code)
 
+        # بررسی ذخیره شدن Tracking Code هنگام استفاده از update_fields
+    def test_tracking_code_is_saved_with_update_fields(self):
+        guest_request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Test tracking code update",
+        )
+
+        guest_request.tracking_code = None
+        guest_request.save(update_fields=["description"])
+
+        guest_request.refresh_from_db()
+
+        self.assertIsNotNone(guest_request.tracking_code)
+        self.assertTrue(guest_request.tracking_code)
 
 class GuestRequestAPITests(APITestCase):
     def setUp(self):
@@ -331,6 +347,51 @@ class GuestRequestAPITests(APITestCase):
             )
         )
 
+        # تست جلوگیری از مشاهده درخواست نظافت توسط کارکنان تعمیرات
+    def test_maintenance_cannot_retrieve_cleaning_request(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+      # بررسی اینکه کارمند نتواند درخواست واگذارشده به کارمند دیگر را شروع کند
+    def test_employee_cannot_start_another_employees_request(self):
+        other_housekeeping = User.objects.create_user(
+            username="other_housekeeping_start",
+            password="TestPass123!",
+            role=User.Role.HOUSEKEEPING,
+        )
+
+        self.request.assigned_to = other_housekeeping
+        self.request.save(update_fields=["assigned_to"])
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.post(
+            f"{self.detail_url}start/",
+        )
+
+        # درخواست کارمند دیگر در فهرست دسترسی این کارمند نیست
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        # اطمینان از اینکه مسئول درخواست و وضعیت آن تغییر نکرده‌اند
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.assigned_to,
+            other_housekeeping,
+        )
+        self.assertEqual(
+            self.request.status,
+            "PENDING",
+        )
+
     # تست شروع درخواست توسط خانه‌داری و تخصیص خودکار درخواست آزاد
     def test_housekeeping_can_start_unassigned_request(self):
         self.client.force_authenticate(user=self.housekeeping)
@@ -468,6 +529,85 @@ class GuestRequestAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
+    # بررسی امکان لغو درخواست توسط کاربر پذیرش
+    def test_reception_can_cancel_request(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.post(
+            f"{self.detail_url}cancel/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.CANCELLED,
+        )
+
+    # بررسی جلوگیری از شروع مجدد درخواست لغوشده توسط کارمند
+    def test_employee_cannot_start_cancelled_request(self):
+        self.request.status = GuestRequest.Status.CANCELLED
+        self.request.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.post(
+            f"{self.detail_url}start/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.CANCELLED,
+        )
+
+    # بررسی امکان لغو درخواست در حال انجام توسط مدیر
+    def test_manager_can_cancel_in_progress_request(self):
+        self.request.status = GuestRequest.Status.IN_PROGRESS
+        self.request.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            f"{self.detail_url}cancel/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.CANCELLED,
+        )
+
+    # بررسی جلوگیری از لغو درخواست تکمیل‌شده توسط کاربر پذیرش
+    def test_reception_cannot_cancel_completed_request(self):
+        self.request.status = GuestRequest.Status.COMPLETED
+        self.request.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.post(
+            f"{self.detail_url}cancel/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.COMPLETED,
+        )
+
     # تست جلوگیری از حذف درخواست توسط کارکنان
     def test_housekeeping_cannot_delete_request(self):
         self.client.force_authenticate(user=self.housekeeping)
@@ -494,6 +634,37 @@ class GuestRequestAPITests(APITestCase):
             status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
+    # بررسی اینکه مدیر نمی‌تواند درخواست مهمان را به‌صورت مستقیم حذف کند
+    def test_manager_cannot_delete_guest_request(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertTrue(
+            GuestRequest.objects.filter(
+                pk=self.detail_url.split("/")[-2]
+            ).exists()
+        )
+
+    # بررسی اینکه پذیرش نمی‌تواند درخواست مهمان را به‌صورت مستقیم حذف کند
+    def test_reception_cannot_delete_guest_request(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertTrue(
+            GuestRequest.objects.filter(
+                pk=self.detail_url.split("/")[-2]
+            ).exists()
+        )
 
 @override_settings(
     REST_FRAMEWORK={
@@ -589,6 +760,34 @@ class PublicGuestRequestAPITests(APITestCase):
         self.assertEqual(
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
+        )
+
+        # تست جلوگیری از ثبت درخواست در صورت وجود چند اقامت فعال برای یک اتاق
+    def test_request_is_rejected_when_multiple_active_stays_exist(self):
+        another_guest = Guest.objects.create(
+            first_name="Ali",
+            last_name="Ahmadi",
+            phone="09123333333",
+        )
+
+        Reservation.objects.create(
+            guest=another_guest,
+            room=self.room,
+            check_in=self.today - timedelta(days=1),
+            check_out=self.today + timedelta(days=3),
+            number_of_guests=1,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        response = self.client.post(
+            self.submit_url,
+            self.payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
         )
 
     # تست رد درخواست با توضیحات خالی

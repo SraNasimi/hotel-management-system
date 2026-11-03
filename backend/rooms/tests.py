@@ -5,6 +5,11 @@ from rest_framework.test import APITestCase
 
 from users.models import User
 from rooms.models import Room
+from datetime import date
+from guests.models import Guest
+from reservations.models import Reservation
+from maintenance.models import MaintenanceTicket
+from housekeeping.models import HousekeepingTask
 
 
 # =========================================================
@@ -351,16 +356,361 @@ class RoomStatusServiceTests(APITestCase):
             Room.RoomStatus.AVAILABLE,
         )
 
-    # تست ۲۰: وضعیت اشغال‌شده بدون فعالیت دیگر حفظ می‌شود
+   
+    # تست ۲۰: اتاق دارای رزرو Check-in شده باید اشغال باقی بماند
     def test_occupied_room_remains_occupied(self):
         from rooms.services import refresh_room_status
+        from reservations.models import Reservation
+        from guests.models import Guest
 
-        self.room.status = Room.RoomStatus.OCCUPIED
+        # ساخت مهمان آزمایشی
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456789",
+        )
+
+        # ساخت رزرو فعال با وضعیت Check-in
+        Reservation.objects.create(
+            guest=guest,
+            room=self.room,
+            check_in=date(2026, 11, 1),
+            check_out=date(2026, 11, 3),
+            number_of_guests=1,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        # ابتدا وضعیت اتاق را به AVAILABLE تغییر می‌دهیم
+        self.room.status = Room.RoomStatus.AVAILABLE
         self.room.save(update_fields=["status"])
 
+        # محاسبه مجدد وضعیت اتاق
+        refreshed_room = refresh_room_status(self.room)
+
+        # اتاق باید به دلیل رزرو فعال، OCCUPIED شود
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.OCCUPIED,
+        )
+
+    # تست ۲۱: تعمیر فعال باید وضعیت اتاق را MAINTENANCE کند
+    def test_active_maintenance_sets_room_status_to_maintenance(self):
+        from rooms.services import refresh_room_status
+        from maintenance.models import MaintenanceTicket
+
+        # ساخت تیکت تعمیر فعال
+        MaintenanceTicket.objects.create(
+            room=self.room,
+            title="Air Conditioner Repair",
+            description="AC is not working",
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
+        # محاسبه مجدد وضعیت اتاق
         refreshed_room = refresh_room_status(self.room)
 
         self.assertEqual(
             refreshed_room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
+
+    # تست ۲۲: Asset در حال تعمیر باید وضعیت اتاق را MAINTENANCE کند
+    def test_asset_under_maintenance_sets_room_status_to_maintenance(self):
+        from rooms.services import refresh_room_status
+        from assets.models import Asset
+
+        # ساخت Asset در حال تعمیر در اتاق
+        Asset.objects.create(
+            code="ROOM-201-AC",
+            name="Air Conditioner",
+            asset_type=Asset.AssetType.AIR_CONDITIONER,
+            room=self.room,
+            status=Asset.Status.UNDER_MAINTENANCE,
+        )
+
+        # محاسبه مجدد وضعیت اتاق
+        refreshed_room = refresh_room_status(self.room)
+
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
+
+    # تست ۲۳: نظافت فعال باید وضعیت اتاق را CLEANING کند
+    def test_active_housekeeping_sets_room_status_to_cleaning(self):
+        from rooms.services import refresh_room_status
+        from housekeeping.models import HousekeepingTask
+
+        # ایجاد تسک نظافت فعال
+        HousekeepingTask.objects.create(
+            room=self.room,
+            status=HousekeepingTask.Status.PENDING,
+        )
+
+        # محاسبه مجدد وضعیت اتاق
+        refreshed_room = refresh_room_status(self.room)
+
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.CLEANING,
+        )
+
+    # تست ۲۴: تعمیر فعال نسبت به نظافت اولویت دارد
+    def test_maintenance_has_priority_over_housekeeping(self):
+        from rooms.services import refresh_room_status
+        from housekeeping.models import HousekeepingTask
+        from maintenance.models import MaintenanceTicket
+
+        # ایجاد تسک نظافت فعال
+        HousekeepingTask.objects.create(
+            room=self.room,
+            status=HousekeepingTask.Status.PENDING,
+        )
+
+        # ایجاد تیکت تعمیر فعال
+        MaintenanceTicket.objects.create(
+            room=self.room,
+            title="Room Maintenance",
+            description="Maintenance required",
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
+        # محاسبه مجدد وضعیت اتاق
+        refreshed_room = refresh_room_status(self.room)
+
+        # تعمیر باید نسبت به نظافت اولویت داشته باشد
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
+
+        # تست ۲۵: تعمیر فعال نسبت به رزرو Check-in شده اولویت دارد
+    def test_maintenance_has_priority_over_checked_in_reservation(self):
+        from rooms.services import refresh_room_status
+        from maintenance.models import MaintenanceTicket
+        from reservations.models import Reservation
+        from guests.models import Guest
+
+        # ساخت مهمان آزمایشی
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456789",
+        )
+
+        # ساخت رزرو فعال
+        Reservation.objects.create(
+            guest=guest,
+            room=self.room,
+            check_in=date(2026, 11, 1),
+            check_out=date(2026, 11, 3),
+            number_of_guests=1,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        # ایجاد تیکت تعمیر فعال
+        MaintenanceTicket.objects.create(
+            room=self.room,
+            title="Emergency Repair",
+            description="Urgent room repair",
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
+        # محاسبه مجدد وضعیت اتاق
+        refreshed_room = refresh_room_status(self.room)
+
+        # تعمیر باید اولویت بالاتری داشته باشد
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
+
+    # تست ۲۶: نظافت فعال نسبت به رزرو Check-in شده اولویت دارد
+    def test_housekeeping_has_priority_over_checked_in_reservation(self):
+        from rooms.services import refresh_room_status
+        from housekeeping.models import HousekeepingTask
+        from reservations.models import Reservation
+        from guests.models import Guest
+
+        # ساخت مهمان آزمایشی
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456789",
+        )
+
+        # ساخت رزرو فعال
+        Reservation.objects.create(
+            guest=guest,
+            room=self.room,
+            check_in=date(2026, 11, 1),
+            check_out=date(2026, 11, 3),
+            number_of_guests=1,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        # ایجاد تسک نظافت فعال
+        HousekeepingTask.objects.create(
+            room=self.room,
+            status=HousekeepingTask.Status.PENDING,
+        )
+
+        # محاسبه مجدد وضعیت اتاق
+        refreshed_room = refresh_room_status(self.room)
+
+        # نظافت باید نسبت به رزرو اولویت داشته باشد
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.CLEANING,
+        )
+
+        # تست ۲۷: با حل شدن یک تیکت، تعمیر فعال دیگر باید وضعیت اتاق را حفظ کند
+    def test_resolving_one_ticket_keeps_room_under_maintenance(self):
+        from rooms.services import refresh_room_status
+        from maintenance.models import MaintenanceTicket
+
+        # ایجاد دو تیکت تعمیر فعال برای یک اتاق
+        first_ticket = MaintenanceTicket.objects.create(
+            room=self.room,
+            title="First Repair",
+            description="First maintenance task",
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
+        second_ticket = MaintenanceTicket.objects.create(
+            room=self.room,
+            title="Second Repair",
+            description="Second maintenance task",
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
+        # حل شدن تیکت اول
+        first_ticket.status = MaintenanceTicket.Status.RESOLVED
+        first_ticket.save()
+
+        # محاسبه مجدد وضعیت اتاق
+        refreshed_room = refresh_room_status(self.room)
+
+        # چون تیکت دوم هنوز فعال است، اتاق باید در تعمیرات بماند
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
+
+        self.assertTrue(
+            MaintenanceTicket.objects.filter(
+                pk=second_ticket.pk,
+                status=MaintenanceTicket.Status.OPEN,
+            ).exists()
+        )
+
+    # تست ۲۸: تکمیل یک تسک نظافت نباید وضعیت نظافت تسک دیگر را از بین ببرد
+    def test_completing_one_housekeeping_task_keeps_room_cleaning(self):
+        from rooms.services import refresh_room_status
+        from housekeeping.models import HousekeepingTask
+
+        # ایجاد دو تسک نظافت فعال برای یک اتاق
+        first_task = HousekeepingTask.objects.create(
+            room=self.room,
+            status=HousekeepingTask.Status.PENDING,
+        )
+
+        second_task = HousekeepingTask.objects.create(
+            room=self.room,
+            status=HousekeepingTask.Status.PENDING,
+        )
+
+        # تکمیل تسک اول
+        first_task.complete_task()
+
+        # محاسبه مجدد وضعیت اتاق
+        refreshed_room = refresh_room_status(self.room)
+
+        # چون تسک دوم هنوز فعال است، اتاق باید در وضعیت نظافت بماند
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.CLEANING,
+        )
+
+        self.assertEqual(
+            second_task.status,
+            HousekeepingTask.Status.PENDING,
+        )
+
+    def test_resolving_last_maintenance_ticket_returns_room_to_occupied(self):
+        # ایجاد مهمان
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456789",
+        )
+
+        # ایجاد رزرو با وضعیت ورود انجام‌شده
+        Reservation.objects.create(
+            room=self.room,
+            guest=guest,
+            check_in=date(2026, 11, 1),
+            check_out=date(2026, 11, 3),
+            number_of_guests=1,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        # ایجاد تیکت تعمیرات فعال
+        ticket = MaintenanceTicket.objects.create(
+            room=self.room,
+            title="Test Maintenance",
+            description="Testing room status after maintenance",
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
+        # اطمینان از اینکه اتاق در وضعیت تعمیرات قرار گرفته است
+        self.room.refresh_from_db()
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
+
+        # حل کردن آخرین تیکت تعمیرات
+        ticket.status = MaintenanceTicket.Status.RESOLVED
+        ticket.save()
+
+        # وضعیت اتاق باید به اشغال‌شده برگردد
+        self.room.refresh_from_db()
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.OCCUPIED,
+        )
+
+    def test_completing_last_housekeeping_task_returns_room_to_occupied(self):
+        # ایجاد مهمان
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456789",
+        )
+
+        # ایجاد رزرو با وضعیت ورود انجام‌شده
+        Reservation.objects.create(
+            room=self.room,
+            guest=guest,
+            check_in=date(2026, 11, 1),
+            check_out=date(2026, 11, 3),
+            number_of_guests=1,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        # ایجاد تسک نظافت فعال
+        task = HousekeepingTask.objects.create(
+            room=self.room,
+            status=HousekeepingTask.Status.PENDING,
+        )
+
+        # تکمیل آخرین تسک نظافت
+        task.complete_task()
+
+        # وضعیت اتاق باید به اشغال‌شده برگردد
+        self.room.refresh_from_db()
+        self.assertEqual(
+            self.room.status,
             Room.RoomStatus.OCCUPIED,
         )

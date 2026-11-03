@@ -115,8 +115,15 @@ class GuestRequest(models.Model):
                     "Could not generate a unique guest request tracking code."
                 )
 
+            # اضافه کردن Tracking Code به فیلدهای قابل ذخیره هنگام update_fields
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = set(kwargs["update_fields"]) | {
+                    "tracking_code"
+                }
+
         super().save(*args, **kwargs)
 
+        # ارسال اعلان برای درخواست‌های جدید با اولویت بالا یا فوری
         if is_new and self.priority in [
             self.Priority.HIGH,
             self.Priority.URGENT,

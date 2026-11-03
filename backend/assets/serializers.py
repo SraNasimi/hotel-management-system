@@ -1,3 +1,4 @@
+
 from rest_framework import serializers
 
 from users.models import User
@@ -85,6 +86,7 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
 
     def get_is_overdue(self, obj):
         from django.utils import timezone
+
         return obj.is_active and obj.next_due_date < timezone.localdate()
 
     def validate_interval_days(self, value):
@@ -100,41 +102,50 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     "Assigned user must be a maintenance employee."
                 )
+
             if not user.is_active:
                 raise serializers.ValidationError(
                     "Selected employee is inactive."
                 )
+
         return user
 
+    # بررسی اعتبار تاریخ‌ها و دارایی در ایجاد و ویرایش برنامه نگهداری
     def validate(self, attrs):
         instance = getattr(self, "instance", None)
+
         asset = attrs.get(
             "asset",
             instance.asset if instance else None,
         )
+
         next_due_date = attrs.get(
             "next_due_date",
             instance.next_due_date if instance else None,
         )
+
         last_service_date = attrs.get(
             "last_service_date",
             instance.last_service_date if instance else None,
         )
 
+        if asset and asset.status == Asset.Status.RETIRED:
+            raise serializers.ValidationError({
+                "asset": (
+                    "Preventive maintenance cannot be planned "
+                    "for a retired asset."
+                )
+            })
+
         if (
-            last_service_date
-            and next_due_date
+            last_service_date is not None
+            and next_due_date is not None
             and next_due_date <= last_service_date
         ):
             raise serializers.ValidationError({
                 "next_due_date": (
                     "Next due date must be after the last service date."
                 )
-            })
-
-        if asset and asset.status == Asset.Status.RETIRED:
-            raise serializers.ValidationError({
-                "asset": "Preventive maintenance cannot be planned for a retired asset."
             })
 
         return attrs
@@ -182,6 +193,7 @@ class PreventiveMaintenanceRecordSerializer(serializers.ModelSerializer):
     def get_performed_by_name(self, obj):
         if not obj.performed_by:
             return None
+
         return (
             obj.performed_by.get_full_name()
             or obj.performed_by.username
@@ -194,14 +206,28 @@ class PreventiveMaintenanceRecordSerializer(serializers.ModelSerializer):
             )
         return value
 
+    # بررسی تطابق دارایی و برنامه نگهداری در ایجاد و ویرایش رکورد
     def validate(self, attrs):
-        plan = attrs.get("plan")
-        asset = attrs.get("asset")
+        instance = getattr(self, "instance", None)
 
-        if plan and asset and plan.asset_id != asset.id:
-            raise serializers.ValidationError({
-                "asset": "The selected asset must match the plan's asset."
-            })
+        plan = attrs.get(
+            "plan",
+            instance.plan if instance else None,
+        )
+
+        asset = attrs.get(
+            "asset",
+            instance.asset if instance else None,
+        )
+
+        if plan is not None and asset is not None:
+            if plan.asset_id != asset.id:
+                raise serializers.ValidationError({
+                    "asset": (
+                        "The selected asset must match "
+                        "the plan's asset."
+                    )
+                })
 
         return attrs
 

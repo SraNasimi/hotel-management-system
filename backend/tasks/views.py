@@ -77,18 +77,53 @@ class TaskViewSet(viewsets.ModelViewSet):
         task = self.get_object()
         user = self.request.user
 
-        if task.status == Task.Status.COMPLETED:
+        # جلوگیری از ویرایش وظایف تکمیل‌شده یا لغوشده
+        if task.status in [
+            Task.Status.COMPLETED,
+            Task.Status.CANCELLED,
+        ]:
             raise PermissionDenied(
-                "Completed tasks cannot be edited."
+                "Completed or cancelled tasks cannot be edited."
+            )
+
+        # جلوگیری از ویرایش وظایف توسط کارمند پذیرش
+        if user.role == "RECEPTION":
+            raise PermissionDenied(
+                "Reception staff cannot update tasks."
             )
 
         new_status = self.request.data.get("status")
 
-        if user.role != "MANAGER":
-            allowed_fields = {"status"}
+        # بررسی تغییر وضعیت توسط مدیر
+        if user.role == "MANAGER":
+
+            if new_status is not None:
+                allowed_transitions = {
+                    Task.Status.PENDING: [
+                        Task.Status.IN_PROGRESS,
+                        Task.Status.CANCELLED,
+                    ],
+                    Task.Status.IN_PROGRESS: [
+                        Task.Status.COMPLETED,
+                        Task.Status.CANCELLED,
+                    ],
+                }
+
+                allowed_statuses = allowed_transitions.get(
+                    task.status,
+                    [],
+                )
+
+                if new_status not in allowed_statuses:
+                    raise PermissionDenied(
+                        "Invalid task status transition."
+                    )
+
+        # بررسی محدودیت تغییرات توسط کارکنان
+        else:
             changed_fields = set(self.request.data.keys())
 
-            if not changed_fields.issubset(allowed_fields):
+            if not changed_fields.issubset({"status"}):
                 raise PermissionDenied(
                     "Employees can only update task status."
                 )
@@ -102,34 +137,30 @@ class TaskViewSet(viewsets.ModelViewSet):
 
             if new_status != expected_status:
                 raise PermissionDenied(
-                    "You can only start pending tasks or "
-                    "complete in-progress tasks."
+                    "You can only start pending tasks or complete in-progress tasks."
                 )
 
-        if (
-            new_status == Task.Status.COMPLETED
-            and task.status != Task.Status.COMPLETED
-        ):
+        # ذخیره تغییرات وظیفه و ثبت تکمیل و رویداد تایم‌لاین
+        if new_status == Task.Status.COMPLETED:
+            task = serializer.save()
             task.complete_task(actor=user)
         else:
             serializer.save()
 
+        # جلوگیری از حذف وظایف برای حفظ سوابق و تاریخچه سیستم
     def perform_destroy(self, instance):
-        if self.request.user.role != "MANAGER":
-            raise PermissionDenied(
-                "Only managers can delete tasks."
-            )
-
-        if instance.status == Task.Status.COMPLETED:
-            raise PermissionDenied(
-                "Completed tasks cannot be deleted."
-            )
-
-        instance.delete()
-
+        raise PermissionDenied(
+            "Tasks cannot be deleted. Managers can cancel active tasks."
+        )
+    
     @action(detail=True, methods=["post"])
     def complete(self, request, pk=None):
         task = self.get_object()
+
+        if request.user.role == "RECEPTION":
+            raise PermissionDenied(
+                "Reception staff cannot complete tasks."
+            )
 
         if (
             request.user.role != "MANAGER"

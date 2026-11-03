@@ -1,4 +1,5 @@
-from django.db import models
+
+from django.db import models, transaction
 from django.utils import timezone
 
 from rooms.models import Room
@@ -47,6 +48,7 @@ class HousekeepingTask(models.Model):
     def __str__(self):
         return f"Room {self.room.number} - {self.status}"
 
+    @transaction.atomic
     def save(self, *args, actor=None, **kwargs):
         is_new = self.pk is None
         old_status = None
@@ -60,13 +62,21 @@ class HousekeepingTask(models.Model):
 
         if is_new and self.status == self.Status.PENDING:
             from notifications.models import Notification
-            from notifications.services import notify_housekeeping
+            from notifications.services import notify_housekeeping, notify_user
 
-            notify_housekeeping(
-                title="New Housekeeping Task",
-                message=f"Room {self.room.number} needs cleaning.",
-                notification_type=Notification.NotificationType.HOUSEKEEPING,
-            )
+            if self.assigned_to:
+                notify_user(
+                    title="New Housekeeping Task",
+                    message=f"Room {self.room.number} needs cleaning.",
+                    notification_type=Notification.NotificationType.HOUSEKEEPING,
+                    user=self.assigned_to,
+                )
+            else:
+                notify_housekeeping(
+                    title="New Housekeeping Task",
+                    message=f"Room {self.room.number} needs cleaning.",
+                    notification_type=Notification.NotificationType.HOUSEKEEPING,
+                )
 
         if (
             old_status == self.Status.PENDING
@@ -83,32 +93,23 @@ class HousekeepingTask(models.Model):
                 actor=actor,
             )
 
+    @transaction.atomic
     def complete_task(self, actor=None):
+        # ثبت تکمیل شدن تسک نظافت
         self.status = self.Status.COMPLETED
         self.completed_at = timezone.now()
-
-        from maintenance.models import MaintenanceTicket
-
-        active_maintenance = MaintenanceTicket.objects.filter(
-            room=self.room,
-            status__in=[
-                MaintenanceTicket.Status.OPEN,
-                MaintenanceTicket.Status.IN_PROGRESS,
-            ],
-        ).exists()
-
-        if active_maintenance:
-            self.room.status = Room.RoomStatus.MAINTENANCE
-        else:
-            self.room.status = Room.RoomStatus.AVAILABLE
-
-        self.room.save()
         self.save(actor=actor)
 
+        # محاسبه مجدد وضعیت اتاق از طریق سرویس مرکزی
+        from rooms.services import refresh_room_status
+
+        refresh_room_status(self.room)
+
+        # ثبت رویداد تکمیل نظافت در تاریخچه هتل
         create_timeline_event(
             title="Housekeeping Completed",
             description=(
-                f"Room {self.room.number} housekeeping task "
+                f"Housekeeping task for Room {self.room.number} "
                 f"was completed."
             ),
             event_type="HOUSEKEEPING",
@@ -152,7 +153,7 @@ class HousekeepingChecklistItem(models.Model):
 
     def __str__(self):
         return f"Room {self.task.room.number} - {self.title}"
-        
+
     def mark_completed(self, user=None):
         self.is_completed = True
         self.completed_at = timezone.now()

@@ -59,6 +59,11 @@ class Reservation(models.Model):
         super().save(*args, **kwargs)
 
     def clean(self):
+        if self.number_of_guests < 1:
+            raise ValidationError(
+                "Number of guests must be at least 1."
+            )
+
         if self.number_of_guests > self.room.capacity:
             raise ValidationError(
                 "Number of guests exceeds the room capacity."
@@ -86,9 +91,7 @@ class Reservation(models.Model):
                 self.Status.CONFIRMED,
                 self.Status.CHECKED_IN,
             ],
-        ).exclude(
-            pk=self.pk
-        )
+        ).exclude(pk=self.pk)
 
         if overlapping_reservations.exists():
             raise ValidationError(
@@ -103,10 +106,12 @@ class Reservation(models.Model):
             )
 
         self.status = self.Status.CHECKED_IN
-        self.room.status = Room.RoomStatus.OCCUPIED
-
-        self.room.save()
         self.save()
+
+        # محاسبه مجدد وضعیت اتاق از طریق سرویس مرکزی
+        from rooms.services import refresh_room_status
+
+        refresh_room_status(self.room)
 
         notify_managers_and_reception(
             title="Guest Check-in",
@@ -136,18 +141,33 @@ class Reservation(models.Model):
             )
 
         self.status = self.Status.CHECKED_OUT
-        self.room.status = Room.RoomStatus.CLEANING
-
-        self.room.save()
         self.save()
 
-        HousekeepingTask.objects.get_or_create(
-            room=self.room,
-            status=HousekeepingTask.Status.PENDING,
-            defaults={
-                "notes": "Room cleaning required after guest check-out."
-            },
+        # قفل کردن اتاق برای جلوگیری از ایجاد وظایف نظافت تکراری
+        room = Room.objects.select_for_update().get(
+            pk=self.room_id
         )
+
+        # بررسی وجود وظیفه فعال نظافت
+        active_housekeeping = HousekeepingTask.objects.filter(
+            room=room,
+            status__in=[
+                HousekeepingTask.Status.PENDING,
+                HousekeepingTask.Status.IN_PROGRESS,
+            ],
+        ).exists()
+
+        # فقط در صورت نبود وظیفه فعال، وظیفه جدید ایجاد شود
+        if not active_housekeeping:
+            HousekeepingTask.objects.create(
+                room=room,
+                notes="Room cleaning required after guest check-out."
+            )
+
+        # محاسبه مجدد وضعیت اتاق از طریق سرویس مرکزی
+        from rooms.services import refresh_room_status
+
+        refresh_room_status(self.room)
 
         create_timeline_event(
             title="Guest Check-out",

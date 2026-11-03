@@ -1,4 +1,5 @@
-from django.db import models
+
+from django.db import models, transaction
 from django.utils import timezone
 
 from rooms.models import Room
@@ -83,19 +84,26 @@ class MaintenanceTicket(models.Model):
         blank=True
     )
 
-    def str(self):
+    def __str__(self):
         return f"Room {self.room.number} - {self.title}"
 
+    @transaction.atomic
     def save(self, *args, actor=None, **kwargs):
         is_new = self.pk is None
         old_status = None
+        old_room_id = None
 
         if not is_new:
-            old_status = MaintenanceTicket.objects.get(
-                pk=self.pk
-            ).status
+            old_ticket = (
+                MaintenanceTicket.objects
+                .select_for_update()
+                .get(pk=self.pk)
+            )
 
-        # Set resolved time
+            old_status = old_ticket.status
+            old_room_id = old_ticket.room_id
+
+        # ثبت زمان حل شدن تیکت
         if (
             old_status != self.Status.RESOLVED
             and self.status == self.Status.RESOLVED
@@ -104,7 +112,7 @@ class MaintenanceTicket(models.Model):
 
         super().save(*args, **kwargs)
 
-        # High/Urgent maintenance notification
+        # ارسال اعلان برای تعمیرات با اولویت بالا یا فوری
         if is_new and self.priority in [
             self.Priority.HIGH,
             self.Priority.URGENT,
@@ -118,7 +126,7 @@ class MaintenanceTicket(models.Model):
                 notification_type=Notification.NotificationType.MAINTENANCE,
             )
 
-        # Maintenance started
+        # ثبت شروع تعمیرات در تاریخچه هتل
         if (
             old_status == self.Status.OPEN
             and self.status == self.Status.IN_PROGRESS
@@ -134,11 +142,12 @@ class MaintenanceTicket(models.Model):
                 actor=actor,
             )
 
-        # Maintenance resolved
+        # ثبت حل شدن تعمیرات در تاریخچه هتل
         if (
             old_status == self.Status.IN_PROGRESS
             and self.status == self.Status.RESOLVED
-        ):create_timeline_event(
+        ):
+            create_timeline_event(
                 title="Maintenance Resolved",
                 description=(
                     f"Maintenance ticket '{self.title}' "
@@ -149,7 +158,7 @@ class MaintenanceTicket(models.Model):
                 actor=actor,
             )
 
-        # Maintenance closed
+        # ثبت بسته شدن تیکت در تاریخچه هتل
         if (
             old_status == self.Status.RESOLVED
             and self.status == self.Status.CLOSED
@@ -165,46 +174,17 @@ class MaintenanceTicket(models.Model):
                 actor=actor,
             )
 
-        # Room status while maintenance is active
-        if self.status in [
-            self.Status.OPEN,
-            self.Status.IN_PROGRESS,
-        ]:
-            self.room.status = Room.RoomStatus.MAINTENANCE
-            self.room.save()
+        # به‌روزرسانی وضعیت اتاق قبلی در صورت تغییر اتاق تیکت
+        from rooms.services import refresh_room_status
 
-        # Room status after maintenance
-        elif self.status in [
-            self.Status.RESOLVED,
-            self.Status.CLOSED,
-        ]:
-            other_open_tickets = MaintenanceTicket.objects.filter(
-                room=self.room,
-                status__in=[
-                    self.Status.OPEN,
-                    self.Status.IN_PROGRESS,
-                ]
-            ).exclude(pk=self.pk)
+        if old_room_id and old_room_id != self.room_id:
+            old_room = Room.objects.get(pk=old_room_id)
+            refresh_room_status(old_room)
 
-            if not other_open_tickets.exists():
-                from housekeeping.models import HousekeepingTask
+        # به‌روزرسانی وضعیت اتاق فعلی
+        refresh_room_status(self.room)
 
-                active_housekeeping = HousekeepingTask.objects.filter(
-                    room=self.room,
-                    status__in=[
-                        HousekeepingTask.Status.PENDING,
-                        HousekeepingTask.Status.IN_PROGRESS,
-                    ],
-                ).exists()
-
-                if active_housekeeping:
-                    self.room.status = Room.RoomStatus.CLEANING
-                else:
-                    self.room.status = Room.RoomStatus.AVAILABLE
-
-                self.room.save()
-
-        # Maintenance created timeline event
+        # ثبت ایجاد تیکت در تاریخچه هتل
         if is_new:
             create_timeline_event(
                 title="Maintenance Created",

@@ -9,7 +9,12 @@ from rest_framework.test import APIClient
 from users.models import User
 from employees.models import Employee
 from django.core.cache import cache
+from unittest.mock import patch
+import threading
 
+from django.test import TransactionTestCase
+from django.db import close_old_connections
+from rest_framework.test import APIClient
 
 class EmployeeModelTests(TestCase):
 
@@ -314,6 +319,79 @@ class EmployeeAPITests(TestCase):
             "Senior Receptionist",
         )
 
+        # بررسی جلوگیری از تغییر نقش کارمند پس از فعال‌سازی حساب
+    def test_manager_cannot_change_role_after_account_activation(self):
+        user = User.objects.create_user(
+            username="activated_employee",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+        )
+        self.employee.user = user
+        self.employee.save(update_fields=["user"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"role": User.Role.INVENTORY},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.employee.refresh_from_db()
+        user.refresh_from_db()
+
+        self.assertEqual(self.employee.role, User.Role.RECEPTION)
+        self.assertEqual(user.role, User.Role.RECEPTION)
+
+    # بررسی جلوگیری از تغییر مستقیم وضعیت کارمند از طریق API ویرایش
+    def test_manager_cannot_change_employee_status_directly(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"is_active": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.employee.refresh_from_db()
+        self.assertTrue(self.employee.is_active)
+
+    # بررسی جلوگیری از اتصال حساب کاربری دیگر به پروفایل کارمند
+    def test_manager_cannot_change_employee_linked_user(self):
+        first_user = User.objects.create_user(
+            username="first_employee",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+        )
+        second_user = User.objects.create_user(
+            username="second_employee",
+            password="TestPass123!",
+            role=User.Role.INVENTORY,
+        )
+
+        self.employee.user = first_user
+        self.employee.save(update_fields=["user"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"user": second_user.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.user, first_user)
+
     # بررسی امکان حذف پروفایل کارمند توسط مدیر
     def test_manager_can_delete_employee(self):
         self.client.force_authenticate(user=self.manager)
@@ -548,3 +626,211 @@ class EmployeeAPITests(TestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+
+    # بررسی محدودیت پنج درخواست فعال‌سازی حساب در هر ساعت
+    def test_employee_activation_rate_limit(self):
+        payload = {
+            "activation_code": "invalid-code",
+            "username": "rate_limit_user",
+            "password": "StrongPass!983",
+            "confirm_password": "StrongPass!983",
+        }
+
+        # پنج درخواست اول باید به اعتبارسنجی برسند و به دلیل کد نامعتبر رد شوند
+        for _ in range(5):
+            response = self.client.post(
+                self.activation_url,
+                payload,
+                format="json",
+            )
+
+            self.assertEqual(
+                response.status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
+
+        # درخواست ششم باید به دلیل عبور از محدودیت مسدود شود
+        response = self.client.post(
+            self.activation_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    
+    # بررسی rollback ایجاد کارمند در صورت شکست ثبت رویداد Timeline
+    @patch(
+        "employees.views.create_timeline_event",
+        side_effect=Exception("Timeline failure"),
+    )
+    def test_employee_creation_rolls_back_if_timeline_fails(
+        self,
+        mock_timeline,
+    ):
+        self.client.force_authenticate(user=self.manager)
+        self.client.raise_request_exception = False
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "first_name": "Sara",
+                "last_name": "Karimi",
+                "role": User.Role.INVENTORY,
+                "phone": "09129999998",
+                "position": "Inventory Staff",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+        self.assertFalse(
+            Employee.objects.filter(phone="09129999998").exists()
+        )
+
+        mock_timeline.assert_called_once()
+
+    # بررسی rollback تغییر وضعیت کارمند و حساب متصل در صورت شکست Timeline
+    @patch(
+        "employees.views.create_timeline_event",
+        side_effect=Exception("Timeline failure"),
+    )
+    def test_employee_status_change_rolls_back_if_timeline_fails(
+        self,
+        mock_timeline,
+    ):
+        user = User.objects.create_user(
+            username="rollback_employee",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+        )
+
+        self.employee.user = user
+        self.employee.save(update_fields=["user"])
+
+        self.client.force_authenticate(user=self.manager)
+        self.client.raise_request_exception = False
+
+        response = self.client.post(self.toggle_status_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+        self.employee.refresh_from_db()
+        user.refresh_from_db()
+
+        self.assertTrue(self.employee.is_active)
+        self.assertTrue(user.is_active)
+
+        mock_timeline.assert_called_once()
+
+
+class EmployeeActivationConcurrencyTests(TransactionTestCase):
+
+    def setUp(self):
+        cache.clear()
+
+        self.employee = Employee.objects.create(
+            first_name="Ali",
+            last_name="Ahmadi",
+            role=User.Role.RECEPTION,
+            phone="09120000000",
+            position="Receptionist",
+        )
+
+        self.activation_url = reverse("employee-activation")
+        self.activation_code = self.employee.activation_code
+
+    # بررسی جلوگیری از فعال‌سازی هم‌زمان یک کد توسط دو درخواست
+    def test_activation_code_can_only_be_used_once_concurrently(self):
+        barrier = threading.Barrier(2)
+        results = []
+        errors = []
+
+        def activate_account(username):
+            close_old_connections()
+
+            try:
+                client = APIClient()
+
+                payload = {
+                    "activation_code": self.activation_code,
+                    "username": username,
+                    "password": "StrongPass!983",
+                    "confirm_password": "StrongPass!983",
+                }
+
+                barrier.wait(timeout=10)
+
+                response = client.post(
+                    self.activation_url,
+                    payload,
+                    format="json",
+                )
+
+                results.append(response.status_code)
+
+            except Exception as exc:
+                errors.append(exc)
+
+            finally:
+                close_old_connections()
+
+        threads = [
+            threading.Thread(
+                target=activate_account,
+                args=("concurrent_employee_1",),
+            ),
+            threading.Thread(
+                target=activate_account,
+                args=("concurrent_employee_2",),
+            ),
+        ]
+
+        for thread in threads:
+            thread.start()
+
+        for thread in threads:
+            thread.join(timeout=30)
+
+        self.assertFalse(
+            any(thread.is_alive() for thread in threads),
+            "Activation threads did not finish.",
+        )
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(results), 2)
+
+        self.assertEqual(
+            sorted(results),
+            [
+                status.HTTP_201_CREATED,
+                status.HTTP_400_BAD_REQUEST,
+            ],
+        )
+
+        self.assertEqual(
+            User.objects.filter(
+                username__in=[
+                    "concurrent_employee_1",
+                    "concurrent_employee_2",
+                ]
+            ).count(),
+            1,
+        )
+
+        self.employee.refresh_from_db()
+
+        self.assertIsNotNone(self.employee.user)
+        self.assertIsNone(self.employee.activation_code)
+
+

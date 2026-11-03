@@ -1,9 +1,11 @@
+
 from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import TestCase
 from django.urls import reverse
+
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -12,38 +14,64 @@ from guests.models import Guest
 from rooms.models import Room
 from reservations.models import Reservation
 from housekeeping.models import HousekeepingTask
-from notifications.models import Notification
 from hotel_timeline.models import TimelineEvent
 
 
+# ============================================================
+# تست‌های مدل رزرو
+# ============================================================
+
 class ReservationModelTests(TestCase):
+    """بررسی قوانین تجاری و منطق داخلی مدل رزرو."""
 
     def setUp(self):
+        # ایجاد مهمان و اتاق آزمایشی برای تست‌های مدل
         self.guest = Guest.objects.create(
             first_name="Ali",
             last_name="Ahmadi",
             phone="09123456789",
         )
+
         self.room = Room.objects.create(
             number="201",
             floor=2,
             room_type="DOUBLE",
             capacity=2,
             price_per_night=1000000,
-            status="AVAILABLE",
+            status=Room.RoomStatus.AVAILABLE,
         )
+
         self.today = date.today()
 
-    def test_total_amount_is_calculated_from_nights(self):
-        reservation = Reservation.objects.create(
-            guest=self.guest,
-            room=self.room,
-            check_in=self.today,
-            check_out=self.today + timedelta(days=3),
-            number_of_guests=2,
-        )
-        self.assertEqual(reservation.total_amount, 3000000)
+    def create_reservation(self, **kwargs):
+        # ایجاد رزرو با اطلاعات پیش‌فرض برای جلوگیری از تکرار کد
+        data = {
+            "guest": self.guest,
+            "room": self.room,
+            "check_in": self.today + timedelta(days=1),
+            "check_out": self.today + timedelta(days=3),
+            "number_of_guests": 2,
+        }
+        data.update(kwargs)
+        return Reservation.objects.create(**data)
 
+    # بررسی محاسبه مبلغ کل رزرو بر اساس تعداد شب‌ها
+    def test_total_amount_is_calculated_from_nights(self):
+        reservation = self.create_reservation()
+
+        self.assertEqual(reservation.total_amount, 2000000)
+
+    # بررسی محاسبه مجدد مبلغ پس از تغییر تاریخ خروج
+    def test_total_amount_is_recalculated_after_date_change(self):
+        reservation = self.create_reservation()
+
+        reservation.check_out = self.today + timedelta(days=5)
+        reservation.save()
+        reservation.refresh_from_db()
+
+        self.assertEqual(reservation.total_amount, 4000000)
+
+    # بررسی اینکه تاریخ خروج باید بعد از تاریخ ورود باشد
     def test_check_out_must_be_after_check_in(self):
         reservation = Reservation(
             guest=self.guest,
@@ -52,9 +80,11 @@ class ReservationModelTests(TestCase):
             check_out=self.today,
             number_of_guests=1,
         )
+
         with self.assertRaises(DjangoValidationError):
             reservation.clean()
 
+    # بررسی ممنوعیت برابر بودن تاریخ ورود و خروج
     def test_check_in_and_check_out_cannot_be_equal(self):
         reservation = Reservation(
             guest=self.guest,
@@ -63,9 +93,11 @@ class ReservationModelTests(TestCase):
             check_out=self.today,
             number_of_guests=1,
         )
+
         with self.assertRaises(DjangoValidationError):
             reservation.clean()
 
+    # بررسی ممنوعیت بیشتر بودن تعداد مهمانان از ظرفیت اتاق
     def test_number_of_guests_cannot_exceed_room_capacity(self):
         reservation = Reservation(
             guest=self.guest,
@@ -74,9 +106,36 @@ class ReservationModelTests(TestCase):
             check_out=self.today + timedelta(days=1),
             number_of_guests=3,
         )
+
         with self.assertRaises(DjangoValidationError):
             reservation.clean()
 
+        # بررسی ممنوعیت تعداد مهمان صفر در سطح مدل
+    def test_number_of_guests_must_be_at_least_one(self):
+        reservation = Reservation(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today,
+            check_out=self.today + timedelta(days=1),
+            number_of_guests=0,
+        )
+
+        with self.assertRaises(DjangoValidationError):
+            reservation.clean()
+
+    # بررسی مجاز بودن رزرو با تعداد مهمان برابر ظرفیت اتاق
+    def test_number_of_guests_equal_to_room_capacity_is_valid(self):
+        reservation = Reservation(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today,
+            check_out=self.today + timedelta(days=1),
+            number_of_guests=2,
+        )
+
+        reservation.clean()
+
+    # بررسی ممنوعیت رزرو اتاق در حال نظافت
     def test_room_under_cleaning_cannot_be_reserved(self):
         self.room.status = Room.RoomStatus.CLEANING
         self.room.save()
@@ -88,9 +147,11 @@ class ReservationModelTests(TestCase):
             check_out=self.today + timedelta(days=1),
             number_of_guests=1,
         )
+
         with self.assertRaises(DjangoValidationError):
             reservation.clean()
 
+    # بررسی ممنوعیت رزرو اتاق در حال تعمیر
     def test_room_under_maintenance_cannot_be_reserved(self):
         self.room.status = Room.RoomStatus.MAINTENANCE
         self.room.save()
@@ -102,22 +163,38 @@ class ReservationModelTests(TestCase):
             check_out=self.today + timedelta(days=1),
             number_of_guests=1,
         )
+
         with self.assertRaises(DjangoValidationError):
             reservation.clean()
 
-    def test_overlapping_active_reservation_is_rejected(self):
-        Reservation.objects.create(
+    # بررسی اینکه وضعیت اشغال اتاق به‌تنهایی مانع رزرو برای تاریخ آینده نیست
+    def test_occupied_room_can_be_reserved_for_non_overlapping_future_dates(self):
+        self.room.status = Room.RoomStatus.OCCUPIED
+        self.room.save()
+
+        reservation = Reservation(
             guest=self.guest,
             room=self.room,
-            check_in=self.today,
-            check_out=self.today + timedelta(days=3),
+            check_in=self.today + timedelta(days=5),
+            check_out=self.today + timedelta(days=7),
             number_of_guests=1,
         )
+
+        reservation.clean()
+
+    # بررسی جلوگیری از رزرو هم‌زمان یک اتاق در بازه‌های متداخل
+    def test_overlapping_active_reservation_is_rejected(self):
+        self.create_reservation(
+            check_in=self.today,
+            check_out=self.today + timedelta(days=3),
+        )
+
         another_guest = Guest.objects.create(
             first_name="Sara",
             last_name="Karimi",
             phone="09111111111",
         )
+
         reservation = Reservation(
             guest=another_guest,
             room=self.room,
@@ -125,22 +202,75 @@ class ReservationModelTests(TestCase):
             check_out=self.today + timedelta(days=4),
             number_of_guests=1,
         )
+
         with self.assertRaises(DjangoValidationError):
             reservation.clean()
 
-    def test_non_overlapping_reservation_is_allowed(self):
-        Reservation.objects.create(
-            guest=self.guest,
-            room=self.room,
+    
+    # بررسی جلوگیری از تداخل با رزرو تأییدشده
+    def test_overlapping_confirmed_reservation_is_rejected(self):
+        self.create_reservation(
             check_in=self.today,
-            check_out=self.today + timedelta(days=2),
-            number_of_guests=1,
+            check_out=self.today + timedelta(days=3),
+            status=Reservation.Status.CONFIRMED,
         )
+
         another_guest = Guest.objects.create(
             first_name="Sara",
             last_name="Karimi",
             phone="09111111111",
         )
+
+        reservation = Reservation(
+            guest=another_guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=1),
+            check_out=self.today + timedelta(days=4),
+            number_of_guests=1,
+        )
+
+        with self.assertRaises(DjangoValidationError):
+            reservation.clean()
+
+    # بررسی جلوگیری از تداخل با رزرو دارای مهمان حاضر در هتل
+    def test_overlapping_checked_in_reservation_is_rejected(self):
+        self.create_reservation(
+            check_in=self.today,
+            check_out=self.today + timedelta(days=3),
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        another_guest = Guest.objects.create(
+            first_name="Sara",
+            last_name="Karimi",
+            phone="09111111111",
+        )
+
+        reservation = Reservation(
+            guest=another_guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=1),
+            check_out=self.today + timedelta(days=4),
+            number_of_guests=1,
+        )
+
+        with self.assertRaises(DjangoValidationError):
+            reservation.clean()
+
+
+    # بررسی مجاز بودن رزروهایی که تاریخ آن‌ها با هم تداخل ندارد
+    def test_non_overlapping_reservation_is_allowed(self):
+        self.create_reservation(
+            check_in=self.today,
+            check_out=self.today + timedelta(days=2),
+        )
+
+        another_guest = Guest.objects.create(
+            first_name="Sara",
+            last_name="Karimi",
+            phone="09111111111",
+        )
+
         reservation = Reservation(
             guest=another_guest,
             room=self.room,
@@ -148,42 +278,143 @@ class ReservationModelTests(TestCase):
             check_out=self.today + timedelta(days=4),
             number_of_guests=1,
         )
+
         reservation.clean()
 
+    # بررسی اینکه رزرو لغوشده مانع رزرو جدید در همان بازه نمی‌شود
+    def test_cancelled_reservation_does_not_block_new_reservation(self):
+        self.create_reservation(
+            check_in=self.today,
+            check_out=self.today + timedelta(days=3),
+            status=Reservation.Status.CANCELLED,
+        )
+
+        another_guest = Guest.objects.create(
+            first_name="Sara",
+            last_name="Karimi",
+            phone="09111111111",
+        )
+
+        reservation = Reservation(
+            guest=another_guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=1),
+            check_out=self.today + timedelta(days=4),
+            number_of_guests=1,
+        )
+
+        reservation.clean()
+
+    # بررسی اینکه رزرو خروج‌خورده مانع رزرو جدید در همان بازه نمی‌شود
+    def test_checked_out_reservation_does_not_block_new_reservation(self):
+        self.create_reservation(
+            check_in=self.today,
+            check_out=self.today + timedelta(days=3),
+            status=Reservation.Status.CHECKED_OUT,
+        )
+
+        another_guest = Guest.objects.create(
+            first_name="Sara",
+            last_name="Karimi",
+            phone="09111111111",
+        )
+
+        reservation = Reservation(
+            guest=another_guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=1),
+            check_out=self.today + timedelta(days=4),
+            number_of_guests=1,
+        )
+
+        reservation.clean()
+
+    # بررسی اینکه رزرو با خودش به‌عنوان رزرو متداخل مقایسه نمی‌شود
+    def test_reservation_does_not_overlap_with_itself(self):
+        reservation = self.create_reservation()
+        reservation.check_out = self.today + timedelta(days=4)
+
+        reservation.clean()
+
+    # بررسی وضعیت پیش‌فرض رزروهای جدید
+    def test_default_status_is_pending(self):
+        reservation = self.create_reservation()
+
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.PENDING,
+        )
+
+    # بررسی تعداد پیش‌فرض مهمانان در صورت مشخص نکردن آن
+    def test_default_number_of_guests_is_one(self):
+        reservation = Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today,
+            check_out=self.today + timedelta(days=1),
+        )
+
+        self.assertEqual(reservation.number_of_guests, 1)
+
+
+# ============================================================
+# تست‌های API رزرو
+# ============================================================
 
 class ReservationAPITests(APITestCase):
+    """بررسی API رزرو، مجوزها، تغییر وضعیت‌ها و تراکنش‌ها."""
 
     def setUp(self):
+        # ایجاد کاربران آزمایشی با نقش‌های مختلف سیستم
         self.manager = User.objects.create_user(
             username="reservation_manager",
             password="TestPass123!",
             role="MANAGER",
         )
+
         self.reception = User.objects.create_user(
             username="reservation_reception",
             password="TestPass123!",
             role="RECEPTION",
         )
+
         self.housekeeping = User.objects.create_user(
             username="reservation_housekeeping",
             password="TestPass123!",
             role="HOUSEKEEPING",
         )
 
+        self.maintenance = User.objects.create_user(
+            username="reservation_maintenance",
+            password="TestPass123!",
+            role="MAINTENANCE",
+        )
+
+        self.inventory = User.objects.create_user(
+            username="reservation_inventory",
+            password="TestPass123!",
+            role="INVENTORY",
+        )
+
+        # ایجاد مهمان و اتاق اصلی تست
         self.guest = Guest.objects.create(
             first_name="Ali",
             last_name="Ahmadi",
             phone="09123456789",
         )
+
         self.room = Room.objects.create(
             number="301",
             floor=3,
             room_type="DOUBLE",
             capacity=2,
             price_per_night=500000,
-            status="AVAILABLE",
+            status=Room.RoomStatus.AVAILABLE,
         )
+
         self.today = date.today()
+
+        # ایجاد رزرو اولیه برای تست عملیات مختلف
         self.reservation = Reservation.objects.create(
             guest=self.guest,
             room=self.room,
@@ -193,60 +424,709 @@ class ReservationAPITests(APITestCase):
         )
 
         self.list_url = reverse("reservation-list")
+
         self.detail_url = reverse(
             "reservation-detail",
             args=[self.reservation.id],
         )
 
+    def authenticate_as(self, user):
+        # احراز هویت کاربر موردنظر برای اجرای درخواست API
+        self.client.force_authenticate(user=user)
+
+    def create_guest(self, first_name="Sara"):
+        # ایجاد مهمان جدید برای تست رزروهای مستقل
+        return Guest.objects.create(
+            first_name=first_name,
+            last_name="Test",
+            phone="09112223344",
+        )
+
+    def create_reservation(self, **kwargs):
+        # ایجاد رزرو آزمایشی با تاریخ‌های غیرمتداخل به‌صورت پیش‌فرض
+        data = {
+            "guest": self.guest,
+            "room": self.room,
+            "check_in": self.today + timedelta(days=5),
+            "check_out": self.today + timedelta(days=7),
+            "number_of_guests": 1,
+        }
+
+        data.update(kwargs)
+
+        return Reservation.objects.create(**data)
+
+    def reservation_payload(self, guest=None, room=None, **kwargs):
+        # ساخت اطلاعات ورودی معتبر برای درخواست ایجاد رزرو
+        data = {
+            "guest": (guest or self.create_guest()).id,
+            "room": (room or self.room).id,
+            "check_in": str(self.today + timedelta(days=10)),
+            "check_out": str(self.today + timedelta(days=12)),
+            "number_of_guests": 1,
+            "notes": "API test reservation",
+        }
+
+        data.update(kwargs)
+
+        return data
+
+    # --------------------------------------------------------
+    # احراز هویت و مجوزهای دسترسی
+    # --------------------------------------------------------
+
+    # بررسی ممنوعیت مشاهده فهرست رزروها برای کاربر احراز هویت‌نشده
     def test_unauthenticated_user_cannot_list_reservations(self):
         response = self.client.get(self.list_url)
+
         self.assertEqual(
             response.status_code,
             status.HTTP_401_UNAUTHORIZED,
         )
 
+    # بررسی ممنوعیت ایجاد رزرو برای کاربر احراز هویت‌نشده
+    def test_unauthenticated_user_cannot_create_reservation(self):
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # بررسی امکان مشاهده فهرست رزروها توسط مدیر
     def test_manager_can_list_reservations(self):
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
+
         response = self.client.get(self.list_url)
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    # بررسی امکان مشاهده فهرست رزروها توسط پذیرش
     def test_reception_can_list_reservations(self):
-        self.client.force_authenticate(user=self.reception)
+        self.authenticate_as(self.reception)
+
         response = self.client.get(self.list_url)
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    # بررسی ممنوعیت مشاهده فهرست رزروها توسط خانه‌داری
     def test_housekeeping_cannot_list_reservations(self):
-        self.client.force_authenticate(user=self.housekeeping)
+        self.authenticate_as(self.housekeeping)
+
         response = self.client.get(self.list_url)
+
         self.assertEqual(
             response.status_code,
             status.HTTP_403_FORBIDDEN,
         )
 
-    def test_reception_can_create_reservation(self):
-        another_guest = Guest.objects.create(
-            first_name="Sara",
-            last_name="Karimi",
-            phone="09111111111",
+    # بررسی ممنوعیت مشاهده فهرست رزروها توسط تعمیرات
+    def test_maintenance_cannot_list_reservations(self):
+        self.authenticate_as(self.maintenance)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
         )
-        self.client.force_authenticate(user=self.reception)
+
+    # بررسی ممنوعیت مشاهده فهرست رزروها توسط انبار
+    def test_inventory_cannot_list_reservations(self):
+        self.authenticate_as(self.inventory)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی ممنوعیت ایجاد رزرو توسط خانه‌داری
+    def test_housekeeping_cannot_create_reservation(self):
+        self.authenticate_as(self.housekeeping)
+
         response = self.client.post(
             self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی ممنوعیت ایجاد رزرو توسط تعمیرات
+    def test_maintenance_cannot_create_reservation(self):
+        self.authenticate_as(self.maintenance)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی ممنوعیت ایجاد رزرو توسط انبار
+    def test_inventory_cannot_create_reservation(self):
+        self.authenticate_as(self.inventory)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # --------------------------------------------------------
+    # ایجاد و دریافت رزرو
+    # --------------------------------------------------------
+
+    # بررسی امکان ایجاد رزرو توسط پذیرش
+    def test_reception_can_create_reservation(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        self.assertEqual(Reservation.objects.count(), 2)
+
+    # بررسی امکان ایجاد رزرو توسط مدیر
+    def test_manager_can_create_reservation(self):
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+    # بررسی ثبت وضعیت PENDING برای رزرو تازه ایجادشده
+    def test_created_reservation_has_pending_status(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        reservation = Reservation.objects.get(pk=response.data["id"])
+
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.PENDING,
+        )
+
+    # بررسی محاسبه صحیح مبلغ رزرو ایجادشده از طریق API
+    def test_created_reservation_has_correct_total_amount(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        reservation = Reservation.objects.get(pk=response.data["id"])
+
+        self.assertEqual(reservation.total_amount, 1000000)
+
+    # بررسی ثبت رویداد Timeline پس از ایجاد رزرو
+    def test_create_reservation_generates_timeline_event(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        self.assertTrue(
+            TimelineEvent.objects.filter(
+                event_type=TimelineEvent.EventType.RESERVATION,
+                room_number=self.room.number,
+            ).exists()
+        )
+
+    # بررسی امکان مشاهده جزئیات رزرو توسط مدیر
+    def test_manager_can_retrieve_reservation(self):
+        self.authenticate_as(self.manager)
+
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # بررسی امکان مشاهده جزئیات رزرو توسط پذیرش
+    def test_reception_can_retrieve_reservation(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # --------------------------------------------------------
+    # اعتبارسنجی اطلاعات ورودی API
+    # --------------------------------------------------------
+
+    # بررسی رد درخواست ایجاد رزرو با تاریخ خروج قبل از ورود
+    def test_create_reservation_with_invalid_date_is_rejected(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(
+                check_in=str(self.today + timedelta(days=5)),
+                check_out=str(self.today + timedelta(days=4)),
+            ),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد درخواست ایجاد رزرو با تاریخ ورود و خروج یکسان
+    def test_create_reservation_with_equal_dates_is_rejected(self):
+        self.authenticate_as(self.reception)
+
+        selected_date = self.today + timedelta(days=5)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(
+                check_in=str(selected_date),
+                check_out=str(selected_date),
+            ),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد درخواست رزرو با تعداد مهمان بیشتر از ظرفیت اتاق
+    def test_create_reservation_exceeding_room_capacity_is_rejected(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(number_of_guests=3),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد رزرو اتاقی که در وضعیت نظافت قرار دارد
+    def test_create_reservation_in_cleaning_room_is_rejected(self):
+        self.room.status = Room.RoomStatus.CLEANING
+        self.room.save()
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد رزرو اتاقی که در وضعیت تعمیر قرار دارد
+    def test_create_reservation_in_maintenance_room_is_rejected(self):
+        self.room.status = Room.RoomStatus.MAINTENANCE
+        self.room.save()
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد رزرو جدید در صورت تداخل با رزرو فعال قبلی
+    def test_create_overlapping_reservation_is_rejected(self):
+        self.authenticate_as(self.reception)
+
+        another_guest = self.create_guest()
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(
+                guest=another_guest,
+                check_in=str(self.today + timedelta(days=2)),
+                check_out=str(self.today + timedelta(days=4)),
+            ),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد درخواست ایجاد رزرو با شناسه مهمان نامعتبر
+    def test_create_reservation_with_invalid_guest_is_rejected(self):
+        self.authenticate_as(self.reception)
+
+        payload = self.reservation_payload()
+        payload["guest"] = 999999
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    
+    # بررسی رد رزرو جدید در صورت تداخل با رزرو تأییدشده
+    def test_create_overlapping_confirmed_reservation_is_rejected(self):
+        self.create_reservation(
+            status=Reservation.Status.CONFIRMED,
+            check_in=self.today + timedelta(days=5),
+            check_out=self.today + timedelta(days=7),
+        )
+
+        another_guest = self.create_guest()
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(
+                guest=another_guest,
+                check_in=str(self.today + timedelta(days=6)),
+                check_out=str(self.today + timedelta(days=8)),
+            ),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد رزرو جدید در صورت تداخل با رزرو CHECKED_IN
+    def test_create_overlapping_checked_in_reservation_is_rejected(self):
+        self.create_reservation(
+            status=Reservation.Status.CHECKED_IN,
+            check_in=self.today + timedelta(days=5),
+            check_out=self.today + timedelta(days=7),
+        )
+
+        another_guest = self.create_guest()
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(
+                guest=another_guest,
+                check_in=str(self.today + timedelta(days=6)),
+                check_out=str(self.today + timedelta(days=8)),
+            ),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی رد ایجاد رزرو با شناسه اتاق نامعتبر
+    def test_create_reservation_with_invalid_room_is_rejected(self):
+        self.authenticate_as(self.reception)
+
+        payload = self.reservation_payload()
+        payload["room"] = 999999
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # --------------------------------------------------------
+    # ویرایش رزرو
+    # --------------------------------------------------------
+
+    # بررسی امکان ویرایش یادداشت رزرو در وضعیت PENDING
+    def test_pending_reservation_can_be_updated(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Updated pending reservation"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.notes,
+            "Updated pending reservation",
+        )
+
+    # بررسی امکان ویرایش رزرو در وضعیت CONFIRMED
+    def test_confirmed_reservation_can_be_updated(self):
+        self.reservation.status = Reservation.Status.CONFIRMED
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Updated confirmed reservation"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.notes,
+            "Updated confirmed reservation",
+        )
+
+    # بررسی ممنوعیت ویرایش رزرو در وضعیت CHECKED_IN
+    def test_checked_in_reservation_cannot_be_updated(self):
+        self.reservation.status = Reservation.Status.CHECKED_IN
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Invalid update"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی ممنوعیت ویرایش رزرو در وضعیت CHECKED_OUT
+    def test_checked_out_reservation_cannot_be_updated(self):
+        self.reservation.status = Reservation.Status.CHECKED_OUT
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Invalid update"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی ممنوعیت ویرایش رزرو در وضعیت CANCELLED
+    def test_cancelled_reservation_cannot_be_updated(self):
+        self.reservation.status = Reservation.Status.CANCELLED
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Invalid update"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی حفظ فیلدهای تغییرنیافته در درخواست PATCH
+    def test_partial_update_preserves_unchanged_fields(self):
+        original_guest = self.reservation.guest
+        original_room = self.reservation.room
+        original_check_in = self.reservation.check_in
+        original_check_out = self.reservation.check_out
+        original_number = self.reservation.number_of_guests
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Only notes changed"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(self.reservation.guest, original_guest)
+        self.assertEqual(self.reservation.room, original_room)
+        self.assertEqual(self.reservation.check_in, original_check_in)
+        self.assertEqual(self.reservation.check_out, original_check_out)
+        self.assertEqual(
+            self.reservation.number_of_guests,
+            original_number,
+        )
+
+    # بررسی رد ویرایش رزرو در صورت ایجاد تداخل تاریخ با رزرو دیگر
+    def test_update_to_overlapping_dates_is_rejected(self):
+        another_guest = self.create_guest()
+
+        self.create_reservation(
+            guest=another_guest,
+            check_in=self.today + timedelta(days=5),
+            check_out=self.today + timedelta(days=8),
+        )
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
             {
-                "guest": another_guest.id,
-                "room": self.room.id,
-                "check_in": str(self.today + timedelta(days=5)),
-                "check_out": str(self.today + timedelta(days=7)),
-                "number_of_guests": 2,
-                "notes": "Test reservation",
+                "check_in": str(self.today + timedelta(days=6)),
+                "check_out": str(self.today + timedelta(days=9)),
             },
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(Reservation.objects.count(), 2)
 
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.check_in,
+            self.today + timedelta(days=1),
+        )
+
+    # بررسی امکان ویرایش کامل رزرو PENDING با درخواست PUT
+    def test_pending_reservation_can_be_updated_with_put(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.put(
+            self.detail_url,
+            {
+                "guest": self.guest.id,
+                "room": self.room.id,
+                "check_in": str(self.today + timedelta(days=1)),
+                "check_out": str(self.today + timedelta(days=4)),
+                "number_of_guests": 2,
+                "notes": "Updated using PUT",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.notes,
+            "Updated using PUT",
+        )
+
+    # بررسی ممنوعیت ویرایش کامل رزرو CHECKED_IN با درخواست PUT
+    def test_checked_in_reservation_cannot_be_updated_with_put(self):
+        self.reservation.status = Reservation.Status.CHECKED_IN
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.put(
+            self.detail_url,
+            {
+                "guest": self.guest.id,
+                "room": self.room.id,
+                "check_in": str(self.today + timedelta(days=1)),
+                "check_out": str(self.today + timedelta(days=4)),
+                "number_of_guests": 2,
+                "notes": "Invalid update",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی فقط خواندنی بودن وضعیت و مبلغ رزرو در API
     def test_status_and_total_amount_are_read_only(self):
-        self.client.force_authenticate(user=self.reception)
+        self.authenticate_as(self.reception)
+
         response = self.client.patch(
             self.detail_url,
             {
@@ -255,95 +1135,304 @@ class ReservationAPITests(APITestCase):
             },
             format="json",
         )
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
         self.reservation.refresh_from_db()
+
         self.assertEqual(
             self.reservation.status,
             Reservation.Status.PENDING,
         )
+
         self.assertEqual(self.reservation.total_amount, 1000000)
 
+    # بررسی فقط خواندنی بودن زمان ایجاد رزرو
+    def test_created_at_is_read_only(self):
+        original_created_at = self.reservation.created_at
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"created_at": "2000-01-01T00:00:00Z"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.created_at,
+            original_created_at,
+        )
+
+    # بررسی ممنوعیت حذف رزرو و حفظ اطلاعات آن در پایگاه داده
     def test_reservation_cannot_be_deleted(self):
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
+
         response = self.client.delete(self.detail_url)
+
         self.assertEqual(
             response.status_code,
             status.HTTP_405_METHOD_NOT_ALLOWED,
         )
+
         self.assertTrue(
             Reservation.objects.filter(pk=self.reservation.pk).exists()
         )
 
+    # --------------------------------------------------------
+    # تأیید رزرو
+    # --------------------------------------------------------
+
+    # بررسی امکان تأیید رزرو PENDING توسط مدیر
     def test_manager_can_confirm_pending_reservation(self):
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
+
         response = self.client.post(
             reverse("reservation-confirm", args=[self.reservation.id])
         )
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
         self.reservation.refresh_from_db()
+
         self.assertEqual(
             self.reservation.status,
             Reservation.Status.CONFIRMED,
         )
 
+    # بررسی امکان تأیید رزرو PENDING توسط پذیرش
+    def test_reception_can_confirm_pending_reservation(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            reverse("reservation-confirm", args=[self.reservation.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # بررسی ممنوعیت تأیید مجدد رزرو تأییدشده
     def test_confirming_non_pending_reservation_is_rejected(self):
         self.reservation.status = Reservation.Status.CONFIRMED
         self.reservation.save(update_fields=["status"])
 
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
+
         response = self.client.post(
             reverse("reservation-confirm", args=[self.reservation.id])
         )
+
         self.assertEqual(
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
 
+    # بررسی ممنوعیت تأیید رزرو لغوشده
+    def test_cancelled_reservation_cannot_be_confirmed(self):
+        self.reservation.status = Reservation.Status.CANCELLED
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-confirm", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی ثبت رویداد Timeline پس از تأیید رزرو
+    def test_confirm_generates_timeline_event(self):
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-confirm", args=[self.reservation.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertTrue(
+            TimelineEvent.objects.filter(
+                event_type=TimelineEvent.EventType.RESERVATION,
+                room_number=self.room.number,
+            ).exists()
+        )
+
+    # --------------------------------------------------------
+    # لغو رزرو
+    # --------------------------------------------------------
+
+    # بررسی امکان لغو رزرو PENDING توسط مدیر
     def test_manager_can_cancel_pending_reservation(self):
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
+
         response = self.client.post(
             reverse("reservation-cancel", args=[self.reservation.id])
         )
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
         self.reservation.refresh_from_db()
+
         self.assertEqual(
             self.reservation.status,
             Reservation.Status.CANCELLED,
         )
+
         self.assertTrue(
             Reservation.objects.filter(pk=self.reservation.pk).exists()
         )
 
+    # بررسی امکان لغو رزرو PENDING توسط پذیرش
+    def test_reception_can_cancel_pending_reservation(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            reverse("reservation-cancel", args=[self.reservation.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # بررسی امکان لغو رزرو CONFIRMED
+    def test_confirmed_reservation_can_be_cancelled(self):
+        self.reservation.status = Reservation.Status.CONFIRMED
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-cancel", args=[self.reservation.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CANCELLED,
+        )
+
+    # بررسی ممنوعیت لغو رزرو CHECKED_IN
     def test_checked_in_reservation_cannot_be_cancelled(self):
         self.reservation.status = Reservation.Status.CHECKED_IN
         self.reservation.save(update_fields=["status"])
 
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
+
         response = self.client.post(
             reverse("reservation-cancel", args=[self.reservation.id])
         )
+
         self.assertEqual(
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
 
+    # بررسی ممنوعیت لغو مجدد رزرو CANCELLED
+    def test_cancelled_reservation_cannot_be_cancelled_again(self):
+        self.reservation.status = Reservation.Status.CANCELLED
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-cancel", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    
+    # بررسی ثبت رویداد Timeline پس از لغو موفق رزرو
+    def test_cancel_generates_timeline_event(self):
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-cancel", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CANCELLED,
+        )
+
+        self.assertTrue(
+            TimelineEvent.objects.filter(
+                event_type=TimelineEvent.EventType.RESERVATION,
+                room_number=self.room.number,
+                title="Reservation Cancelled",
+            ).exists()
+        )
+
+    # بررسی ممنوعیت لغو رزرو CHECKED_OUT
+    def test_checked_out_reservation_cannot_be_cancelled(self):
+        self.reservation.status = Reservation.Status.CHECKED_OUT
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-cancel", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CHECKED_OUT,
+        )
+
+
+    # --------------------------------------------------------
+    # ورود مهمان
+    # --------------------------------------------------------
+
+    # بررسی امکان Check-in رزرو تأییدشده توسط مدیر
     def test_manager_can_check_in_confirmed_reservation(self):
         self.reservation.status = Reservation.Status.CONFIRMED
         self.reservation.save(update_fields=["status"])
 
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
+
         response = self.client.post(
             reverse("reservation-check-in", args=[self.reservation.id])
         )
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         self.reservation.refresh_from_db()
         self.room.refresh_from_db()
+
         self.assertEqual(
             self.reservation.status,
             Reservation.Status.CHECKED_IN,
         )
-        self.assertEqual(self.room.status, Room.RoomStatus.OCCUPIED)
+
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.OCCUPIED,
+        )
+
         self.assertTrue(
             TimelineEvent.objects.filter(
                 event_type=TimelineEvent.EventType.CHECK_IN,
@@ -351,41 +1440,104 @@ class ReservationAPITests(APITestCase):
             ).exists()
         )
 
-    def test_pending_reservation_cannot_check_in(self):
-        self.client.force_authenticate(user=self.manager)
+    # بررسی امکان Check-in رزرو تأییدشده توسط پذیرش
+    def test_reception_can_check_in_confirmed_reservation(self):
+        self.reservation.status = Reservation.Status.CONFIRMED
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.reception)
+
         response = self.client.post(
             reverse("reservation-check-in", args=[self.reservation.id])
         )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # بررسی ممنوعیت Check-in رزرو PENDING
+    def test_pending_reservation_cannot_check_in(self):
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
         self.assertEqual(
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
 
+    # بررسی ممنوعیت Check-in رزرو لغوشده
+    def test_cancelled_reservation_cannot_check_in(self):
+        self.reservation.status = Reservation.Status.CANCELLED
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی ممنوعیت Check-in مجدد رزرو CHECKED_OUT
+    def test_checked_out_reservation_cannot_check_in_again(self):
+        self.reservation.status = Reservation.Status.CHECKED_OUT
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # --------------------------------------------------------
+    # خروج مهمان
+    # --------------------------------------------------------
+
+    # بررسی امکان Check-out مهمان و ایجاد تسک نظافت اتاق
     def test_manager_can_check_out_guest(self):
         self.reservation.status = Reservation.Status.CHECKED_IN
         self.reservation.save(update_fields=["status"])
+
         self.room.status = Room.RoomStatus.OCCUPIED
         self.room.save(update_fields=["status"])
 
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
+
         response = self.client.post(
             reverse("reservation-check-out", args=[self.reservation.id])
         )
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         self.reservation.refresh_from_db()
         self.room.refresh_from_db()
+
         self.assertEqual(
             self.reservation.status,
             Reservation.Status.CHECKED_OUT,
         )
-        self.assertEqual(self.room.status, Room.RoomStatus.CLEANING)
+
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.CLEANING,
+        )
+
         self.assertTrue(
             HousekeepingTask.objects.filter(
                 room=self.room,
                 status=HousekeepingTask.Status.PENDING,
             ).exists()
         )
+
         self.assertTrue(
             TimelineEvent.objects.filter(
                 event_type=TimelineEvent.EventType.CHECK_OUT,
@@ -393,16 +1545,56 @@ class ReservationAPITests(APITestCase):
             ).exists()
         )
 
-    def test_pending_reservation_cannot_check_out(self):
-        self.client.force_authenticate(user=self.manager)
+    # بررسی امکان Check-out مهمان توسط پذیرش
+    def test_reception_can_check_out_guest(self):
+        self.reservation.status = Reservation.Status.CHECKED_IN
+        self.reservation.save(update_fields=["status"])
+
+        self.room.status = Room.RoomStatus.OCCUPIED
+        self.room.save(update_fields=["status"])
+
+        self.authenticate_as(self.reception)
+
         response = self.client.post(
             reverse("reservation-check-out", args=[self.reservation.id])
         )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # بررسی ممنوعیت Check-out رزرو PENDING
+    def test_pending_reservation_cannot_check_out(self):
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-out", args=[self.reservation.id])
+        )
+
         self.assertEqual(
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
 
+    # بررسی ممنوعیت Check-out مجدد رزرو CHECKED_OUT
+    def test_checked_out_reservation_cannot_check_out_again(self):
+        self.reservation.status = Reservation.Status.CHECKED_OUT
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-out", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # --------------------------------------------------------
+    # بررسی Rollback تراکنش‌ها
+    # --------------------------------------------------------
+
+    # بررسی بازگشت وضعیت رزرو و اتاق در صورت شکست ارسال اعلان Check-in
     @patch(
         "reservations.models.notify_managers_and_reception",
         side_effect=RuntimeError("Simulated notification failure"),
@@ -414,7 +1606,7 @@ class ReservationAPITests(APITestCase):
         self.reservation.status = Reservation.Status.CONFIRMED
         self.reservation.save(update_fields=["status"])
 
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
 
         with self.assertRaises(RuntimeError):
             self.client.post(
@@ -431,11 +1623,13 @@ class ReservationAPITests(APITestCase):
             self.reservation.status,
             Reservation.Status.CONFIRMED,
         )
+
         self.assertEqual(
             self.room.status,
             Room.RoomStatus.AVAILABLE,
         )
 
+    # بررسی بازگشت وضعیت رزرو، اتاق و تسک نظافت در صورت شکست Timeline خروج
     @patch(
         "reservations.models.create_timeline_event",
         side_effect=RuntimeError("Simulated timeline failure"),
@@ -446,10 +1640,11 @@ class ReservationAPITests(APITestCase):
     ):
         self.reservation.status = Reservation.Status.CHECKED_IN
         self.reservation.save(update_fields=["status"])
+
         self.room.status = Room.RoomStatus.OCCUPIED
         self.room.save(update_fields=["status"])
 
-        self.client.force_authenticate(user=self.manager)
+        self.authenticate_as(self.manager)
 
         with self.assertRaises(RuntimeError):
             self.client.post(
@@ -466,13 +1661,331 @@ class ReservationAPITests(APITestCase):
             self.reservation.status,
             Reservation.Status.CHECKED_IN,
         )
+
         self.assertEqual(
             self.room.status,
             Room.RoomStatus.OCCUPIED,
         )
+
         self.assertFalse(
             HousekeepingTask.objects.filter(
                 room=self.room,
                 status=HousekeepingTask.Status.PENDING,
             ).exists()
+        )
+
+    # بررسی عدم ذخیره وضعیت تأیید در صورت شکست ثبت Timeline
+    @patch(
+        "reservations.views.create_timeline_event",
+        side_effect=RuntimeError("Simulated timeline failure"),
+    )
+    def test_confirm_rolls_back_when_timeline_fails(
+        self,
+        mocked_timeline,
+    ):
+        self.authenticate_as(self.manager)
+
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                reverse("reservation-confirm", args=[self.reservation.id])
+            )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.PENDING,
+        )
+
+    # بررسی عدم ذخیره لغو رزرو در صورت شکست ثبت Timeline
+    @patch(
+        "reservations.views.create_timeline_event",
+        side_effect=RuntimeError("Simulated timeline failure"),
+    )
+    def test_cancel_rolls_back_when_timeline_fails(
+        self,
+        mocked_timeline,
+    ):
+        self.authenticate_as(self.manager)
+
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                reverse("reservation-cancel", args=[self.reservation.id])
+            )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.PENDING,
+        )
+
+    # بررسی حذف رزرو تازه ایجادشده از پایگاه داده در صورت شکست Timeline
+    @patch(
+        "reservations.views.create_timeline_event",
+        side_effect=RuntimeError("Simulated timeline failure"),
+    )
+    def test_create_rolls_back_when_timeline_fails(
+        self,
+        mocked_timeline,
+    ):
+        self.authenticate_as(self.reception)
+
+        initial_count = Reservation.objects.count()
+
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                self.list_url,
+                self.reservation_payload(),
+                format="json",
+            )
+
+        self.assertEqual(
+            Reservation.objects.count(),
+            initial_count,
+        )
+
+    # --------------------------------------------------------
+    # بررسی عملیات ناموفق و عدم ایجاد داده اضافی
+    # --------------------------------------------------------
+
+    # بررسی عدم ثبت رویداد Check-in برای رزروی که ورود آن ناموفق است
+    def test_failed_check_in_does_not_create_timeline_event(self):
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.assertFalse(
+            TimelineEvent.objects.filter(
+                event_type=TimelineEvent.EventType.CHECK_IN,
+                room_number=self.room.number,
+            ).exists()
+        )
+
+    # بررسی عدم ایجاد تسک نظافت برای رزروی که خروج آن ناموفق است
+    def test_failed_check_out_does_not_create_housekeeping_task(self):
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-out", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.assertFalse(
+            HousekeepingTask.objects.filter(
+                room=self.room,
+                status=HousekeepingTask.Status.PENDING,
+            ).exists()
+        )
+
+    # بررسی ثابت ماندن وضعیت رزرو پس از Check-in ناموفق
+    def test_failed_check_in_keeps_reservation_status_unchanged(self):
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.PENDING,
+        )
+
+    # بررسی ثابت ماندن وضعیت اتاق پس از Check-out ناموفق
+    def test_failed_check_out_keeps_room_status_unchanged(self):
+        original_status = self.room.status
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-out", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.room.refresh_from_db()
+
+        self.assertEqual(
+            self.room.status,
+            original_status,
+        )
+
+    # --------------------------------------------------------
+    # بررسی محدودیت دسترسی به عملیات تغییر وضعیت
+    # --------------------------------------------------------
+
+    # بررسی ممنوعیت تأیید رزرو توسط خانه‌داری
+    def test_housekeeping_cannot_confirm_reservation(self):
+        self.authenticate_as(self.housekeeping)
+
+        response = self.client.post(
+            reverse("reservation-confirm", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی ممنوعیت لغو رزرو توسط تعمیرات
+    def test_maintenance_cannot_cancel_reservation(self):
+        self.authenticate_as(self.maintenance)
+
+        response = self.client.post(
+            reverse("reservation-cancel", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی ممنوعیت Check-in توسط انبار
+    def test_inventory_cannot_check_in_guest(self):
+        self.authenticate_as(self.inventory)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی ممنوعیت Check-out توسط خانه‌داری
+    def test_housekeeping_cannot_check_out_guest(self):
+        self.authenticate_as(self.housekeeping)
+
+        response = self.client.post(
+            reverse("reservation-check-out", args=[self.reservation.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+
+    # بررسی جلوگیری از ایجاد تسک نظافت تکراری هنگام وجود تسک در حال انجام
+    def test_check_out_does_not_create_duplicate_task_when_task_is_in_progress(self):
+        self.reservation.status = Reservation.Status.CHECKED_IN
+        self.reservation.save(update_fields=["status"])
+
+        self.room.status = Room.RoomStatus.OCCUPIED
+        self.room.save(update_fields=["status"])
+
+        HousekeepingTask.objects.create(
+            room=self.room,
+            assigned_to=self.housekeeping,
+            status=HousekeepingTask.Status.IN_PROGRESS,
+        )
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-out", args=[self.reservation.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertEqual(
+            HousekeepingTask.objects.filter(
+                room=self.room,
+                status__in=[
+                    HousekeepingTask.Status.PENDING,
+                    HousekeepingTask.Status.IN_PROGRESS,
+                ],
+            ).count(),
+            1,
+        )
+
+        # بررسی رد ایجاد رزرو با تعداد مهمان صفر
+    def test_create_reservation_with_zero_guests_is_rejected(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(number_of_guests=0),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی رد ویرایش رزرو با تعداد مهمان صفر
+    def test_update_reservation_with_zero_guests_is_rejected(self):
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"number_of_guests": 0},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.number_of_guests,
+            2,
+        )
+        # بررسی جلوگیری از ایجاد تسک نظافت تکراری هنگام وجود تسک در انتظار
+    def test_check_out_does_not_create_duplicate_task_when_task_is_pending(self):
+        self.reservation.status = Reservation.Status.CHECKED_IN
+        self.reservation.save(update_fields=["status"])
+
+        self.room.status = Room.RoomStatus.OCCUPIED
+        self.room.save(update_fields=["status"])
+
+        HousekeepingTask.objects.create(
+            room=self.room,
+            assigned_to=self.housekeeping,
+            status=HousekeepingTask.Status.PENDING,
+        )
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-out", args=[self.reservation.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertEqual(
+            HousekeepingTask.objects.filter(
+                room=self.room,
+                status__in=[
+                    HousekeepingTask.Status.PENDING,
+                    HousekeepingTask.Status.IN_PROGRESS,
+                ],
+            ).count(),
+            1,
         )

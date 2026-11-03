@@ -237,6 +237,60 @@ class NotificationServiceTests(TestCase):
             ).exists()
         )
 
+        # بررسی ارسال نشدن اعلان به مدیر غیرفعال
+    def test_notify_managers_excludes_inactive_managers(self):
+        inactive_manager = User.objects.create_user(
+            username="inactive_manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+            is_active=False,
+        )
+
+        notify_managers(
+            "Manager alert",
+            "Important message",
+            Notification.NotificationType.GENERAL,
+        )
+
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=inactive_manager,
+            ).exists()
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.manager,
+            ).exists()
+        )
+
+    # بررسی ارسال نشدن اعلان به کارمند خانه‌داری غیرفعال
+    def test_notify_housekeeping_excludes_inactive_employees(self):
+        inactive_employee = User.objects.create_user(
+            username="inactive_housekeeping",
+            password="TestPass123!",
+            role=User.Role.HOUSEKEEPING,
+            is_active=False,
+        )
+
+        notify_housekeeping(
+            "Cleaning task",
+            "Room needs cleaning",
+            Notification.NotificationType.HOUSEKEEPING,
+        )
+
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=inactive_employee,
+            ).exists()
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.housekeeping,
+            ).exists()
+        )
+
 
 class NotificationAPITests(TestCase):
 
@@ -368,6 +422,52 @@ class NotificationAPITests(TestCase):
         self.notification.refresh_from_db()
         self.assertTrue(self.notification.is_read)
         self.assertTrue(response.data["is_read"])
+
+    # بررسی اینکه علامت‌گذاری دوباره نوتیفیکیشن خوانده‌شده خطا ایجاد نمی‌کند
+    def test_mark_already_read_notification(self):
+        self.notification.is_read = True
+        self.notification.save(update_fields=["is_read"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(self.mark_read_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.notification.refresh_from_db()
+        self.assertTrue(self.notification.is_read)
+
+    # بررسی اینکه علامت‌گذاری همه نوتیفیکیشن‌ها، موارد خوانده‌شده قبلی را حفظ می‌کند
+    def test_mark_all_read_preserves_already_read_notifications(self):
+        read_notification = Notification.objects.create(
+            recipient=self.manager,
+            title="Already read",
+            message="Read notification",
+            is_read=True,
+        )
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(self.mark_all_read_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        read_notification.refresh_from_db()
+        self.assertTrue(read_notification.is_read)
+
+    # بررسی موفقیت عملیات علامت‌گذاری همه در صورت نبود نوتیفیکیشن خوانده‌نشده
+    def test_mark_all_read_with_no_unread_notifications(self):
+        self.notification.is_read = True
+        self.notification.save(update_fields=["is_read"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(self.mark_all_read_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["detail"],
+            "All notifications marked as read.",
+        )
 
     # بررسی اینکه کاربر نمی‌تواند نوتیفیکیشن شخص دیگری را بخوانده علامت بزند
     def test_cannot_mark_another_users_notification_as_read(self):
@@ -537,3 +637,36 @@ class NotificationAPITests(TestCase):
             response.status_code,
             status.HTTP_405_METHOD_NOT_ALLOWED,
         )
+
+        # بررسی جلوگیری از دسترسی کاربر ناشناس به جزئیات اعلان
+    def test_unauthenticated_user_cannot_retrieve_notification(self):
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # بررسی جلوگیری از علامت‌گذاری اعلان توسط کاربر ناشناس
+    def test_unauthenticated_user_cannot_mark_notification_as_read(self):
+        response = self.client.post(self.mark_read_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        self.notification.refresh_from_db()
+        self.assertFalse(self.notification.is_read)
+
+    # بررسی جلوگیری از علامت‌گذاری همه اعلان‌ها توسط کاربر ناشناس
+    def test_unauthenticated_user_cannot_mark_all_notifications_as_read(self):
+        response = self.client.post(self.mark_all_read_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        self.notification.refresh_from_db()
+        self.assertFalse(self.notification.is_read)

@@ -1,5 +1,8 @@
+
 from rest_framework import serializers
 from .models import Reservation
+from django.core.exceptions import ValidationError as DjangoValidationError
+
 
 class ReservationSerializer(serializers.ModelSerializer):
     guest_name = serializers.SerializerMethodField()
@@ -16,19 +19,19 @@ class ReservationSerializer(serializers.ModelSerializer):
                     "number_of_guests",
                     self.instance.number_of_guests,
                 ),
-                "total_amount": attrs.get(
-                    "total_amount",
-                    self.instance.total_amount,
-                ),
-                "status": attrs.get("status", self.instance.status),
                 "notes": attrs.get("notes", self.instance.notes),
             }
+
             reservation = Reservation(**reservation_data)
             reservation.pk = self.instance.pk
+
         else:
             reservation = Reservation(**attrs)
 
-        reservation.clean()
+        try:
+            reservation.clean()
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages)
 
         return attrs
 

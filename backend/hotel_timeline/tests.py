@@ -249,6 +249,26 @@ class TimelineEventAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
+    # تست جلوگیری از مشاهده جزئیات رویداد توسط کاربران غیرمدیر
+    def test_non_manager_cannot_retrieve_timeline_event(self):
+        for user in [
+            self.reception,
+            self.housekeeping,
+            self.maintenance,
+            self.inventory,
+        ]:
+            with self.subTest(role=user.role):
+                self.client.force_authenticate(user=user)
+
+                response = self.client.get(
+                    f"{self.list_url}{self.event.id}/"
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
     # تست فقط خواندنی بودن API و جلوگیری از ایجاد رویداد
     def test_manager_cannot_create_event_through_api(self):
         self.client.force_authenticate(user=self.manager)
@@ -409,3 +429,21 @@ class TimelineEventAPITests(APITestCase):
             first_page_titles.index("Second Event"),
             first_page_titles.index("First Event"),
         )
+
+        # تست جلوگیری از تغییر اندازه صفحه با پارامتر page_size
+    def test_timeline_page_size_cannot_be_overridden(self):
+        TimelineEvent.objects.bulk_create([
+            TimelineEvent(title=f"Extra Event {number}")
+            for number in range(2, 13)
+        ])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(
+            self.list_url,
+            {"page_size": 100},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 10)
+        self.assertEqual(response.data["count"], 12)

@@ -1,4 +1,3 @@
-
 from datetime import timedelta
 from decimal import Decimal
 
@@ -8,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
+from unittest.mock import patch
 
 from users.models import User
 from notifications.models import Notification
@@ -173,6 +173,54 @@ class FoodExpiryModelTests(TestCase):
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal("7.00"))
 
+    # بررسی جلوگیری از اعمال دوباره یک گردش خروج موجودی
+    def test_stock_movement_cannot_be_applied_twice(self):
+        movement = FoodStockMovement.objects.create(
+            stock=self.stock,
+            movement_type=FoodStockMovement.MovementType.OUT,
+            quantity=Decimal("3.00"),
+        )
+
+        movement.apply_movement()
+        movement.apply_movement()
+
+        self.stock.refresh_from_db()
+
+        self.assertEqual(
+            self.stock.quantity,
+            Decimal("7.00"),
+        )
+
+        # بررسی ثبت وضعیت اعمال‌شده پس از اجرای موفق گردش موجودی
+    def test_stock_movement_is_marked_as_applied(self):
+        movement = FoodStockMovement.objects.create(
+            stock=self.stock,
+            movement_type=FoodStockMovement.MovementType.IN,
+            quantity=Decimal("3.00"),
+        )
+
+        movement.apply_movement()
+
+        movement.refresh_from_db()
+
+        self.assertTrue(movement.is_applied)
+
+        # بررسی عدم اعمال گردش خروج نامعتبر و حفظ وضعیت آن
+    def test_invalid_stock_out_is_not_applied(self):
+        movement = FoodStockMovement.objects.create(
+            stock=self.stock,
+            movement_type=FoodStockMovement.MovementType.OUT,
+            quantity=Decimal("11.00"),
+        )
+
+        with self.assertRaises(ValidationError):
+            movement.apply_movement()
+
+        self.stock.refresh_from_db()
+        movement.refresh_from_db()
+
+        self.assertEqual(self.stock.quantity, Decimal("10.00"))
+        self.assertFalse(movement.is_applied)
 
 class FoodExpiryNotificationTests(TestCase):
     def setUp(self):
@@ -401,6 +449,16 @@ class FoodExpiryAPITests(TestCase):
         response = self.client.get(self.stock_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    # بررسی نمایش محموله‌های واقعی موجودی در فهرست API
+    def test_food_stock_list_returns_food_stocks_not_movements(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.stock_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], self.stock.id)
+
     # بررسی دسترسی انباردار به فهرست محموله‌های موجودی
     def test_inventory_can_list_food_stocks(self):
         self.client.force_authenticate(user=self.inventory)
@@ -488,6 +546,47 @@ class FoodExpiryAPITests(TestCase):
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal("12.00"))
 
+        # بررسی rollback گردش موجودی در صورت شکست ایجاد رویداد Timeline
+    @patch(
+        "food_expiry.models.create_timeline_event",
+        side_effect=Exception("Timeline failure"),
+    )
+    def test_stock_movement_rolls_back_if_timeline_fails(
+        self,
+        mock_timeline,
+    ):
+        self.client.force_authenticate(user=self.manager)
+        self.client.raise_request_exception = False
+
+        original_quantity = self.stock.quantity
+        original_movements_count = FoodStockMovement.objects.count()
+
+        response = self.client.post(
+            self.movement_url,
+            {
+                "stock": self.stock.id,
+                "movement_type": "OUT",
+                "quantity": "2.00",
+                "description": "Rollback test",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+        self.stock.refresh_from_db()
+
+        self.assertEqual(self.stock.quantity, original_quantity)
+        self.assertEqual(
+            FoodStockMovement.objects.count(),
+            original_movements_count,
+        )
+
+        mock_timeline.assert_called_once()
+
     # بررسی دسترسی انباردار به ثبت گردش موجودی
     def test_inventory_can_create_stock_movement(self):
         self.client.force_authenticate(user=self.inventory)
@@ -503,6 +602,35 @@ class FoodExpiryAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal("8.00"))
+
+        # بررسی ارسال اعلان کمبود موجودی پس از گردش خروج
+    def test_stock_out_creates_low_stock_notifications(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.movement_url,
+            {
+                "stock": self.stock.id,
+                "movement_type": "OUT",
+                "quantity": "8.00",
+                "description": "Low stock test",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, Decimal("2.00"))
+
+        for user in [self.manager, self.inventory]:
+            self.assertTrue(
+                Notification.objects.filter(
+                    recipient=user,
+                    title="Low Food Stock Alert",
+                    notification_type=Notification.NotificationType.LOW_STOCK,
+                ).exists()
+            )
 
     # بررسی رد خروج بیشتر از موجودی از طریق API
     def test_stock_movement_api_rejects_excessive_stock_out(self):
@@ -559,3 +687,44 @@ class FoodExpiryAPITests(TestCase):
             reverse("food-stock-movement-detail", args=[movement.id])
         )
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    # بررسی مجاز بودن خروج تمام موجودی از طریق API
+    def test_stock_movement_api_allows_stock_out_equal_to_available(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.movement_url,
+            {
+                "stock": self.stock.id,
+                "movement_type": "OUT",
+                "quantity": "10.00",
+                "description": "Complete stock usage",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, Decimal("0.00"))
+        # بررسی عدم تغییر موجودی پس از رد خروج بیشتر از موجودی
+    def test_rejected_stock_out_does_not_change_stock_quantity(self):
+        self.client.force_authenticate(user=self.manager)
+
+        original_quantity = self.stock.quantity
+
+        response = self.client.post(
+            self.movement_url,
+            {
+                "stock": self.stock.id,
+                "movement_type": "OUT",
+                "quantity": "10.01",
+                "description": "Excessive stock out",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, original_quantity)

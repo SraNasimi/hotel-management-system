@@ -4,6 +4,8 @@ from django.utils import timezone
 from decimal import Decimal
 
 from hotel_timeline.utils import create_timeline_event
+from django.db import transaction
+from django.core.exceptions import ValidationError
 
 
 class Food(models.Model):
@@ -157,6 +159,11 @@ class FoodStockMovement(models.Model):
         auto_now_add=True
     )
 
+    is_applied = models.BooleanField(
+        default=False,
+        editable=False,
+    )
+
     def __str__(self):
         return (
             f"{self.stock.item.food.name} - "
@@ -173,45 +180,63 @@ class FoodStockMovement(models.Model):
                     "Stock Out quantity cannot be greater than available stock."
                 )
 
+    @transaction.atomic
     def apply_movement(self, actor=None):
-        was_low_stock = self.stock.item.is_low_stock()
+        movement = FoodStockMovement.objects.select_for_update().get(
+            pk=self.pk
+        )
 
-        if self.movement_type == self.MovementType.IN:
-            self.stock.quantity += self.quantity
+        if movement.is_applied:
+            return
 
-        elif self.movement_type == self.MovementType.OUT:
-            self.stock.quantity -= self.quantity
+        stock = FoodStock.objects.select_for_update().get(
+            pk=movement.stock_id
+        )
 
-        self.stock.save()
+        if movement.movement_type == self.MovementType.IN:
+            stock.quantity += movement.quantity
+
+        elif movement.movement_type == self.MovementType.OUT:
+            if movement.quantity > stock.quantity:
+                raise ValidationError(
+                    "Stock Out quantity cannot be greater than available stock."
+                )
+            stock.quantity -= movement.quantity
+
+        else:
+            raise ValidationError("Invalid stock movement type.")
+
+        stock.save(update_fields=["quantity", "updated_at"])
 
         create_timeline_event(
             title="Food Inventory Movement",
             description=(
-                f"{self.movement_type}: "
-                f"{self.quantity} "
-                f"{self.stock.item.food.unit} "
-                f"of {self.stock.item.food.name}."
+                f"{movement.movement_type}: "
+                f"{movement.quantity} "
+                f"{stock.item.food.unit} "
+                f"of {stock.item.food.name}."
             ),
             event_type="INVENTORY",
             actor=actor,
         )
 
-        is_low_stock = self.stock.item.is_low_stock()
+        movement.is_applied = True
+        movement.save(update_fields=["is_applied"])
 
-        if is_low_stock:
+        if stock.item.is_low_stock():
             from notifications.models import Notification
-            from notifications.services import (
-                notify_managers_and_inventory,
-            )
+            from notifications.services import notify_managers_and_inventory
 
             notify_managers_and_inventory(
                 title="Low Food Stock Alert",
                 message=(
-                    f"{self.stock.item.food.name} food stock is low. "
+                    f"{stock.item.food.name} food stock is low. "
                     f"Current quantity: "
-                    f"{self.stock.item.total_quantity()}, "
+                    f"{stock.item.total_quantity()}, "
                     f"minimum required: "
-                    f"{self.stock.item.minimum_quantity}."
+                    f"{stock.item.minimum_quantity}."
                 ),
                 notification_type=Notification.NotificationType.LOW_STOCK,
             )
+
+        self.is_applied = True

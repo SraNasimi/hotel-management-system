@@ -76,6 +76,26 @@ class AssetViewSet(viewsets.ModelViewSet):
         old_room = old_asset.room
         old_status = old_asset.status
 
+        # جلوگیری از جابه‌جایی دارایی دارای تیکت تعمیر فعال
+        new_room = serializer.validated_data.get("room", old_room)
+
+        if new_room != old_room:
+            active_ticket_exists = MaintenanceTicket.objects.filter(
+                asset=old_asset,
+                status__in=[
+                    MaintenanceTicket.Status.OPEN,
+                    MaintenanceTicket.Status.IN_PROGRESS,
+                ],
+            ).exists()
+
+            if active_ticket_exists:
+                raise ValidationError({
+                    "room": (
+                        "This asset cannot be moved while it has "
+                        "an active maintenance ticket."
+                    )
+                })
+
         asset = serializer.save()
 
         if old_room != asset.room:
@@ -288,6 +308,22 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
             )
 
         service_date = timezone.localdate()
+                # جلوگیری از ثبت چند سرویس برای یک برنامه در یک روز
+        existing_record = PreventiveMaintenanceRecord.objects.filter(
+            plan=plan,
+            serviced_on=service_date,
+        ).exists()
+
+        if existing_record:
+            return Response(
+                {
+                    "detail": (
+                        "A service record already exists "
+                        "for this plan today."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         description = request.data.get("description", "")
         cost = request.data.get("cost", 0)
 
