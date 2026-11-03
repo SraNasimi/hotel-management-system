@@ -4,6 +4,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from users.models import User, MaintenanceSkill
+from rest_framework_simplejwt.tokens import RefreshToken
 
 
 # =========================================================
@@ -315,6 +316,93 @@ class UserAuthenticationTests(APITestCase):
         self.assertEqual(
             self.reception.role,
             User.Role.HOUSEKEEPING,
+        )
+        # تست: خروج کاربر باید Refresh Token را باطل کند
+    def test_logout_blacklists_refresh_token(self):
+        self.client.force_authenticate(user=self.manager)
+
+        refresh = RefreshToken.for_user(self.manager)
+
+        response = self.client.post(
+            "/api/users/logout/",
+            {"refresh": str(refresh)},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_205_RESET_CONTENT,
+        )
+
+        refresh_response = self.client.post(
+            reverse("token_refresh"),
+            {"refresh": str(refresh)},
+            format="json",
+        )
+
+        self.assertEqual(
+            refresh_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # تست: خروج بدون ارسال Refresh Token باید رد شود
+    def test_logout_rejects_missing_refresh_token(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            "/api/users/logout/",
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست: خروج با Refresh Token نامعتبر باید رد شود
+    def test_logout_rejects_invalid_refresh_token(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            "/api/users/logout/",
+            {"refresh": "invalid-token"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست: خروج بدون احراز هویت باید رد شود
+    def test_logout_requires_authentication(self):
+        response = self.client.post(
+            "/api/users/logout/",
+            {"refresh": "invalid-token"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        # تست: کاربر نباید بتواند Refresh Token کاربر دیگری را باطل کند
+    def test_logout_cannot_blacklist_another_users_refresh_token(self):
+        self.client.force_authenticate(user=self.manager)
+
+        other_refresh = RefreshToken.for_user(self.reception)
+
+        response = self.client.post(
+            "/api/users/logout/",
+            {"refresh": str(other_refresh)},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
         )
 
 

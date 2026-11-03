@@ -1,4 +1,6 @@
+
 import { apiFetch } from "@/lib/api";
+import { getApiBaseUrl } from "@/lib/apiBaseUrl";
 
 interface LoginResponse {
   access: string;
@@ -23,7 +25,27 @@ export async function login(
   return data;
 }
 
-export function logout() {
-  localStorage.removeItem("access_token");
-  localStorage.removeItem("refresh_token");
+export async function logout(): Promise<void> {
+  const refreshToken = localStorage.getItem("refresh_token");
+  const accessToken = localStorage.getItem("access_token");
+
+  try {
+    if (refreshToken && accessToken) {
+      await fetch(`${getApiBaseUrl()}/users/logout/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          refresh: refreshToken,
+        }),
+      });
+    }
+  } catch {
+    // Local logout must still complete if the server is unavailable.
+  } finally {
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
+  }
 }

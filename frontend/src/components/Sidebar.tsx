@@ -258,10 +258,15 @@ export default function Sidebar() {
     };
   }, []);
 
-  function handleLogout() {
+  // خروج امن و هدایت کاربر به صفحه ورود
+  async function handleLogout() {
     setShowLogoutModal(false);
-    logout();
-    router.push("/login");
+
+    try {
+      await logout();
+    } finally {
+      router.replace("/login");
+    }
   }
 
   function isActive(href: string) {

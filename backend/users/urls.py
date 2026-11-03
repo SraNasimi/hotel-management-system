@@ -1,9 +1,12 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
+
 from .views import (
     UserViewSet,
     MaintenanceSkillViewSet,
     TaskAssigneeViewSet,
-    )
+    LogoutView,
+)
 
 router = DefaultRouter()
 
@@ -25,4 +28,6 @@ router.register(
     basename="user",
 )
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("users/logout/", LogoutView.as_view(), name="logout"),
+] + router.urls

@@ -4,6 +4,11 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.throttling import AnonRateThrottle
+from rest_framework import status
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import User, MaintenanceSkill
 from .serializers import (
@@ -102,7 +107,39 @@ class MaintenanceSkillViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = MaintenanceSkillSerializer
     permission_classes = [IsAuthenticated]
 
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
 
+    def post(self, request):
+        refresh_token = request.data.get("refresh")
+
+        if not refresh_token:
+            return Response(
+                {"detail": "Refresh token is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            token = RefreshToken(refresh_token)
+
+            if str(token["user_id"]) != str(request.user.pk):
+                return Response(
+                    {"detail": "You cannot blacklist another user's token."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            token.blacklist()
+        except (TokenError, ValueError):
+            return Response(
+                {"detail": "Invalid or expired refresh token."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {"detail": "Logout successful."},
+            status=status.HTTP_205_RESET_CONTENT,
+        )
+    
 class LoginRateThrottle(AnonRateThrottle):
     scope = "login"
 
