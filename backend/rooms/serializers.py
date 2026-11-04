@@ -6,7 +6,16 @@ class RoomSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Room
-        fields = "__all__"
+        fields = [
+            "id",
+            "number",
+            "floor",
+            "room_type",
+            "capacity",
+            "price_per_night",
+            "status",
+            "description",
+        ]
         read_only_fields = ["status"]
 
 

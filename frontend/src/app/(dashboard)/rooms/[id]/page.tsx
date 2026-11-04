@@ -39,8 +39,28 @@ export default function RoomDetailsPage() {
   const [pageUrl, setPageUrl] = useState("");
 
   useEffect(() => {
-    setPageUrl(`${window.location.origin}/guest/room/${roomId}`);
-  }, [roomId]);
+  async function loadQrToken() {
+    try {
+      const data = await apiFetch(`/rooms/${roomId}/qr-token/`);
+
+      const guestUrl = new URL(
+        `/guest/room/${roomId}`,
+        window.location.origin
+      );
+
+      guestUrl.searchParams.set("token", data.qr_token);
+
+      setPageUrl(guestUrl.toString());
+    } catch (error) {
+      console.error("Failed to load room QR token:", error);
+      setError("Failed to generate room QR code.");
+    }
+  }
+
+  if (roomId) {
+    loadQrToken();
+  }
+}, [roomId]);
 
   useEffect(() => {
     async function loadRoom() {

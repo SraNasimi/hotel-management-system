@@ -15,6 +15,8 @@ from reservations.models import Reservation
 from notifications.models import Notification
 from hotel_timeline.models import TimelineEvent
 from .models import GuestRequest
+from uuid import uuid4
+from rooms.qr import create_room_qr_token
 
 
 class GuestRequestModelTests(TestCase):
@@ -686,6 +688,14 @@ class PublicGuestRequestAPITests(APITestCase):
             capacity=2,
             price_per_night=600000,
         )
+        self.other_room = Room.objects.create(
+            number="705",
+            floor=7,
+            room_type="SINGLE",
+            capacity=1,
+            price_per_night=300000,
+        )
+        self.qr_token = create_room_qr_token(self.room)
         self.today = date.today()
 
         self.reservation = Reservation.objects.create(
@@ -700,6 +710,7 @@ class PublicGuestRequestAPITests(APITestCase):
         self.submit_url = reverse("public-guest-request")
         self.payload = {
             "room_id": self.room.pk,
+            "qr_token": self.qr_token,
             "request_type": GuestRequest.RequestType.SUPPLIES,
             "description": "Please bring two towels",
         }
@@ -730,6 +741,75 @@ class PublicGuestRequestAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        # تست رد درخواست بدون توکن QR
+    def test_request_without_qr_token_is_rejected(self):
+        payload = {
+            key: value
+            for key, value in self.payload.items()
+            if key != "qr_token"
+        }
+
+        response = self.client.post(
+            self.submit_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست رد درخواست با توکن QR نامعتبر
+    def test_request_with_invalid_qr_token_is_rejected(self):
+        response = self.client.post(
+            self.submit_url,
+            {
+                **self.payload,
+                "qr_token": "invalid-qr-token",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تست جلوگیری از استفاده از توکن QR اتاق دیگر
+    def test_request_with_another_room_qr_token_is_rejected(self):
+        another_room_token = create_room_qr_token(self.other_room)
+
+        response = self.client.post(
+            self.submit_url,
+            {
+                **self.payload,
+                "qr_token": another_room_token,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تست رد توکن QR قبلی پس از تغییر شناسه محرمانه اتاق
+    def test_request_with_old_qr_token_after_rotation_is_rejected(self):
+        self.room.qr_nonce = uuid4()
+        self.room.save(update_fields=["qr_nonce"])
+
+        response = self.client.post(
+            self.submit_url,
+            self.payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
 
     # تست رد درخواست برای اتاق ناموجود
     def test_request_for_nonexistent_room_is_rejected(self):

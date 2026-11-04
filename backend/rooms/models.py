@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 
 
@@ -29,6 +31,12 @@ class Room(models.Model):
         default=RoomStatus.AVAILABLE
     )
     description = models.TextField(blank=True)
+
+    # شناسه محرمانه برای اعتبارسنجی و ابطال QR اتاق
+    qr_nonce = models.UUIDField(
+        default=uuid.uuid4,
+        editable=False,
+    )
 
     def __str__(self):
         return f"Room {self.number}"

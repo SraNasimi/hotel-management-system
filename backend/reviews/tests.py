@@ -21,6 +21,8 @@ from threading import Barrier
 
 from django.db import close_old_connections
 from django.test import TransactionTestCase
+from rooms.qr import create_room_qr_token
+from uuid import uuid4
 
 
 class ReviewModelTests(TestCase):
@@ -568,6 +570,7 @@ class PublicReviewAPITests(TestCase):
             capacity=2,
             price_per_night=200,
         )
+        self.qr_token = create_room_qr_token(self.room)
         self.published_review = Review.objects.create(
             guest=self.guest,
             room=self.room,
@@ -705,6 +708,7 @@ class PublicReviewAPITests(TestCase):
             reverse("public-review-submit"),
             {
                 "room_id": self.room.id,
+                "qr_token": self.qr_token,
                 "rating": 5,
                 "comment": "Excellent stay",
             },
@@ -730,6 +734,7 @@ class PublicReviewAPITests(TestCase):
             reverse("public-review-submit"),
             {
                 "room_id": self.room.id,
+                "qr_token": self.qr_token,
                 "rating": 4,
                 "comment": "Good stay",
             },
@@ -758,6 +763,7 @@ class PublicReviewAPITests(TestCase):
             reverse("public-review-submit"),
             {
                 "room_id": self.room.id,
+                "qr_token": self.qr_token,
                 "rating": 5,
                 "comment": "Good",
             },
@@ -785,6 +791,7 @@ class PublicReviewAPITests(TestCase):
             reverse("public-review-submit"),
             {
                 "room_id": self.room.id,
+                "qr_token": self.qr_token,
                 "rating": 5,
                 "comment": "Good",
             },
@@ -812,6 +819,7 @@ class PublicReviewAPITests(TestCase):
             reverse("public-review-submit"),
             {
                 "room_id": self.room.id,
+                "qr_token": self.qr_token,
                 "rating": 5,
                 "comment": "Another review",
             },
@@ -852,6 +860,7 @@ class PublicReviewAPITests(TestCase):
             reverse("public-review-submit"),
             {
                 "room_id": self.room.id,
+                "qr_token": self.qr_token,
                 "rating": 4,
                 "comment": "Good",
             },
@@ -875,6 +884,7 @@ class PublicReviewAPITests(TestCase):
                     reverse("public-review-submit"),
                     {
                         "room_id": self.room.id,
+                        "qr_token": self.qr_token,
                         "rating": 5,
                         "comment": "Excellent stay",
                     },
@@ -884,6 +894,91 @@ class PublicReviewAPITests(TestCase):
         self.assertFalse(
             Review.objects.filter(reservation=reservation).exists()
         )
+
+        # تست رد ثبت Review بدون توکن QR
+    def test_review_submission_without_qr_token_is_rejected(self):
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "rating": 5,
+                "comment": "Excellent stay",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست رد ثبت Review با توکن QR نامعتبر
+    def test_review_submission_with_invalid_qr_token_is_rejected(self):
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "qr_token": "invalid-qr-token",
+                "rating": 5,
+                "comment": "Excellent stay",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تست جلوگیری از استفاده از توکن QR اتاق دیگر
+    def test_review_submission_with_another_room_qr_token_is_rejected(self):
+        another_room = Room.objects.create(
+            number="PUB399",
+            floor=3,
+            room_type=Room.RoomType.SINGLE,
+            capacity=1,
+            price_per_night=100,
+        )
+
+        another_room_token = create_room_qr_token(another_room)
+
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "qr_token": another_room_token,
+                "rating": 5,
+                "comment": "Excellent stay",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تست رد توکن QR قبلی پس از تغییر شناسه محرمانه اتاق
+    def test_review_submission_with_old_qr_token_after_rotation_is_rejected(self):
+        self.room.qr_nonce = uuid4()
+        self.room.save(update_fields=["qr_nonce"])
+
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "qr_token": self.qr_token,
+                "rating": 5,
+                "comment": "Excellent stay",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
 class ConcurrentPublicReviewSubmissionTests(TransactionTestCase):
 
     def setUp(self):
@@ -900,6 +995,8 @@ class ConcurrentPublicReviewSubmissionTests(TransactionTestCase):
             capacity=2,
             price_per_night=200,
         )
+
+        self.qr_token = create_room_qr_token(self.room)
 
         today = timezone.localdate()
 
@@ -929,6 +1026,7 @@ class ConcurrentPublicReviewSubmissionTests(TransactionTestCase):
                     self.url,
                     {
                         "room_id": self.room.id,
+                        "qr_token": self.qr_token,
                         "rating": 5,
                         "comment": "Concurrent review",
                     },

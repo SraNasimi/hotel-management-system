@@ -9,11 +9,16 @@ from rest_framework.views import APIView
 
 from reservations.models import Reservation
 from rooms.models import Room
+from rooms.qr import validate_room_qr_token
 from .models import GuestRequest
 
 
 class PublicGuestRequestSerializer(serializers.Serializer):
     room_id = serializers.IntegerField()
+    qr_token = serializers.CharField(
+        trim_whitespace=True,
+        max_length=2000,
+    )
     request_type = serializers.ChoiceField(
         choices=GuestRequest.RequestType.choices
     )
@@ -55,6 +60,7 @@ class PublicGuestRequestView(APIView):
         serializer.is_valid(raise_exception=True)
 
         room_id = serializer.validated_data["room_id"]
+        qr_token = serializer.validated_data["qr_token"]
         request_type = serializer.validated_data["request_type"]
         description = serializer.validated_data["description"]
 
@@ -73,6 +79,13 @@ class PublicGuestRequestView(APIView):
                 return Response(
                     {"detail": "Room not found."},
                     status=status.HTTP_404_NOT_FOUND,
+                )
+
+            # اعتبارسنجی توکن اختصاصی QR اتاق
+            if not validate_room_qr_token(room, qr_token):
+                return Response(
+                    {"detail": "Invalid or expired room QR code."},
+                    status=status.HTTP_403_FORBIDDEN,
                 )
 
             reservations = Reservation.objects.filter(

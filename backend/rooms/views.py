@@ -1,13 +1,43 @@
-from rest_framework import viewsets
+from uuid import uuid4
+
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+
 from .models import Room
 from .serializers import RoomSerializer, PublicRoomSerializer
-from users.permissions import IsStaffCanViewRooms
+from .qr import create_room_qr_token
+from users.permissions import IsStaffCanViewRooms, IsManagerOrReception
 
 
 class RoomViewSet(viewsets.ModelViewSet):
     queryset = Room.objects.all()
     serializer_class = RoomSerializer
     permission_classes = [IsStaffCanViewRooms]
+
+    # دریافت توکن QR یا تولید توکن جدید و ابطال توکن قبلی
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path="qr-token",
+        permission_classes=[IsManagerOrReception],
+    )
+    def qr_token(self, request, pk=None):
+        room = self.get_object()
+
+        if request.method == "POST":
+            room.qr_nonce = uuid4()
+            room.save(update_fields=["qr_nonce"])
+
+        token = create_room_qr_token(room)
+
+        return Response(
+            {
+                "room_id": room.pk,
+                "qr_token": token,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class PublicRoomViewSet(viewsets.ReadOnlyModelViewSet):

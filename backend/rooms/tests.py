@@ -714,3 +714,220 @@ class RoomStatusServiceTests(APITestCase):
             self.room.status,
             Room.RoomStatus.OCCUPIED,
         )
+
+
+# =========================================================
+# تست‌های امنیت و مدیریت QR اتاق‌ها
+# =========================================================
+class RoomQRTokenAPITests(APITestCase):
+
+    def setUp(self):
+        # ساخت کاربران با نقش‌های مختلف
+        self.manager = User.objects.create_user(
+            username="qr_manager",
+            password="TestPass!2026",
+            role=User.Role.MANAGER,
+        )
+
+        self.reception = User.objects.create_user(
+            username="qr_reception",
+            password="TestPass!2026",
+            role=User.Role.RECEPTION,
+        )
+
+        self.housekeeping = User.objects.create_user(
+            username="qr_housekeeping",
+            password="TestPass!2026",
+            role=User.Role.HOUSEKEEPING,
+        )
+
+        self.maintenance = User.objects.create_user(
+            username="qr_maintenance",
+            password="TestPass!2026",
+            role=User.Role.MAINTENANCE,
+        )
+
+        self.inventory = User.objects.create_user(
+            username="qr_inventory",
+            password="TestPass!2026",
+            role=User.Role.INVENTORY,
+        )
+
+        # ساخت اتاق آزمایشی
+        self.room = Room.objects.create(
+            number="901",
+            floor=9,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        self.qr_url = reverse(
+            "room-qr-token",
+            args=[self.room.pk],
+        )
+
+    # دریافت توکن QR توسط مدیر باید موفق باشد
+    def test_manager_can_get_room_qr_token(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.qr_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["room_id"], self.room.pk)
+        self.assertTrue(response.data["qr_token"])
+
+    # دریافت توکن QR توسط پذیرش باید موفق باشد
+    def test_reception_can_get_room_qr_token(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.get(self.qr_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["qr_token"])
+
+    # توکن QR بدون تغییر nonce باید ثابت بماند
+    def test_get_qr_token_returns_same_token_without_rotation(self):
+        self.client.force_authenticate(user=self.manager)
+
+        first_response = self.client.get(self.qr_url)
+        second_response = self.client.get(self.qr_url)
+
+        self.assertEqual(
+            first_response.data["qr_token"],
+            second_response.data["qr_token"],
+        )
+
+    # مدیر باید بتواند توکن QR را تغییر دهد
+    def test_manager_can_rotate_room_qr_token(self):
+        self.client.force_authenticate(user=self.manager)
+
+        first_response = self.client.get(self.qr_url)
+        old_token = first_response.data["qr_token"]
+
+        rotate_response = self.client.post(self.qr_url)
+
+        self.assertEqual(
+            rotate_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        new_token = rotate_response.data["qr_token"]
+
+        self.assertNotEqual(old_token, new_token)
+
+    # توکن قبلی پس از چرخش باید نامعتبر شود
+    def test_old_qr_token_is_invalid_after_rotation(self):
+        from rooms.qr import validate_room_qr_token
+
+        old_token = self.client.get(
+            self.qr_url,
+            HTTP_AUTHORIZATION=f"Bearer {self.get_access_token()}",
+        ).data["qr_token"]
+
+        self.client.force_authenticate(user=self.manager)
+        self.client.post(self.qr_url)
+
+        self.room.refresh_from_db()
+
+        self.assertFalse(
+            validate_room_qr_token(self.room, old_token)
+        )
+
+    # پذیرش باید بتواند توکن QR را تغییر دهد
+    def test_reception_can_rotate_room_qr_token(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.post(self.qr_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # خانه‌داری نباید بتواند توکن QR را دریافت کند
+    def test_housekeeping_cannot_get_room_qr_token(self):
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.get(self.qr_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تعمیرات نباید بتواند توکن QR را دریافت کند
+    def test_maintenance_cannot_get_room_qr_token(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.get(self.qr_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # انبار نباید بتواند توکن QR را دریافت کند
+    def test_inventory_cannot_get_room_qr_token(self):
+        self.client.force_authenticate(user=self.inventory)
+
+        response = self.client.get(self.qr_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # کاربر واردنشده نباید بتواند توکن QR را دریافت کند
+    def test_unauthenticated_user_cannot_get_room_qr_token(self):
+        response = self.client.get(self.qr_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # فیلد محرمانه QR نباید در API داخلی اتاق نمایش داده شود
+    def test_room_api_does_not_expose_qr_nonce(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(
+            reverse("room-detail", args=[self.room.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotIn("qr_nonce", response.data)
+
+    # فیلد محرمانه QR نباید در API عمومی اتاق نمایش داده شود
+    def test_public_room_api_does_not_expose_qr_nonce(self):
+        response = self.client.get(
+            reverse("public-room-detail", args=[self.room.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotIn("qr_nonce", response.data)
+
+    # توکن QR باید فقط متعلق به اتاقی باشد که برای آن ساخته شده است
+    def test_qr_token_cannot_be_used_for_another_room(self):
+        from rooms.qr import validate_room_qr_token
+
+        token = self.client.get(
+            self.qr_url,
+            HTTP_AUTHORIZATION=f"Bearer {self.get_access_token()}",
+        ).data["qr_token"]
+
+        another_room = Room.objects.create(
+            number="902",
+            floor=9,
+            room_type=Room.RoomType.SINGLE,
+            capacity=1,
+            price_per_night=100,
+        )
+
+        self.assertFalse(
+            validate_room_qr_token(another_room, token)
+        )
+
+    def get_access_token(self):
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        self.client.force_authenticate(user=self.manager)
+
+        return str(AccessToken.for_user(self.manager))

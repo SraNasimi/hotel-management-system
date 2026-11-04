@@ -1,4 +1,3 @@
-
 from django.db import transaction, IntegrityError
 from django.utils import timezone
 
@@ -10,6 +9,8 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from reservations.models import Reservation
+from rooms.models import Room
+from rooms.qr import validate_room_qr_token
 from .models import Review
 from .serializers import ReviewSerializer, PublicReviewSerializer
 
@@ -24,6 +25,10 @@ from hotel_timeline.utils import create_timeline_event
 
 class PublicReviewSubmissionSerializer(serializers.Serializer):
     room_id = serializers.IntegerField(min_value=1)
+    qr_token = serializers.CharField(
+        trim_whitespace=True,
+        max_length=2000,
+    )
     rating = serializers.ChoiceField(
         choices=Review.Rating.choices,
     )
@@ -48,14 +53,30 @@ class PublicReviewSubmissionView(APIView):
         serializer.is_valid(raise_exception=True)
 
         room_id = serializer.validated_data["room_id"]
+        qr_token = serializer.validated_data["qr_token"]
         rating = serializer.validated_data["rating"]
         comment = serializer.validated_data["comment"]
 
         today = timezone.localdate()
 
         with transaction.atomic():
+            room = Room.objects.filter(pk=room_id).first()
+
+            if room is None:
+                return Response(
+                    {"detail": "Room not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            # اعتبارسنجی توکن اختصاصی QR اتاق
+            if not validate_room_qr_token(room, qr_token):
+                return Response(
+                    {"detail": "Invalid or expired room QR code."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
             reservations = Reservation.objects.filter(
-                room_id=room_id,
+                room=room,
                 status=Reservation.Status.CHECKED_IN,
                 check_in__lte=today,
                 check_out__gt=today,
@@ -105,8 +126,8 @@ class PublicReviewSubmissionView(APIView):
                     guest=reservation.guest,
                     reservation=reservation,
                     room=reservation.room,
-                    rating=serializer.validated_data["rating"],
-                    comment=serializer.validated_data["comment"],
+                    rating=rating,
+                    comment=comment,
                     is_published=True,
                 )
 
@@ -125,7 +146,8 @@ class PublicReviewSubmissionView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
-    
+
+
 class ReviewReplySerializer(serializers.Serializer):
     staff_reply = serializers.CharField(
         max_length=2000,
@@ -182,7 +204,7 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
             ReviewSerializer(review).data,
             status=status.HTTP_200_OK,
         )
-    
+
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def create_task(self, request, pk=None):

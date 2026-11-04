@@ -294,6 +294,15 @@ export default function GuestRoomRequestPage() {
       return;
     }
 
+    const qrToken = new URLSearchParams(window.location.search).get("token");
+
+    if (!qrToken) {
+      setError(
+        "Invalid or expired QR code. Please scan the room QR code again."
+      );
+      return;
+    }
+
     let apiUrl: string;
 
     try {
@@ -311,6 +320,7 @@ export default function GuestRoomRequestPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           room_id: Number(roomId),
+          qr_token: qrToken,
           request_type: requestType,
           description: trimmedDescription,
         }),
@@ -476,6 +486,15 @@ export default function GuestRoomRequestPage() {
       return;
     }
 
+    const qrToken = new URLSearchParams(window.location.search).get("token");
+
+    if (!qrToken) {
+      setReviewError(
+        "Invalid or expired QR code. Please scan the room QR code again."
+      );
+      return;
+    }
+
     const trimmedComment = reviewComment.trim();
 
     if (trimmedComment.length > 2000) {
@@ -504,6 +523,7 @@ export default function GuestRoomRequestPage() {
         },
         body: JSON.stringify({
           room_id: Number(roomId),
+          qr_token: qrToken,
           rating: reviewRating,
           comment: trimmedComment,
         }),
