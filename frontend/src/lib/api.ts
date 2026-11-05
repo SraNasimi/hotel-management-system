@@ -55,7 +55,7 @@ function getErrorMessage(errorData: unknown): string {
   return "The request could not be completed.";
 }
 
-async function refreshAccessToken(
+export async function refreshAccessToken(
   API_URL: string
 ): Promise<string | null> {
   if (refreshPromise) {
