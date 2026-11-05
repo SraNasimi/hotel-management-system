@@ -406,6 +406,62 @@ class UserAuthenticationTests(APITestCase):
             status.HTTP_401_UNAUTHORIZED,
         )
 
+        # تست: چرخش Refresh Token باید توکن قبلی را باطل کند
+    # و توکن جدید باید قابل استفاده باقی بماند
+    def test_refresh_token_rotation_blacklists_old_token(self):
+        refresh = RefreshToken.for_user(self.manager)
+        old_refresh_token = str(refresh)
+
+        # مرحله اول: تمدید با Refresh Token اولیه
+        first_response = self.client.post(
+            reverse("token_refresh"),
+            {"refresh": old_refresh_token},
+            format="json",
+        )
+
+        self.assertEqual(
+            first_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertIn("access", first_response.data)
+        self.assertIn("refresh", first_response.data)
+
+        new_refresh_token = first_response.data["refresh"]
+
+        # توکن جدید باید با توکن قبلی متفاوت باشد
+        self.assertNotEqual(
+            old_refresh_token,
+            new_refresh_token,
+        )
+
+        # مرحله دوم: توکن قبلی نباید دوباره قابل استفاده باشد
+        old_token_response = self.client.post(
+            reverse("token_refresh"),
+            {"refresh": old_refresh_token},
+            format="json",
+        )
+
+        self.assertEqual(
+            old_token_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        # مرحله سوم: توکن جدید باید همچنان معتبر باشد
+        new_token_response = self.client.post(
+            reverse("token_refresh"),
+            {"refresh": new_refresh_token},
+            format="json",
+        )
+
+        self.assertEqual(
+            new_token_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertIn("access", new_token_response.data)
+        self.assertIn("refresh", new_token_response.data)
+
     # تست: خروج بدون ارسال Refresh Token باید رد شود
     def test_logout_rejects_missing_refresh_token(self):
         self.client.force_authenticate(user=self.manager)

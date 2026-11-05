@@ -1,6 +1,8 @@
 ﻿
 import { getApiBaseUrl } from "@/lib/apiBaseUrl";
 
+let refreshPromise: Promise<string | null> | null = null;
+
 function getErrorMessage(errorData: unknown): string {
   if (typeof errorData === "string" && errorData.trim()) {
     return errorData;
@@ -53,6 +55,79 @@ function getErrorMessage(errorData: unknown): string {
   return "The request could not be completed.";
 }
 
+async function refreshAccessToken(
+  API_URL: string
+): Promise<string | null> {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  refreshPromise = (async () => {
+    const refreshToken = localStorage.getItem("refresh_token");
+
+    if (!refreshToken) {
+      return null;
+    }
+
+    try {
+      const refreshResponse = await fetch(
+        `${API_URL}/token/refresh/`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            refresh: refreshToken,
+          }),
+        }
+      );
+
+      if (!refreshResponse.ok) {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        return null;
+      }
+
+      const refreshData = await refreshResponse.json();
+
+      if (
+        typeof refreshData.access !== "string" ||
+        !refreshData.access
+      ) {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        return null;
+      }
+
+      localStorage.setItem(
+        "access_token",
+        refreshData.access
+      );
+
+      if (
+        typeof refreshData.refresh === "string" &&
+        refreshData.refresh
+      ) {
+        localStorage.setItem(
+          "refresh_token",
+          refreshData.refresh
+        );
+      }
+
+      return refreshData.access;
+    } catch {
+      return null;
+    }
+  })();
+
+  try {
+    return await refreshPromise;
+  } finally {
+    refreshPromise = null;
+  }
+}
+
 export async function apiFetch(
   endpoint: string,
   options: RequestInit = {}
@@ -88,42 +163,13 @@ export async function apiFetch(
     response.status === 401 &&
     typeof window !== "undefined"
   ) {
-    const refreshToken = localStorage.getItem("refresh_token");
+    const newAccessToken = await refreshAccessToken(API_URL);
 
-    if (refreshToken) {
-      try {
-        const refreshResponse = await fetch(
-          `${API_URL}/token/refresh/`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              refresh: refreshToken,
-            }),
-          }
-        );
-
-        if (refreshResponse.ok) {
-          const refreshData = await refreshResponse.json();
-
-          localStorage.setItem(
-            "access_token",
-            refreshData.access
-          );
-
-          response = await fetch(`${API_URL}${endpoint}`, {
-            ...options,
-            headers: makeHeaders(refreshData.access),
-          });
-        } else {
-          localStorage.removeItem("access_token");
-          localStorage.removeItem("refresh_token");
-        }
-      } catch {
-        // Preserve the original response if refreshing fails.
-      }
+    if (newAccessToken) {
+      response = await fetch(`${API_URL}${endpoint}`, {
+        ...options,
+        headers: makeHeaders(newAccessToken),
+      });
     }
   }
 
