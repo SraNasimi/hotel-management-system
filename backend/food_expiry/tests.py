@@ -8,6 +8,10 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from django.db import close_old_connections
+from django.test import TransactionTestCase
 
 from users.models import User
 from notifications.models import Notification
@@ -728,3 +732,143 @@ class FoodExpiryAPITests(TestCase):
 
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, original_quantity)
+
+        # بررسی جلوگیری از تغییر مستقیم مقدار محموله پس از ثبت اولیه
+    def test_manager_cannot_manually_change_food_stock_quantity(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            reverse("food-stock-detail", args=[self.stock.id]),
+            {"quantity": "999.00"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, Decimal("10.00"))
+
+        # بررسی حفظ سوابق گردش انبار هنگام حذف محموله دارای گردش
+    def test_food_stock_with_movements_cannot_be_deleted(self):
+        FoodStockMovement.objects.create(
+            stock=self.stock,
+            movement_type=FoodStockMovement.MovementType.IN,
+            quantity=Decimal("2.00"),
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(
+            reverse("food-stock-detail", args=[self.stock.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.assertTrue(
+            FoodStock.objects.filter(id=self.stock.id).exists()
+        )
+        self.assertEqual(
+            FoodStockMovement.objects.filter(stock=self.stock).count(),
+            1,
+        )
+
+class FoodStockMovementConcurrencyTests(TransactionTestCase):
+
+    def setUp(self):
+        self.food = Food.objects.create(
+            name="Concurrent Milk",
+            category="Dairy",
+            unit=Food.Unit.LITER,
+        )
+
+        self.item = FoodItem.objects.create(
+            food=self.food,
+            minimum_quantity=Decimal("2.00"),
+        )
+
+        self.stock = FoodStock.objects.create(
+            item=self.item,
+            quantity=Decimal("10.00"),
+            expiration_date=timezone.now().date() + timedelta(days=10),
+        )
+
+        self.stock_id = self.stock.id
+        self.barrier = Barrier(2)
+
+    # بررسی جلوگیری از خروج هم‌زمان بیش از موجودی محموله
+    def perform_stock_out(self):
+        close_old_connections()
+
+        try:
+            from django.db import connection
+            from rest_framework.test import APIClient
+
+            connection.ensure_connection()
+
+            client = APIClient()
+            client.force_authenticate(
+                user=User.objects.create_user(
+                    username=f"inventory_{__import__('threading').get_ident()}",
+                    password="TestPass123!",
+                    role=User.Role.INVENTORY,
+                )
+            )
+
+            self.barrier.wait(timeout=15)
+
+            response = client.post(
+                reverse("food-stock-movement-list"),
+                {
+                    "stock": self.stock_id,
+                    "movement_type": "OUT",
+                    "quantity": "7.00",
+                    "description": "Concurrent stock out",
+                },
+                format="json",
+            )
+
+            return response.status_code
+
+        finally:
+            close_old_connections()
+
+    # بررسی ثبت تنها یک گردش خروج موفق در درخواست‌های هم‌زمان
+    def test_concurrent_stock_out_does_not_exceed_available_quantity(self):
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(self.perform_stock_out)
+                for _ in range(2)
+            ]
+
+            results = [
+                future.result(timeout=30)
+                for future in futures
+            ]
+
+        self.stock.refresh_from_db()
+
+        self.assertEqual(
+            results.count(status.HTTP_201_CREATED),
+            1,
+        )
+
+        self.assertEqual(
+            results.count(status.HTTP_400_BAD_REQUEST),
+            1,
+        )
+
+        self.assertEqual(
+            self.stock.quantity,
+            Decimal("3.00"),
+        )
+
+        self.assertEqual(
+            FoodStockMovement.objects.filter(
+                stock=self.stock,
+                movement_type=FoodStockMovement.MovementType.OUT,
+            ).count(),
+            1,
+        )

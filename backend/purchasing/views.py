@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from .models import PurchaseRequest
 from .serializers import PurchaseRequestSerializer
 from users.permissions import IsManagerOrInventory
+from django.db import transaction
 
 class PurchaseRequestViewSet(viewsets.ModelViewSet):
     queryset = PurchaseRequest.objects.all().order_by("-created_at", "-id")
@@ -13,13 +14,16 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
     permission_classes = [IsManagerOrInventory]
 
     @action(detail=True, methods=["post"], url_path="approve")
+    @transaction.atomic
     def approve(self, request, pk=None):
         if request.user.role != "MANAGER":
             raise PermissionDenied(
                 "Only managers can approve purchase requests."
             )
 
-        purchase = self.get_object()
+        purchase = PurchaseRequest.objects.select_for_update().get(
+            pk=self.get_object().pk
+        )
 
         if purchase.status != PurchaseRequest.Status.PENDING:
             return Response(
@@ -35,13 +39,16 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
         )
 
     @action(detail=True, methods=["post"], url_path="reject")
+    @transaction.atomic
     def reject(self, request, pk=None):
         if request.user.role != "MANAGER":
             raise PermissionDenied(
                 "Only managers can reject purchase requests."
             )
 
-        purchase = self.get_object()
+        purchase = PurchaseRequest.objects.select_for_update().get(
+            pk=self.get_object().pk
+        )
 
         if purchase.status != PurchaseRequest.Status.PENDING:
             return Response(
@@ -50,7 +57,7 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
             )
 
         purchase.status = PurchaseRequest.Status.REJECTED
-        purchase.save()
+        purchase.save(update_fields=["status"])
 
         return Response(
             PurchaseRequestSerializer(purchase).data,
@@ -79,14 +86,18 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK,
         )
 
+    @transaction.atomic
     def perform_update(self, serializer):
-        purchase = self.get_object()
+        purchase = PurchaseRequest.objects.select_for_update().get(
+            pk=serializer.instance.pk
+        )
 
         if purchase.status != PurchaseRequest.Status.PENDING:
             raise PermissionDenied(
                 "Only pending purchase requests can be edited."
             )
 
+        serializer.instance = purchase
         serializer.save()
 
     def perform_destroy(self, instance):
@@ -96,5 +107,6 @@ class PurchaseRequestViewSet(viewsets.ModelViewSet):
         )
 
     # ثبت درخواست خرید به نام کاربر احراز هویت‌شده
+    @transaction.atomic
     def perform_create(self, serializer):
         serializer.save(requested_by=self.request.user)

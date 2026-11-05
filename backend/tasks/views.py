@@ -6,6 +6,7 @@ from rest_framework.permissions import BasePermission
 
 from .models import Task
 from .serializers import TaskSerializer
+from django.db import transaction
 
 class TaskPermission(BasePermission):
     """
@@ -73,6 +74,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         serializer.save(created_by=self.request.user)
 
+    @transaction.atomic
     def perform_update(self, serializer):
         task = self.get_object()
         user = self.request.user
@@ -154,6 +156,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         )
     
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def complete(self, request, pk=None):
         task = self.get_object()
 

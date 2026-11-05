@@ -73,6 +73,14 @@ class FoodStockSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    def to_internal_value(self, data):
+        if self.instance is not None and "quantity" in data:
+            raise serializers.ValidationError({
+                "quantity": "Stock quantity can only be changed through stock movements."
+            })
+
+        return super().to_internal_value(data)
+
     class Meta:
         model = FoodStock
         fields = (

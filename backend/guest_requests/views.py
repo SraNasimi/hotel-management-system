@@ -11,6 +11,7 @@ from rest_framework.response import Response
 
 from .models import GuestRequest
 from .serializers import GuestRequestSerializer
+from django.db import transaction
 
 
 class GuestRequestPermission(BasePermission):
@@ -93,9 +94,13 @@ class GuestRequestViewSet(
 
         return queryset.none()
 
+    @transaction.atomic
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
         guest_request = self.get_object()
+        guest_request = GuestRequest.objects.select_for_update().get(
+            pk=guest_request.pk
+        )
         role = getattr(request.user, "role", None)
 
         if guest_request.status != GuestRequest.Status.PENDING:

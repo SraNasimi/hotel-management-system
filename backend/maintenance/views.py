@@ -15,6 +15,7 @@ from notifications.models import Notification
 
 from hotel_timeline.utils import create_timeline_event
 from hotel_timeline.models import TimelineEvent
+from rooms.services import refresh_room_status
 
 
 class MaintenanceTicketPermission(BasePermission):
@@ -191,4 +192,7 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
                 "Closed maintenance tickets cannot be deleted."
             )
 
-        instance.delete()
+        with transaction.atomic():
+            room = instance.room
+            instance.delete()
+            refresh_room_status(room)

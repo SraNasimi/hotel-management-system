@@ -344,8 +344,8 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK,
         )
     
-    # فقط مدیر می‌تواند وظایف نظافت را حذف کند
-    # وظایف تکمیل‌شده قابل حذف نیستند
+    # حذف وظیفه نظافت توسط مدیر و به‌روزرسانی وضعیت اتاق
+    @transaction.atomic
     def perform_destroy(self, instance):
         if self.request.user.role != "MANAGER":
             raise PermissionDenied(
@@ -357,4 +357,10 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
                 "Completed housekeeping tasks cannot be deleted."
             )
 
+        room = instance.room
+
         instance.delete()
+
+        # محاسبه مجدد وضعیت اتاق پس از حذف وظیفه نظافت
+        from rooms.services import refresh_room_status
+        refresh_room_status(room)

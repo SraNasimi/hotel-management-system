@@ -249,3 +249,129 @@ class GuestAPITests(APITestCase):
         self.assertEqual(guest.national_id, "")
         self.assertEqual(guest.nationality, "")
         self.assertEqual(guest.notes, "")
+
+        # بررسی اینکه نقش‌های غیرمجاز نمی‌توانند مهمان ایجاد کنند
+    def test_unauthorized_roles_cannot_create_guest(self):
+        unauthorized_roles = [
+            "HOUSEKEEPING",
+            "MAINTENANCE",
+            "INVENTORY",
+        ]
+
+        for role in unauthorized_roles:
+            with self.subTest(role=role):
+                user = User.objects.create_user(
+                    username=f"guest_{role.lower()}_create",
+                    password="TestPass123!",
+                    role=role,
+                )
+
+                self.client.force_authenticate(user=user)
+
+                response = self.client.post(
+                    self.list_url,
+                    {
+                        "first_name": "Test",
+                        "last_name": "Guest",
+                        "phone": "09123456780",
+                    },
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+        # بررسی اینکه نقش‌های غیرمجاز نمی‌توانند مهمان را ویرایش یا حذف کنند
+    def test_unauthorized_roles_cannot_update_or_delete_guest(self):
+        unauthorized_roles = [
+            "HOUSEKEEPING",
+            "MAINTENANCE",
+            "INVENTORY",
+        ]
+
+        for role in unauthorized_roles:
+            with self.subTest(role=role):
+                user = User.objects.create_user(
+                    username=f"guest_{role.lower()}_modify",
+                    password="TestPass123!",
+                    role=role,
+                )
+
+                self.client.force_authenticate(user=user)
+
+                update_response = self.client.patch(
+                    self.detail_url,
+                    {"phone": "09999999999"},
+                    format="json",
+                )
+
+                self.assertEqual(
+                    update_response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+                delete_response = self.client.delete(self.detail_url)
+
+                self.assertEqual(
+                    delete_response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+                self.guest.refresh_from_db()
+                self.assertEqual(self.guest.phone, "09123456789")
+                self.assertTrue(
+                    Guest.objects.filter(pk=self.guest.pk).exists()
+                )
+
+        # بررسی غیرقابل‌ویرایش بودن created_at از طریق API
+    def test_guest_created_at_is_read_only(self):
+        from django.utils import timezone
+        from datetime import timedelta
+
+        self.client.force_authenticate(user=self.manager)
+
+        fake_created_at = (
+            timezone.now() - timedelta(days=100)
+        ).isoformat()
+
+        create_response = self.client.post(
+            self.list_url,
+            {
+                "first_name": "Test",
+                "last_name": "Guest",
+                "phone": "09123456780",
+                "created_at": fake_created_at,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            create_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        guest = Guest.objects.get(phone="09123456780")
+
+        self.assertNotEqual(
+            guest.created_at.isoformat(),
+            fake_created_at,
+        )
+
+        original_created_at = guest.created_at
+
+        update_response = self.client.patch(
+            reverse("guest-detail", args=[guest.id]),
+            {"created_at": fake_created_at},
+            format="json",
+        )
+
+        self.assertEqual(
+            update_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        guest.refresh_from_db()
+
+        self.assertEqual(guest.created_at, original_created_at)

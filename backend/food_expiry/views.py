@@ -19,6 +19,8 @@ from .serializers import (
 )
 
 from users.permissions import IsManagerOrInventory
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework.exceptions import ValidationError as DRFValidationError
 
 
 class ManagerOrInventoryStockPermission(BasePermission):
@@ -82,6 +84,16 @@ class FoodStockViewSet(viewsets.ModelViewSet):
                 notification_type=Notification.NotificationType.LOW_STOCK,
             )
 
+    def perform_destroy(self, instance):
+        if instance.movements.exists():
+            from rest_framework.exceptions import ValidationError
+
+            raise ValidationError(
+                "Food stock with movement history cannot be deleted."
+            )
+
+        instance.delete()
+
 class FoodStockMovementViewSet(viewsets.ModelViewSet):
     queryset = FoodStockMovement.objects.select_related(
         "stock",
@@ -95,7 +107,10 @@ class FoodStockMovementViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def perform_create(self, serializer):
         movement = serializer.save()
-        movement.apply_movement(actor=self.request.user)
+        try:
+            movement.apply_movement(actor=self.request.user)
+        except DjangoValidationError as exc:
+            raise DRFValidationError({"quantity": exc.messages})
 
     def update(self, request, *args, **kwargs):
         from rest_framework.exceptions import MethodNotAllowed

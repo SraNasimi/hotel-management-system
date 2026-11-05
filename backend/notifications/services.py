@@ -54,15 +54,17 @@ def notify_managers_and_reception(title, message, notification_type):
         )
 
 
-# ارسال اعلان به یک کاربر مشخص
+# ارسال اعلان به یک کاربر مشخص و فعال
 def notify_user(title, message, notification_type, user):
+    if not user.is_active:
+        return
+
     Notification.objects.create(
         recipient=user,
         title=title,
         message=message,
         notification_type=notification_type,
     )
-
 
 # ارسال اعلان به مدیران و کارکنان فعال انبار
 def notify_managers_and_inventory(title, message, notification_type):

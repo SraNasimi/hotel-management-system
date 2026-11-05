@@ -7,6 +7,7 @@ class InventoryItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = InventoryItem
         fields = "__all__"
+        read_only_fields = ("quantity",)
 
 
 class StockMovementSerializer(serializers.ModelSerializer):

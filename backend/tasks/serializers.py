@@ -12,6 +12,7 @@ class TaskSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = [
             "created_by",
+            "completed_at",
             "room_number",
             "asset_name",
             "skill_name",

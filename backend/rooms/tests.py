@@ -326,6 +326,43 @@ class RoomAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
+        # بررسی می‌کند که کارکنان خانه‌داری، تعمیرات و انبار اجازه ویرایش یا حذف اتاق‌ها را ندارند.
+    def test_restricted_roles_cannot_update_or_delete_rooms(self):
+        restricted_users = [
+            self.housekeeping,
+            self.maintenance,
+            self.inventory,
+        ]
+
+        detail_url = reverse("room-detail", args=[self.room.id])
+
+        for user in restricted_users:
+            self.client.force_authenticate(user=user)
+
+            update_response = self.client.patch(
+                detail_url,
+                {"number": "999"},
+                format="json",
+            )
+
+            self.assertEqual(
+                update_response.status_code,
+                status.HTTP_403_FORBIDDEN,
+            )
+
+            self.room.refresh_from_db()
+            self.assertEqual(self.room.number, "101")
+
+            delete_response = self.client.delete(detail_url)
+
+            self.assertEqual(
+                delete_response.status_code,
+                status.HTTP_403_FORBIDDEN,
+            )
+
+            self.assertTrue(
+                Room.objects.filter(pk=self.room.pk).exists()
+            )
 
 # =========================================================
 # تست‌های سرویس محاسبه وضعیت اتاق

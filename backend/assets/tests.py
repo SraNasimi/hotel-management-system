@@ -232,6 +232,37 @@ class AssetAPITests(TestCase):
             ).exists()
         )
 
+        # بررسی بازگشت ساخت دارایی در صورت شکست ثبت تاریخچه
+    def test_asset_creation_rolls_back_if_history_creation_fails(self):
+        self.client.force_authenticate(self.manager)
+
+        with patch(
+            "assets.views.AssetHistory.save",
+            side_effect=Exception("History creation failed"),
+        ):
+            with self.assertRaises(Exception):
+                self.client.post(
+                    self.assets_url,
+                    {
+                        "code": "TV-ROLLBACK",
+                        "name": "Rollback TV",
+                        "asset_type": Asset.AssetType.TV,
+                        "room": self.room.pk,
+                    },
+                    format="json",
+                )
+
+        self.assertFalse(
+            Asset.objects.filter(code="TV-ROLLBACK").exists()
+        )
+
+        self.assertFalse(
+            AssetHistory.objects.filter(
+                asset__code="TV-ROLLBACK",
+                action="CREATED",
+            ).exists()
+        )
+
     # بررسی جلوگیری از ثبت کد تکراری
     def test_manager_cannot_create_duplicate_asset_code(self):
         self.client.force_authenticate(self.manager)
@@ -357,6 +388,36 @@ class AssetAPITests(TestCase):
         self.assertEqual(response.status_code, 204)
         self.assertFalse(Asset.objects.filter(pk=self.asset.pk).exists())
 
+        # بررسی به‌روزرسانی وضعیت اتاق پس از حذف دارایی بازنشسته
+    def test_deleting_retired_asset_refreshes_room_status(self):
+        self.asset.status = Asset.Status.UNDER_MAINTENANCE
+        self.asset.save()
+
+        # بازنشسته کردن دارایی برای امکان حذف آن
+        self.asset.status = Asset.Status.RETIRED
+        self.asset.save()
+
+        self.room.status = Room.RoomStatus.MAINTENANCE
+        self.room.save(update_fields=["status"])
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.delete(
+            reverse("asset-detail", args=[self.asset.pk])
+        )
+
+        self.assertEqual(response.status_code, 204)
+
+        self.room.refresh_from_db()
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.AVAILABLE,
+        )
+
+        self.assertFalse(
+            Asset.objects.filter(pk=self.asset.pk).exists()
+        )
+
     # بررسی مشاهده تاریخچه توسط مدیر
     def test_manager_can_list_asset_history(self):
         self.client.force_authenticate(self.manager)
@@ -373,7 +434,26 @@ class AssetAPITests(TestCase):
         )
         self.assertEqual(response.status_code, 405)
 
-        # بررسی جلوگیری از جابه‌جایی دارایی دارای تیکت تعمیر باز
+    # بررسی جلوگیری از ثبت تاریخچه دارایی با نام کاربر جعلی
+    def test_asset_history_cannot_be_created_through_api(self):
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.post(
+            self.history_url,
+            {
+                "asset": self.asset.pk,
+                "action": "MANUAL",
+                "performed_by": self.reception.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            405,
+        )
+
+    # بررسی جلوگیری از جابه‌جایی دارایی دارای تیکت تعمیر باز
     def test_asset_with_open_ticket_cannot_be_moved(self):
         new_room = Room.objects.create(
             number="203",
@@ -489,6 +569,98 @@ class AssetAPITests(TestCase):
                 action="MOVED",
                 from_room=self.room,
                 to_room=new_room,
+            ).exists()
+        )
+
+        # بررسی ایجاد خودکار تیکت تعمیر هنگام تغییر وضعیت دارایی
+    def test_setting_asset_under_maintenance_creates_ticket(self):
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.patch(
+            reverse("asset-detail", args=[self.asset.pk]),
+            {"status": Asset.Status.UNDER_MAINTENANCE},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        ticket = MaintenanceTicket.objects.get(asset=self.asset)
+
+        self.assertEqual(ticket.room, self.room)
+        self.assertEqual(ticket.reported_by, self.manager)
+        self.assertEqual(ticket.status, MaintenanceTicket.Status.OPEN)
+
+        # بررسی جلوگیری از ایجاد تیکت تعمیر تکراری برای دارایی دارای تیکت فعال
+    def test_setting_asset_under_maintenance_does_not_create_duplicate_ticket(self):
+        existing_ticket = MaintenanceTicket.objects.create(
+            room=self.room,
+            asset=self.asset,
+            title="Existing repair",
+            description="Repair already in progress.",
+            reported_by=self.manager,
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.patch(
+            reverse("asset-detail", args=[self.asset.pk]),
+            {"status": Asset.Status.UNDER_MAINTENANCE},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(
+            MaintenanceTicket.objects.filter(
+                asset=self.asset,
+                status__in=[
+                    MaintenanceTicket.Status.OPEN,
+                    MaintenanceTicket.Status.IN_PROGRESS,
+                ],
+            ).count(),
+            1,
+        )
+
+        self.assertTrue(
+            MaintenanceTicket.objects.filter(
+                pk=existing_ticket.pk
+            ).exists()
+        )
+
+        # بررسی بازگشت تغییر وضعیت دارایی در صورت شکست ایجاد تیکت تعمیر
+    def test_asset_status_rolls_back_if_maintenance_ticket_creation_fails(self):
+        self.client.force_authenticate(self.manager)
+
+        with patch(
+            "assets.views.MaintenanceTicket.save",
+            side_effect=Exception("Ticket creation failed"),
+        ):
+            with self.assertRaises(Exception):
+                self.client.patch(
+                    reverse("asset-detail", args=[self.asset.pk]),
+                    {"status": Asset.Status.UNDER_MAINTENANCE},
+                    format="json",
+                )
+
+        self.asset.refresh_from_db()
+
+        self.assertEqual(self.asset.status, Asset.Status.ACTIVE)
+
+        self.assertFalse(
+            MaintenanceTicket.objects.filter(
+                asset=self.asset,
+                status__in=[
+                    MaintenanceTicket.Status.OPEN,
+                    MaintenanceTicket.Status.IN_PROGRESS,
+                ],
+            ).exists()
+        )
+
+        self.assertFalse(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="STATUS_CHANGED",
             ).exists()
         )
 
@@ -882,6 +1054,32 @@ class PreventiveMaintenanceAPITests(TestCase):
             ).exists()
         )
 
+        # بررسی جلوگیری از جعل هویت ثبت‌کننده سرویس
+    def test_record_service_uses_authenticated_user_as_performed_by(self):
+        self.client.force_authenticate(self.maintenance)
+
+        response = self.client.post(
+            reverse(
+                "preventive-maintenance-plan-record-service",
+                args=[self.plan.pk],
+            ),
+            {
+                "description": "Filter replacement",
+                "cost": "500",
+                "performed_by": self.manager.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        record = PreventiveMaintenanceRecord.objects.get(
+            plan=self.plan
+        )
+
+        self.assertEqual(record.performed_by, self.maintenance)
+        self.assertNotEqual(record.performed_by, self.manager)
+
     # بررسی جلوگیری از ثبت سرویس تکراری برای یک برنامه در همان روز
     def test_record_service_cannot_be_registered_twice_in_one_day(self):
         self.client.force_authenticate(self.manager)
@@ -1145,4 +1343,63 @@ class PreventiveMaintenanceAPITests(TestCase):
         self.assertEqual(
             self.plan.next_due_date,
             original_next_due_date,
+        )
+
+        # بررسی جلوگیری از جعل هویت ایجادکننده برنامه سرویس
+    def test_plan_uses_authenticated_user_as_created_by(self):
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.post(
+            self.plans_url,
+            {
+                "asset": self.asset.pk,
+                "title": "Quarterly service",
+                "interval_days": 90,
+                "next_due_date": (
+                    timezone.localdate() + timedelta(days=90)
+                ).isoformat(),
+                "created_by": self.reception.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        plan = PreventiveMaintenancePlan.objects.get(
+            title="Quarterly service"
+        )
+
+        self.assertEqual(plan.created_by, self.manager)
+        self.assertNotEqual(plan.created_by, self.reception)
+
+        # بررسی جلوگیری از تخصیص برنامه سرویس به کارمند تعمیرات غیرفعال
+    def test_plan_rejects_inactive_maintenance_assignee(self):
+        inactive_employee = User.objects.create_user(
+            username="inactive_maintenance",
+            password="TestPass123!",
+            role=User.Role.MAINTENANCE,
+            is_active=False,
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.post(
+            self.plans_url,
+            {
+                "asset": self.asset.pk,
+                "title": "Inactive employee plan",
+                "interval_days": 30,
+                "next_due_date": (
+                    timezone.localdate() + timedelta(days=30)
+                ).isoformat(),
+                "assigned_to": inactive_employee.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(
+            PreventiveMaintenancePlan.objects.filter(
+                title="Inactive employee plan"
+            ).exists()
         )

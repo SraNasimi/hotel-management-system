@@ -559,7 +559,7 @@ class PurchaseRequestAPITests(TestCase):
         )
         self.assertTrue(
             PurchaseRequest.objects.filter(pk=self.purchase.pk).exists()
-        ) 
+        )
 
     # بررسی جلوگیری از حذف درخواست خرید تأییدشده
     def test_approved_purchase_cannot_be_deleted(self):
@@ -799,6 +799,42 @@ class PurchaseRequestAPITests(TestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
+
+     # بررسی بازگشت ثبت درخواست خرید در صورت شکست ارسال اعلان
+    @patch(
+        "purchasing.models.notify_managers",
+        side_effect=RuntimeError("Notification error"),
+    )
+    def test_create_purchase_rolls_back_if_notification_fails(
+        self,
+        mock_notify,
+    ):
+        self.client.force_authenticate(user=self.inventory_user)
+        self.client.raise_request_exception = False
+
+        previous_count = PurchaseRequest.objects.count()
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "item": self.item.id,
+                "quantity": "7.00",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+        self.assertEqual(
+            PurchaseRequest.objects.count(),
+            previous_count,
+        )
+
+        mock_notify.assert_called_once()
+
 class PurchaseCompletionConcurrencyTests(TransactionTestCase):
 
     def setUp(self):
@@ -879,3 +915,176 @@ class PurchaseCompletionConcurrencyTests(TransactionTestCase):
             ).count(),
             1,
         )
+
+class PurchaseApprovalRejectionConcurrencyTests(TransactionTestCase):
+
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="concurrent_manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
+        self.inventory_user = User.objects.create_user(
+            username="concurrent_inventory",
+            password="TestPass123!",
+            role=User.Role.INVENTORY,
+        )
+
+        self.item = InventoryItem.objects.create(
+            name="Concurrent Shampoo",
+            category="Cleaning",
+            quantity=Decimal("10.00"),
+            minimum_quantity=Decimal("2.00"),
+            unit=InventoryItem.Unit.PIECE,
+            unit_price=100,
+        )
+
+        self.purchase = PurchaseRequest.objects.create(
+            item=self.item,
+            quantity=Decimal("5.00"),
+            requested_by=self.inventory_user,
+        )
+
+        self.approve_url = reverse(
+            "purchase-approve",
+            kwargs={"pk": self.purchase.pk},
+        )
+        self.reject_url = reverse(
+            "purchase-reject",
+            kwargs={"pk": self.purchase.pk},
+        )
+
+    # بررسی جلوگیری از تأیید و رد هم‌زمان یک درخواست خرید
+    def test_purchase_cannot_be_approved_and_rejected_concurrently(self):
+        barrier = Barrier(2)
+
+        manager_id = self.manager.pk
+
+        def send_request(url):
+            close_old_connections()
+
+            try:
+                manager = User.objects.get(pk=manager_id)
+
+                client = APIClient()
+                client.force_authenticate(user=manager)
+
+                barrier.wait(timeout=10)
+
+                response = client.post(url)
+
+                return response.status_code
+
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            approve_future = executor.submit(
+                send_request,
+                self.approve_url,
+            )
+            reject_future = executor.submit(
+                send_request,
+                self.reject_url,
+            )
+
+            approve_status = approve_future.result()
+            reject_status = reject_future.result()
+
+        self.assertCountEqual(
+            [approve_status, reject_status],
+            [
+                status.HTTP_200_OK,
+                status.HTTP_400_BAD_REQUEST,
+            ],
+        )
+
+        self.purchase.refresh_from_db()
+
+        self.assertIn(
+            self.purchase.status,
+            [
+                PurchaseRequest.Status.APPROVED,
+                PurchaseRequest.Status.REJECTED,
+            ],
+        )
+
+    # بررسی جلوگیری از ویرایش درخواست پس از تأیید هم‌زمان آن
+    def test_concurrent_update_and_approval_preserve_consistent_state(self):
+        barrier = Barrier(2)
+
+        manager_id = self.manager.pk
+        inventory_id = self.inventory_user.pk
+
+        def send_update():
+            close_old_connections()
+
+            try:
+                inventory = User.objects.get(pk=inventory_id)
+
+                client = APIClient()
+                client.force_authenticate(user=inventory)
+
+                barrier.wait(timeout=10)
+
+                return client.patch(
+                    reverse(
+                        "purchase-detail",
+                        kwargs={"pk": self.purchase.pk},
+                    ),
+                    {"quantity": "8.00"},
+                    format="json",
+                ).status_code
+
+            finally:
+                close_old_connections()
+
+        def send_approval():
+            close_old_connections()
+
+            try:
+                manager = User.objects.get(pk=manager_id)
+
+                client = APIClient()
+                client.force_authenticate(user=manager)
+
+                barrier.wait(timeout=10)
+
+                return client.post(self.approve_url).status_code
+
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            update_future = executor.submit(send_update)
+            approval_future = executor.submit(send_approval)
+
+            update_status = update_future.result(timeout=30)
+            approval_status = approval_future.result(timeout=30)
+
+        self.purchase.refresh_from_db()
+
+        self.assertEqual(
+            approval_status,
+            status.HTTP_200_OK,
+        )
+
+        self.assertIn(
+            update_status,
+            [
+                status.HTTP_200_OK,
+                status.HTTP_403_FORBIDDEN,
+            ],
+        )
+
+        self.assertEqual(
+            self.purchase.status,
+            PurchaseRequest.Status.APPROVED,
+        )
+
+        if update_status == status.HTTP_200_OK:
+            self.assertEqual(
+                self.purchase.quantity,
+                Decimal("8.00"),
+            )

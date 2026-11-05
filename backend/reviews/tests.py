@@ -137,6 +137,29 @@ class ReviewModelTests(TestCase):
         self.assertEqual(review.id, review_id)
         self.assertIsNone(review.room)
 
+        # بررسی بازگشت ذخیره Review در صورت شکست ایجاد رویداد Timeline
+    @patch("reviews.models.create_timeline_event")
+    def test_review_creation_rolls_back_if_timeline_event_fails(
+        self,
+        mock_create_timeline_event,
+    ):
+        mock_create_timeline_event.side_effect = Exception(
+            "Timeline failure"
+        )
+
+        initial_count = Review.objects.count()
+
+        with self.assertRaises(Exception):
+            Review.objects.create(
+                guest=self.guest,
+                reservation=self.reservation,
+                room=self.room,
+                rating=5,
+                comment="Excellent stay",
+            )
+
+        self.assertEqual(Review.objects.count(), initial_count)
+
 
 class ReviewAPITests(TestCase):
     def setUp(self):
@@ -335,6 +358,32 @@ class ReviewAPITests(TestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+
+        # بررسی رد عنوان Task با نوع داده نامعتبر
+    def test_create_task_rejects_non_string_title(self):
+        self.client.force_authenticate(user=self.reception)
+        self.client.raise_request_exception = False
+
+        invalid_titles = [None, 123, ["Invalid title"]]
+
+        for title in invalid_titles:
+            with self.subTest(title=title):
+                response = self.client.post(
+                    reverse(
+                        "review-create-task",
+                        args=[self.review.id],
+                    ),
+                    {
+                        "title": title,
+                        "assigned_to": self.housekeeping.id,
+                    },
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
 
     # بررسی ممنوع بودن ساخت Task بدون مسئول
     def test_create_task_requires_assignee(self):
@@ -554,6 +603,95 @@ class ReviewAPITests(TestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+
+        # بررسی رد توضیحات Task با نوع داده نامعتبر
+    def test_create_task_rejects_non_string_description(self):
+        self.client.force_authenticate(user=self.reception)
+        self.client.raise_request_exception = False
+
+        invalid_descriptions = [None, 123, ["Invalid description"]]
+
+        for description in invalid_descriptions:
+            with self.subTest(description=description):
+                response = self.client.post(
+                    reverse(
+                        "review-create-task",
+                        args=[self.review.id],
+                    ),
+                    {
+                        "title": "Test Task",
+                        "description": description,
+                        "assigned_to": self.housekeeping.id,
+                    },
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
+        # بررسی رد اولویت Task با نوع داده نامعتبر
+    def test_create_task_rejects_non_string_priority(self):
+        self.client.force_authenticate(user=self.reception)
+        self.client.raise_request_exception = False
+
+        invalid_priorities = [None, 123, ["HIGH"], {"priority": "HIGH"}]
+
+        for priority in invalid_priorities:
+            with self.subTest(priority=priority):
+                response = self.client.post(
+                    reverse(
+                        "review-create-task",
+                        args=[self.review.id],
+                    ),
+                    {
+                        "title": "Test Task",
+                        "assigned_to": self.housekeeping.id,
+                        "priority": priority,
+                    },
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
+        # بررسی رد شناسه‌های غیرعددی برای فیلدهای Task
+    def test_create_task_rejects_invalid_id_types(self):
+        self.client.force_authenticate(user=self.reception)
+        self.client.raise_request_exception = False
+
+        invalid_values = [
+            ["invalid"],
+            {"id": 1},
+        ]
+
+        fields = ["assigned_to", "asset", "skill"]
+
+        for field in fields:
+            for value in invalid_values:
+                with self.subTest(field=field, value=value):
+                    data = {
+                        "title": "Test Task",
+                        "assigned_to": self.housekeeping.id,
+                    }
+                    data[field] = value
+
+                    response = self.client.post(
+                        reverse(
+                            "review-create-task",
+                            args=[self.review.id],
+                        ),
+                        data,
+                        format="json",
+                    )
+
+                    self.assertEqual(
+                        response.status_code,
+                        status.HTTP_400_BAD_REQUEST,
+                    )
 
 class PublicReviewAPITests(TestCase):
     def setUp(self):

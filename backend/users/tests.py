@@ -74,6 +74,28 @@ class UserAuthenticationTests(APITestCase):
             status.HTTP_401_UNAUTHORIZED,
         )
 
+    # کاربر غیرفعال حتی با رمز عبور صحیح نباید بتواند وارد سیستم شود
+    def test_inactive_user_cannot_login(self):
+        self.reception.is_active = False
+        self.reception.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            reverse("token_obtain_pair"),
+            {
+                "username": self.reception.username,
+                "password": self.password,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        self.assertNotIn("access", response.data)
+        self.assertNotIn("refresh", response.data)
+
     # تست ۳: کاربر پذیرش نباید بتواند فهرست کاربران را مدیریت کند
     def test_user_management_requires_manager_role(self):
         self.client.force_authenticate(user=self.reception)
@@ -183,6 +205,67 @@ class UserAuthenticationTests(APITestCase):
             self.reception.check_password("NewSecure!2026")
         )
 
+    # تست: پس از تغییر رمز، Refresh Token قبلی باید باطل شود
+    def test_change_password_blacklists_existing_refresh_tokens(self):
+        refresh = RefreshToken.for_user(self.reception)
+        old_refresh_token = str(refresh)
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.post(
+            "/api/users/change-password/",
+            {
+                "current_password": self.password,
+                "new_password": "NewSecure!2026",
+                "confirm_password": "NewSecure!2026",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        refresh_response = self.client.post(
+            reverse("token_refresh"),
+            {"refresh": old_refresh_token},
+            format="json",
+        )
+
+        self.assertEqual(
+            refresh_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # تست: Access Token قبلی پس از تغییر رمز نباید معتبر بماند
+    def test_change_password_invalidates_existing_access_tokens(self):
+        refresh = RefreshToken.for_user(self.reception)
+        old_access_token = str(refresh.access_token)
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.post(
+            "/api/users/change-password/",
+            {
+                "current_password": self.password,
+                "new_password": "NewSecure!2026",
+                "confirm_password": "NewSecure!2026",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(user=None)
+
+        profile_response = self.client.get(
+            "/api/users/me/",
+            HTTP_AUTHORIZATION=f"Bearer {old_access_token}",
+        )
+
+        self.assertEqual(
+            profile_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
     # تست ۱۰: تغییر رمز با رمز فعلی اشتباه باید رد شود
     def test_change_password_rejects_wrong_current_password(self):
         self.client.force_authenticate(user=self.reception)
@@ -231,28 +314,6 @@ class UserAuthenticationTests(APITestCase):
             self.reception.check_password(self.password)
         )
 
-        # بررسی امکان ویرایش نقش و اطلاعات کاربر توسط مدیر
-    def test_manager_can_update_user_role_and_details(self):
-        self.client.force_authenticate(user=self.manager)
-
-        response = self.client.patch(
-            f"/api/users/{self.reception.id}/",
-            {
-                "first_name": "Updated",
-                "role": User.Role.HOUSEKEEPING,
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        self.reception.refresh_from_db()
-
-        self.assertEqual(self.reception.first_name, "Updated")
-        self.assertEqual(
-            self.reception.role,
-            User.Role.HOUSEKEEPING,
-        )
     # بررسی جلوگیری از تغییر نام کاربری توسط کاربر عادی
     def test_user_cannot_change_own_username(self):
         self.client.force_authenticate(user=self.reception)

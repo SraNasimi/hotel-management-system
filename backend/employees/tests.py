@@ -733,6 +733,54 @@ class EmployeeAPITests(TestCase):
 
         mock_timeline.assert_called_once()
 
+        # جلوگیری از ویرایش اطلاعات کارمند توسط کاربر غیرمدیر
+    def test_non_manager_cannot_update_employee(self):
+        employee = Employee.objects.create(
+            first_name="Ali",
+            last_name="Ahmadi",
+            phone="09120000000",
+            position="Receptionist",
+            role=User.Role.RECEPTION,
+        )
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.patch(
+            reverse("employee-detail", args=[employee.id]),
+            {"position": "Manager"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # جلوگیری از حذف کارمند توسط کاربر غیرمدیر
+    def test_non_manager_cannot_delete_employee(self):
+        employee = Employee.objects.create(
+            first_name="Ali",
+            last_name="Ahmadi",
+            phone="09120000000",
+            position="Receptionist",
+            role=User.Role.RECEPTION,
+        )
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.delete(
+            reverse("employee-detail", args=[employee.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertTrue(
+            Employee.objects.filter(id=employee.id).exists()
+        )
+
 
 class EmployeeActivationConcurrencyTests(TransactionTestCase):
 

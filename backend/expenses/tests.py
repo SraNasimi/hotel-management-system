@@ -246,16 +246,23 @@ class ExpenseAPITests(TestCase):
         self.expense.refresh_from_db()
         self.assertEqual(self.expense.title, "Updated Expense")
 
-    # بررسی امکان حذف هزینه توسط مدیر
-    def test_manager_can_delete_expense(self):
+    # بررسی جلوگیری از حذف هزینه حتی توسط مدیر
+    def test_manager_cannot_delete_expense(self):
         self.client.force_authenticate(user=self.manager)
+
+        expense_id = self.expense.id
+
         response = self.client.delete(
-            reverse("expense-detail", args=[self.expense.id])
+            reverse("expense-detail", args=[expense_id])
         )
 
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        self.assertFalse(
-            Expense.objects.filter(id=self.expense.id).exists()
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertTrue(
+            Expense.objects.filter(id=expense_id).exists()
         )
 
     # بررسی ممنوع بودن فهرست هزینه‌ها برای کاربر پذیرش

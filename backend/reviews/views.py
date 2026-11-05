@@ -210,8 +210,24 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
     def create_task(self, request, pk=None):
         review = self.get_object()
 
-        title = request.data.get("title", "").strip()
-        description = request.data.get("description", "").strip()
+        raw_title = request.data.get("title", "")
+
+        if not isinstance(raw_title, str):
+            return Response(
+                {"detail": "Task title must be a text value."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        title = raw_title.strip()
+        raw_description = request.data.get("description", "")
+
+        if not isinstance(raw_description, str):
+            return Response(
+                {"detail": "Task description must be a text value."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        description = raw_description.strip()
         assigned_to_id = request.data.get("assigned_to")
         asset_id = request.data.get("asset")
         skill_id = request.data.get("skill")
@@ -239,7 +255,7 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if priority not in valid_priorities:
+        if not isinstance(priority, str) or priority not in valid_priorities:
             return Response(
                 {"detail": "Invalid task priority."},
                 status=status.HTTP_400_BAD_REQUEST,

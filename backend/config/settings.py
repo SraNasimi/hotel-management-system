@@ -212,3 +212,7 @@ CORS_ALLOWED_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+
+SIMPLE_JWT = {
+    "CHECK_REVOKE_TOKEN": True,
+}

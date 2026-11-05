@@ -15,6 +15,11 @@ from rooms.models import Room
 from reservations.models import Reservation
 from housekeeping.models import HousekeepingTask
 from hotel_timeline.models import TimelineEvent
+from threading import Event, Thread
+from queue import Queue
+
+from django.db import close_old_connections, transaction
+from django.test import TransactionTestCase
 
 
 # ============================================================
@@ -1985,6 +1990,129 @@ class ReservationAPITests(APITestCase):
                 status__in=[
                     HousekeepingTask.Status.PENDING,
                     HousekeepingTask.Status.IN_PROGRESS,
+                ],
+            ).count(),
+            1,
+        )
+
+class ReservationConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        self.guest = Guest.objects.create(
+            first_name="Concurrency",
+            last_name="Test",
+            phone="09120000000",
+        )
+
+        self.room = Room.objects.create(
+            number="999",
+            floor=9,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=500000,
+            status=Room.RoomStatus.AVAILABLE,
+        )
+
+        self.today = date.today()
+
+    def test_room_lock_prevents_concurrent_overlapping_reservations(self):
+        room_locked = Event()
+        release_first = Event()
+        second_started = Event()
+        results = Queue()
+
+        def first_request():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    room = Room.objects.select_for_update().get(
+                        pk=self.room.pk
+                    )
+
+                    room_locked.set()
+
+                    if not release_first.wait(timeout=10):
+                        raise TimeoutError("First request timed out.")
+
+                    reservation = Reservation(
+                        guest=self.guest,
+                        room=room,
+                        check_in=self.today + timedelta(days=1),
+                        check_out=self.today + timedelta(days=3),
+                        number_of_guests=1,
+                    )
+                    reservation.full_clean()
+                    reservation.save()
+
+                results.put("first_created")
+            except Exception as error:
+                results.put(error)
+            finally:
+                connections = close_old_connections()
+
+        def second_request():
+            close_old_connections()
+            try:
+                if not room_locked.wait(timeout=10):
+                    raise TimeoutError("Room was not locked.")
+
+                with transaction.atomic():
+                    second_started.set()
+
+                    room = Room.objects.select_for_update().get(
+                        pk=self.room.pk
+                    )
+
+                    reservation = Reservation(
+                        guest=self.guest,
+                        room=room,
+                        check_in=self.today + timedelta(days=2),
+                        check_out=self.today + timedelta(days=4),
+                        number_of_guests=1,
+                    )
+
+                    try:
+                        reservation.full_clean()
+                    except DjangoValidationError:
+                        results.put("overlap_rejected")
+                    else:
+                        reservation.save()
+                        results.put("second_created")
+
+            except Exception as error:
+                results.put(error)
+            finally:
+                close_old_connections()
+
+        first = Thread(target=first_request)
+        second = Thread(target=second_request)
+
+        first.start()
+        second.start()
+
+        try:
+            self.assertTrue(room_locked.wait(timeout=10))
+            self.assertTrue(second_started.wait(timeout=10))
+        finally:
+            release_first.set()
+
+        first.join(timeout=15)
+        second.join(timeout=15)
+
+        self.assertFalse(first.is_alive())
+        self.assertFalse(second.is_alive())
+
+        outcomes = [results.get(timeout=2), results.get(timeout=2)]
+
+        self.assertIn("first_created", outcomes)
+        self.assertIn("overlap_rejected", outcomes)
+
+        self.assertEqual(
+            Reservation.objects.filter(
+                room=self.room,
+                status__in=[
+                    Reservation.Status.PENDING,
+                    Reservation.Status.CONFIRMED,
+                    Reservation.Status.CHECKED_IN,
                 ],
             ).count(),
             1,

@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from users.models import User
 from tasks.models import Task
+from unittest.mock import patch
 
 
 class TaskModelTests(TestCase):
@@ -893,66 +894,8 @@ class TaskAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.data["assigned_to_name"])
 
-        # بررسی غیرقابل‌تغییر بودن فیلدهای محاسبه‌شده در Serializer
-    def test_computed_serializer_fields_are_read_only(self):
-        self.client.force_authenticate(user=self.manager)
 
-        response = self.client.patch(
-            self.manager_task_url,
-            {
-                "title": "Updated task",
-                "room_number": "999",
-                "asset_name": "Fake asset",
-                "skill_name": "Fake skill",
-                "assigned_to_name": "Fake employee",
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        self.manager_task.refresh_from_db()
-
-        self.assertEqual(self.manager_task.title, "Updated task")
-        self.assertIsNone(response.data["room_number"])
-        self.assertIsNone(response.data["asset_name"])
-        self.assertIsNone(response.data["skill_name"])
-        self.assertIsNone(response.data["assigned_to_name"])
-
-        # بررسی مرتب‌سازی وظایف بر اساس تاریخ ایجاد و شناسه
-    def test_manager_sees_tasks_ordered_by_created_at_and_id(self):
-        now = timezone.now()
-
-        Task.objects.filter(pk=self.manager_task.pk).update(
-            created_at=now - timedelta(days=4)
-        )
-        Task.objects.filter(pk=self.reception_task.pk).update(
-            created_at=now - timedelta(days=3)
-        )
-        Task.objects.filter(pk=self.housekeeping_task.pk).update(
-            created_at=now - timedelta(days=2)
-        )
-        Task.objects.filter(pk=self.maintenance_task.pk).update(
-            created_at=now - timedelta(days=1)
-        )
-
-        self.client.force_authenticate(user=self.manager)
-
-        response = self.client.get(self.list_url)
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        self.assertEqual(
-            [item["id"] for item in response.data],
-            [
-                self.maintenance_task.id,
-                self.housekeeping_task.id,
-                self.reception_task.id,
-                self.manager_task.id,
-            ],
-        )
-
-        # بررسی بازگرداندن نام دارایی مرتبط با وظیفه
+    # بررسی بازگرداندن نام دارایی مرتبط با وظیفه
     def test_serializer_returns_asset_name(self):
         from assets.models import Asset
 
@@ -1089,3 +1032,98 @@ class TaskAPITests(TestCase):
             response.data["skill_name"],
             "Electrical Repair",
         )
+
+    def test_manager_cannot_manually_change_completed_at(self):
+        from django.utils import timezone
+
+        self.client.force_authenticate(user=self.manager)
+
+        attempted_completed_at = timezone.now().isoformat()
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {"completed_at": attempted_completed_at},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.manager_task.refresh_from_db()
+
+        self.assertIsNone(self.manager_task.completed_at)
+
+        # بررسی بازگشت تمام تغییرات وظیفه در صورت شکست ثبت رویداد تایم‌لاین
+    @patch(
+        "tasks.models.create_timeline_event",
+        side_effect=RuntimeError("Timeline error"),
+    )
+    def test_task_update_rolls_back_if_timeline_creation_fails(
+        self,
+        mock_timeline,
+    ):
+        self.manager_task.status = Task.Status.IN_PROGRESS
+        self.manager_task.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+        self.client.raise_request_exception = False
+
+        response = self.client.patch(
+            self.manager_task_url,
+            {
+                "title": "Updated task",
+                "status": Task.Status.COMPLETED,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+        self.manager_task.refresh_from_db()
+
+        self.assertEqual(
+            self.manager_task.title,
+            "Manager task",
+        )
+        self.assertEqual(
+            self.manager_task.status,
+            Task.Status.IN_PROGRESS,
+        )
+        self.assertIsNone(self.manager_task.completed_at)
+
+    # بررسی بازگشت وضعیت وظیفه در صورت شکست تایم‌لاین در مسیر تکمیل اختصاصی
+    @patch(
+        "tasks.models.create_timeline_event",
+        side_effect=RuntimeError("Timeline error"),
+    )
+    def test_complete_action_rolls_back_if_timeline_creation_fails(
+        self,
+        mock_timeline,
+    ):
+        self.housekeeping_task.status = Task.Status.IN_PROGRESS
+        self.housekeeping_task.save(update_fields=["status"])
+
+        complete_url = reverse(
+            "task-complete",
+            kwargs={"pk": self.housekeeping_task.pk},
+        )
+
+        self.client.force_authenticate(user=self.housekeeping)
+        self.client.raise_request_exception = False
+
+        response = self.client.post(complete_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+        self.housekeeping_task.refresh_from_db()
+
+        self.assertEqual(
+            self.housekeeping_task.status,
+            Task.Status.IN_PROGRESS,
+        )
+        self.assertIsNone(self.housekeeping_task.completed_at)

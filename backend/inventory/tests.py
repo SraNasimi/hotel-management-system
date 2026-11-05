@@ -366,6 +366,21 @@ class InventoryItemAPITests(TestCase):
             item_ids.index(older_item.id),
         )
 
+        # بررسی جلوگیری از تغییر مستقیم موجودی کالا از طریق API
+    def test_manager_cannot_manually_change_item_quantity(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"quantity": "999.00"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quantity, Decimal("30.00"))
+
 
 class StockMovementAPITests(TestCase):
     def setUp(self):

@@ -7,6 +7,7 @@ from rest_framework import status
 from users.models import User
 from .models import TimelineEvent
 from .utils import create_timeline_event
+from rest_framework_simplejwt.tokens import RefreshToken
 
 
 class TimelineEventModelTests(TestCase):
@@ -447,3 +448,56 @@ class TimelineEventAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data["results"]), 10)
         self.assertEqual(response.data["count"], 12)
+
+        # تست جلوگیری از دسترسی مدیر غیرفعال با احراز هویت واقعی JWT
+    def test_inactive_manager_cannot_list_timeline_events(self):
+        # ابتدا توکن معتبر برای مدیر فعال ایجاد می‌شود
+        refresh = RefreshToken.for_user(self.manager)
+        access_token = str(refresh.access_token)
+
+        # سپس حساب مدیر غیرفعال می‌شود
+        self.manager.is_active = False
+        self.manager.save()
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {access_token}"
+        )
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # تست مدیریت شماره صفحه نامعتبر در فهرست رویدادها
+    def test_invalid_page_number_returns_bad_request(self):
+        self.client.force_authenticate(user=self.manager)
+        self.client.raise_request_exception = False
+
+        invalid_pages = ["invalid", "-1"]
+
+        for page in invalid_pages:
+            with self.subTest(page=page):
+                response = self.client.get(
+                    self.list_url,
+                    {"page": page},
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_404_NOT_FOUND,
+                )
+
+        # تست پاسخ مناسب برای شناسه رویداد ناموجود
+    def test_manager_cannot_retrieve_nonexistent_event(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(
+            f"{self.list_url}999999/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )

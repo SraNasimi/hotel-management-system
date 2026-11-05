@@ -4,6 +4,10 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import User, MaintenanceSkill
+from rest_framework_simplejwt.token_blacklist.models import (
+    OutstandingToken,
+    BlacklistedToken,
+)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -106,8 +110,14 @@ class ChangePasswordSerializer(serializers.Serializer):
 
     def save(self, **kwargs):
         user = self.context["request"].user
+
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
+
+        outstanding_tokens = OutstandingToken.objects.filter(user=user)
+
+        for token in outstanding_tokens:
+            BlacklistedToken.objects.get_or_create(token=token)
 
         return user
 

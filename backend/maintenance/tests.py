@@ -320,7 +320,25 @@ class MaintenanceTicketAPITests(TestCase):
             1,
         )
 
-        # بررسی ثبت مدیر ایجادکننده تیکت در تاریخچه هتل
+        # بررسی جلوگیری از تغییر دستی وضعیت تیکت توسط مدیر
+    def test_manager_cannot_manually_change_ticket_status(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"status": "CLOSED"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.ticket.refresh_from_db()
+        self.assertEqual(
+            self.ticket.status,
+            MaintenanceTicket.Status.OPEN,
+        )
+
+    # بررسی ثبت مدیر ایجادکننده تیکت در تاریخچه هتل
     def test_manager_is_recorded_as_actor_when_creating_ticket(self):
         self.client.force_authenticate(user=self.manager)
 
@@ -506,6 +524,20 @@ class MaintenanceTicketAPITests(TestCase):
             MaintenanceTicket.objects.filter(pk=self.ticket.pk).exists()
         )
 
+    def test_deleting_last_active_ticket_refreshes_room_status(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+
+        self.room.refresh_from_db()
+
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.AVAILABLE,
+        )
+
     # بررسی جلوگیری از تغییر تیکت توسط کارمند تعمیرات
     def test_maintenance_employee_cannot_update_ticket(self):
         self.client.force_authenticate(user=self.tech)
@@ -611,3 +643,25 @@ class MaintenanceTicketAPITests(TestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+
+        # بررسی ثبت خودکار مدیر به‌عنوان گزارش‌دهنده تیکت
+    def test_manager_cannot_set_another_reporter_when_creating_ticket(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "room": self.other_room.id,
+                "title": "Reporter Test",
+                "description": "Testing reported_by protection.",
+                "reported_by": self.reception.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        ticket = MaintenanceTicket.objects.get(
+            title="Reporter Test"
+        )
+        self.assertEqual(ticket.reported_by, self.manager)

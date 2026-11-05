@@ -59,6 +59,7 @@ class AssetViewSet(viewsets.ModelViewSet):
     serializer_class = AssetSerializer
     permission_classes = [IsManagerOrMaintenanceReadOnly]
 
+    @transaction.atomic
     def perform_create(self, serializer):
         asset = serializer.save()
 
@@ -192,6 +193,7 @@ class AssetViewSet(viewsets.ModelViewSet):
         ):
             refresh_room_status(asset.room)
 
+    @transaction.atomic
     def perform_destroy(self, instance):
         if instance.status != Asset.Status.RETIRED:
             raise PermissionDenied(

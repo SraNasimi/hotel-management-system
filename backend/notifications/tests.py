@@ -191,6 +191,28 @@ class NotificationServiceTests(TestCase):
             self.maintenance,
         )
 
+        # بررسی ارسال نشدن اعلان به کاربر غیرفعال
+    def test_notify_user_does_not_notify_inactive_user(self):
+        inactive_user = User.objects.create_user(
+            username="inactive_maintenance",
+            password="TestPass123!",
+            role=User.Role.MAINTENANCE,
+            is_active=False,
+        )
+
+        notify_user(
+            "Personal alert",
+            "This is for an inactive user",
+            Notification.NotificationType.GENERAL,
+            inactive_user,
+        )
+
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=inactive_user,
+            ).exists()
+        )
+
     # بررسی ارسال نوتیفیکیشن به مدیران و کارکنان انبار
     def test_notify_managers_and_inventory(self):
         notify_managers_and_inventory(

@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from users.models import User
 from guests.models import Guest
@@ -17,6 +17,10 @@ from hotel_timeline.models import TimelineEvent
 from .models import GuestRequest
 from uuid import uuid4
 from rooms.qr import create_room_qr_token
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from django.test import TransactionTestCase
+from django.db import close_old_connections, connections
 
 
 class GuestRequestModelTests(TestCase):
@@ -201,6 +205,34 @@ class GuestRequestModelTests(TestCase):
 
         self.assertIsNotNone(guest_request.tracking_code)
         self.assertTrue(guest_request.tracking_code)
+
+        # در صورت شکست ثبت رویداد تایم‌لاین، تکمیل درخواست باید لغو شود.
+    @patch("guest_requests.models.create_timeline_event")
+    def test_complete_request_rolls_back_if_timeline_creation_fails(
+        self, mock_create_timeline
+    ):
+        mock_create_timeline.side_effect = Exception(
+            "Timeline creation failed"
+        )
+
+        guest_request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Test request",
+            status=GuestRequest.Status.IN_PROGRESS,
+        )
+
+        with self.assertRaises(Exception):
+            guest_request.complete_request(actor=self.manager)
+
+        guest_request.refresh_from_db()
+
+        self.assertEqual(
+            guest_request.status,
+            GuestRequest.Status.IN_PROGRESS,
+        )
+        self.assertIsNone(guest_request.completed_at)
 
 class GuestRequestAPITests(APITestCase):
     def setUp(self):
@@ -674,6 +706,112 @@ class GuestRequestAPITests(APITestCase):
         "DEFAULT_THROTTLE_RATES": {},
     }
 )
+
+class GuestRequestConcurrencyTests(TransactionTestCase):
+
+    def setUp(self):
+        self.housekeeping_1 = User.objects.create_user(
+            username="concurrent_housekeeping_1",
+            password="TestPass123!",
+            role=User.Role.HOUSEKEEPING,
+        )
+        self.housekeeping_2 = User.objects.create_user(
+            username="concurrent_housekeeping_2",
+            password="TestPass123!",
+            role=User.Role.HOUSEKEEPING,
+        )
+
+        self.guest = Guest.objects.create(
+            first_name="Sara",
+            last_name="Karimi",
+            phone="09111111111",
+        )
+
+        self.room = Room.objects.create(
+            number="704",
+            floor=7,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=500000,
+        )
+
+        self.guest_request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Concurrent cleaning request",
+        )
+
+        self.start_url = reverse(
+            "guest-request-detail",
+            args=[self.guest_request.pk],
+        ) + "start/"
+
+    # تست جلوگیری از تصاحب هم‌زمان یک درخواست توسط دو کارمند
+    def test_two_employees_cannot_claim_same_request_concurrently(self):
+        barrier = Barrier(2)
+
+        def start_request(user_id):
+            close_old_connections()
+
+            try:
+                user = User.objects.get(pk=user_id)
+
+                client = APIClient()
+                client.force_authenticate(user=user)
+
+                # هر دو درخواست قبل از شروع عملیات منتظر می‌مانند.
+                barrier.wait(timeout=15)
+
+                response = client.post(self.start_url)
+
+                return response.status_code
+
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            future_1 = executor.submit(
+                start_request,
+                self.housekeeping_1.pk,
+            )
+            future_2 = executor.submit(
+                start_request,
+                self.housekeeping_2.pk,
+            )
+
+            results = [
+                future_1.result(timeout=30),
+                future_2.result(timeout=30),
+            ]
+
+        # فقط یکی از دو کارمند باید بتواند درخواست را شروع کند.
+        self.assertEqual(
+            results.count(status.HTTP_200_OK),
+            1,
+        )
+
+        # درخواست دوم ممکن است پس از شروع درخواست اول، وضعیت ۴۰۰ یا ۴۰۴ بگیرد.
+        self.assertEqual(
+            results.count(400) + results.count(404),
+            1,
+        )
+
+        self.guest_request.refresh_from_db()
+
+        # درخواست باید در حال انجام و فقط به یکی از دو کارمند واگذار شده باشد.
+        self.assertEqual(
+            self.guest_request.status,
+            GuestRequest.Status.IN_PROGRESS,
+        )
+        self.assertIn(
+            self.guest_request.assigned_to_id,
+            [
+                self.housekeeping_1.pk,
+                self.housekeeping_2.pk,
+            ],
+        )
+
 class PublicGuestRequestAPITests(APITestCase):
     def setUp(self):
         self.guest = Guest.objects.create(

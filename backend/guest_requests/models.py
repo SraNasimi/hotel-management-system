@@ -1,7 +1,7 @@
 
 import secrets
 
-from django.db import models
+from django.db import models, transaction
 from guests.models import Guest
 from rooms.models import Room
 from users.models import User
@@ -137,6 +137,7 @@ class GuestRequest(models.Model):
                 notification_type=Notification.NotificationType.GENERAL,
             )
 
+    @transaction.atomic
     def complete_request(self, actor=None):
         from django.utils import timezone
         from django.core.exceptions import ValidationError

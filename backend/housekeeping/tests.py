@@ -738,7 +738,28 @@ class HousekeepingAPITests(APITestCase):
             ).exists()
         )
 
-        # بررسی بازگشت ایجاد وظیفه و اعلان در صورت خطا هنگام ثبت رویداد Timeline
+        # بررسی به‌روزرسانی وضعیت اتاق پس از حذف آخرین وظیفه فعال نظافت
+    def test_deleting_last_active_task_refreshes_room_status(self):
+        self.room.status = Room.RoomStatus.CLEANING
+        self.room.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+        self.room.refresh_from_db()
+
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.AVAILABLE,
+        )
+
+    # بررسی بازگشت ایجاد وظیفه و اعلان در صورت خطا هنگام ثبت رویداد Timeline
     def test_create_task_rolls_back_if_timeline_event_fails(self):
         from notifications.models import Notification
 
