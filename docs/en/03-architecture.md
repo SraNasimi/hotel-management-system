@@ -31,7 +31,7 @@ The overall architecture follows this workflow:
 | Database | PostgreSQL | Main configured database |
 | API communication | Fetch API | Through the `apiFetch` function |
 | JWT decoding in frontend | jwt-decode | Version 4 |
-| QR Code library | qrcode.react | Version 4.2.0 listed as a dependency; the complete guest workflow is not implemented |
+| QR Code generation and display | qrcode.react | Version 4.2.0; used in the room-specific QR feature |
 
 The backend versions listed above refer to the installed versions in the reviewed environment. They do not necessarily mean that every dependency version is pinned in the project's dependency files.
 
@@ -84,7 +84,7 @@ Important frontend components include:
 - `src/auth/`: Authentication-related functions
 - `src/lib/`: Utility functions and API communication
 - `src/components/Sidebar.tsx`: Sidebar navigation and access to system sections
-- `src/components/AuthGuard.tsx`: Initial authentication check for protected pages
+- `src/components/AuthGuard.tsx`: Initial authentication checks and token refresh handling for protected pages
 - `src/components/GlobalErrorProvider.tsx`: Global frontend error handling
 
 ### 3.4.1 API Communication
@@ -99,9 +99,11 @@ Its responsibilities include:
 4. Adding the `Authorization: Bearer` header when an access token is available.
 5. Sending requests using the Fetch API.
 6. Attempting to obtain a new access token through the refresh endpoint when a 401 response is received and a refresh token is available.
-7. Retrying the original request after a successful token refresh.
-8. Processing API errors and converting them into messages that can be handled by the frontend.
-9. Handling responses with no content and a 204 status code.
+7. Coordinating concurrent refresh attempts through a shared refresh request.
+8. Retrying the original request after a successful token refresh.
+9. Clearing stored authentication tokens if the refresh process fails, preventing subsequent requests from using invalid authentication credentials.
+10. Processing API errors and converting them into messages that can be handled by the frontend.
+11. Handling responses with no content and a 204 status code.
 
 The API base URL is read from the `NEXT_PUBLIC_API_URL` environment variable. If it is not configured, the frontend uses the current browser hostname with port 8000 and the `/api` prefix.
 
@@ -128,8 +130,15 @@ The general login process follows these steps:
 5. The frontend stores the access and refresh tokens in `localStorage`.
 6. Protected API requests are sent with the access token.
 7. If the access token expires, the frontend can use `/api/token/refresh/` to obtain a new access token.
+8. After a successful refresh, the original failed request is retried.
 
-During logout, the stored authentication tokens are removed from the browser.
+The current implementation uses refresh token rotation. After a refresh token is rotated, the previous token is added to the blacklist.
+
+In the current configuration, the Access Token lifetime is 15 minutes and the Refresh Token lifetime is one day.
+
+In addition, outstanding refresh tokens belonging to the user are invalidated when the password is changed.
+
+During logout, the frontend removes the stored authentication tokens and sends a logout request to the backend to invalidate the refresh token.
 
 ### 3.5.2 Backend Authentication Configuration
 
@@ -150,7 +159,8 @@ Access control is implemented at two levels:
 
 Important restrictions include:
 
-- Housekeeping staff can access their assigned tasks and requests related to their work. Room information is available in read-only mode, and staff cannot manually change room status.
+- Housekeeping staff can access tasks and activities related to their responsibilities. Room information is available in read-only mode, and staff cannot manually change room status.
+- Housekeeping duties are managed within the Housekeeping section rather than through an independent Tasks menu for this role.
 - Maintenance staff can access only their assigned maintenance tickets.
 - Maintenance staff can view, start, and resolve their assigned tickets.
 - Maintenance staff cannot create, edit, delete, or close maintenance tickets.
@@ -160,18 +170,23 @@ Hiding menus or buttons in the frontend is not sufficient for access control. Th
 
 ### 3.5.4 Guest Access and QR Code
 
-Guests do not have independent user accounts or a dedicated staff-system dashboard in the current version.
+Guests do not have independent accounts in the staff authentication system or a staff dashboard. However, the system provides a separate guest workflow based on room-specific QR Codes.
 
-The backend provides public API endpoints for guest request submission and review submission, including:
+The workflow includes the following features:
+
+- Each room has its own QR Code.
+- The QR Code is associated with its corresponding room and uses a signed-token mechanism to identify and validate that association.
+- Guests can scan the room's QR Code and access the guest interface without creating staff accounts.
+- Guests can submit service requests through the guest interface.
+- Guests can also submit reviews.
+- Submitted requests receive tracking codes that can be used to identify and track them.
+
+The related public backend endpoints include:
 
 - `/api/public-guest-requests/`
 - `/api/public-reviews/submit/`
 
-However, the existence of public APIs does not mean that the guest-facing interface or the complete QR Code workflow has been implemented.
-
-The `qrcode.react` library is included in the frontend dependencies, but the reviewed source does not contain a complete executable guest page or finalized room-specific QR Code workflow.
-
-Therefore, the room-specific QR Code feature and guest-facing interface must be considered not yet implemented in the current version. They should not be documented as completed features.
+These endpoints, together with the guest interface and QR Code mechanism, form the implemented guest workflow. However, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a review—and recording the corresponding evidence remain outstanding.
 
 ## 3.6 Database Configuration
 
@@ -205,11 +220,11 @@ The project configuration uses environment variables to manage application setti
 | `CORS_ALLOWED_ORIGINS` | Defines the origins allowed to make cross-origin requests |
 | `NEXT_PUBLIC_API_URL` | Defines the frontend API base URL |
 
+A backend sample configuration file named `.env.example` is included in the project. It lists the required variable names and non-sensitive example values.
+
 Sensitive values must be stored outside the source code and must not be committed to a public repository.
 
 In Next.js, variables prefixed with `NEXT_PUBLIC_` may be exposed to browser-side code. Therefore, passwords and confidential keys must not be stored in these variables.
-
-To complete the installation documentation, the required variables and non-sensitive example values should be listed in a sample configuration file such as `.env.example`.
 
 ## 3.8 Architectural Security Considerations
 
@@ -220,21 +235,25 @@ The following items should be evaluated during the final security review:
 - Cross-site scripting (XSS) risks and appropriate mitigation measures.
 - Prevention of authentication token and sensitive information exposure.
 - Application behavior when tokens expire or become invalid.
+- Refresh token rotation and refresh request handling.
 - Correct logout behavior and prevention of unauthorized access to protected pages.
 - Server-side permission enforcement for all user roles.
 - Security of public API endpoints.
-- Validation of the relationship between guest requests and their associated rooms if the QR Code workflow is implemented.
+- Validation of the signed QR Code token and the association between guest requests and their corresponding rooms.
+- Access restrictions and protection against invalid use of the public guest workflow.
 
-The frontend `AuthGuard` checks whether an access token exists in the browser and redirects the user to the login page when no token is found. This check alone does not prove that the token is valid or that the user is authorized to perform an operation. Final authentication and authorization checks are performed by the backend.
+The frontend `AuthGuard` manages access to protected pages. If an access token is unavailable but a refresh token exists, it can attempt to refresh the access token. If authentication cannot be restored, the user is redirected to the login page.
+
+However, frontend checks alone do not prove that a token is valid or that a user is authorized to perform an operation. Final authentication and authorization checks are performed by the backend.
 
 ## 3.9 Architecture and Design Diagrams
 
 The following diagrams are required to complete the system design documentation:
 
 - **System Architecture Diagram:** Shows the communication between the frontend, backend, and database.
-- **Use Case Diagram:** Shows how different user roles interact with the system.
+- **Use Case Diagram:** Shows how different user roles interact with the system, including the guest workflow.
 - **Entity Relationship Diagram (ERD):** Represents database entities and their relationships.
-- **Sequence Diagrams:** Describe the sequence of interactions in important workflows.
+- **Sequence Diagrams:** Describe the sequence of interactions in important workflows, such as login, reservations, guest request submission, and request tracking.
 - **Activity Diagrams:** Illustrate the steps and decisions within selected workflows.
 - **Deployment Diagram:** Represents the runtime components and deployment environment.
 
@@ -248,12 +267,14 @@ The frontend is developed using Next.js, React, and TypeScript. The backend is i
 
 The Django application structure, role management, API communication, and frontend page organization can be identified in the project source code.
 
-Items such as the complete guest QR Code workflow, final security review, architecture diagrams, and final verification of authentication behavior remain to be completed in subsequent stages.
+The room-specific QR Code workflow and guest interface have also been implemented. However, complete manual testing and evidence recording for this workflow, preparation of architecture diagrams, and final review of deployment and security settings remain outstanding.
 
 ---
 
-**Document version:** 1.1
+**Document Version:** 1.2
 
-**Document type:** System Architecture and Technology Stack
+**Last Updated:** 2026-11-06
+
+**Document Type:** System Architecture and Technologies
 
 **Project:** Hotel Management System

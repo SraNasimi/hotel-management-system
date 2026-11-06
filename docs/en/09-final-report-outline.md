@@ -58,7 +58,7 @@ The main system roles are:
 
 Each role must be described according to its actual implemented permissions and access restrictions.
 
-The Use Case diagram will be added when the system diagrams are completed.
+The Use Case diagram will be added after the system diagrams are completed.
 
 ## 9.5 Chapter 4: System Design
 
@@ -99,6 +99,7 @@ The main modules to be discussed include:
 - Reviews and feedback
 - Notifications
 - Hotel activity timeline
+- Guest requests through room-specific QR Codes
 
 All descriptions must reflect the actual source code and verified application behavior. Screenshots must be captured from the running application, with confidential information excluded.
 
@@ -116,16 +117,26 @@ All descriptions must reflect the actual source code and verified application be
 
 The currently documented testing evidence includes:
 
-- Backend automated test suite: 496 tests passed
-- Django system check: no issues reported
-- Frontend production build: successful
-- Manual testing of main workflows: reported as completed during project testing
+- Backend automated test suite: **774 tests passed**
+- Django system check using `python manage.py check`: no issues reported
+- Frontend production build using `npm run build`: successful
+- Authentication and session-management manual tests: the documented scenarios passed
+- Backend security review: 17 modules reviewed
+- Deployment configuration: must be reviewed against the target server, HTTPS, and production environment settings
 
-**Known issue:** After logging out, using the browser Back button may display the dashboard and an authentication error instead of redirecting the user to the login page. This issue must be fixed and retested before final delivery.
+The documented manual authentication tests include:
 
-Testing results must be presented with their environment, methodology, and supporting evidence. The automated test count alone does not prove that every manual workflow, security requirement, or production deployment scenario has been verified.
+- Rejection of login attempts with an incorrect username or password
+- Successful access-token refresh when the access token is removed and the refresh token remains valid
+- Remaining on the login page after logout and browser Back navigation
+- Removal of both access and refresh tokens after logout
+- Redirection to the login page when directly accessing the dashboard after logout
 
-Tests that have not been executed must not be reported as successful.
+The guest QR Code workflow and the Active/History categorization in the Purchasing module have been implemented. However, end-to-end manual test evidence for these workflows must still be recorded before final delivery.
+
+**Testing limitation:** Successful automated tests and completed reviews do not, by themselves, verify every manual workflow, every security requirement, or system behavior in the actual deployment environment. Deployment-related security settings must be reviewed according to the target environment. Local development warnings should not be silenced through unnecessary configuration changes without considering the production server requirements.
+
+Testing results must be presented with their environment, methodology, and supporting evidence. Tests that have not been executed must not be reported as successful.
 
 ## 9.8 Chapter 7: Conclusion and Future Work
 
@@ -134,15 +145,17 @@ Tests that have not been executed must not be reported as successful.
 3. Limitations of the current system version
 4. Recommendations for future development
 
-Depending on the final project status, the following items should be discussed as limitations or future improvements:
+This chapter must distinguish implemented functionality from proposed future improvements.
 
-- Completing the guest QR Code workflow for room-specific service requests and reviews
-- Completing the Active and History categorization in the Purchasing module
-- Reviewing and potentially implementing employee account reactivation in a future version
-- Completing the final security and access-control review
-- Fixing the logout and browser Back navigation issue
+Depending on the final project status, the following items may be discussed:
 
-Features intentionally deferred to a future version must not be presented as completed functionality.
+- Completing end-to-end testing of the room-specific guest QR Code workflow for service requests and reviews, and recording the supporting evidence
+- Completing the review and recording test evidence for the Active and History categorization in the Purchasing module
+- Reviewing and implementing employee account reactivation, if approved for a future version
+- Completing security configuration for the final deployment environment
+- Extending reporting, data analysis, and user-experience capabilities, if required and within the project scope
+
+Features implemented in the current version must not be described as unimplemented. Conversely, features whose development or testing is not complete must not be reported as verified functionality.
 
 ## 9.9 References and Appendices
 
@@ -178,3 +191,7 @@ Features intentionally deferred to a future version must not be presented as com
 - Prepare the final report after testing, documentation review, and completion of the final diagrams.
 
 **Document status:** Proposed structure of the final bachelor’s project report. Detailed chapter content, diagrams, references, and appendices will be completed in later stages.
+
+**Document version:** 1.1
+
+**Last updated:** 2026-11-05

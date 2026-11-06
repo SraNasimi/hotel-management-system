@@ -1,59 +1,88 @@
-# 7. Testing Status and Known Gaps
+# 7. Testing Status and Remaining Work
 
 ## 7.1. Purpose of This Section
 
-This section describes the testing status of the Hotel Management System, the available testing evidence, known defects, and features that still require completion or further verification.
+This section describes the testing status of the Hotel Management System, the available technical evidence, identified issues, and items that still require verification or completion.
 
-It distinguishes between implemented functionality, tested behavior, unresolved issues, and features intentionally postponed for future development.
+It distinguishes between implemented features, tested behavior, resolved defects, and remaining work to accurately represent the current state of the project.
 
 ## 7.2. Current Testing Status
 
-Based on the recorded project testing results and the reviewed source-code version, the current status is as follows:
+Based on the recorded project test results and the reviewed source-code version, the current status is as follows:
 
 | ID | Area | Result | Description |
 |---|---|---|---|
-| QA-01 | Backend automated tests | Passed | The backend automated test suite was reported to have completed successfully with 496 passing tests (OK). |
+| QA-01 | Backend automated tests | Passed | The backend automated test suite completed successfully with 774 passing tests (OK). |
 | QA-02 | Django system check | Passed | `python manage.py check` completed without reporting issues. |
 | QA-03 | Frontend production build | Passed | `npm run build` completed successfully. |
-| QA-04 | Manual testing of main workflows | Performed | According to the project's testing report, the main workflows were tested without general errors; however, the logout-related issue remains unresolved. |
-| QA-05 | Frontend automated tests | Not confirmed | No separate frontend automated-test script was identified in the reviewed version. |
-| QA-06 | Final security and role-permission review | Pending | Access restrictions and security configuration must be reviewed before final delivery. |
+| QA-04 | Manual authentication testing | Passed | Invalid login, token refresh, logout, token removal, and post-logout navigation scenarios were tested successfully. |
+| QA-05 | Frontend automated tests | Not confirmed | A separate frontend automated-test script was not confirmed in the reviewed version. |
+| QA-06 | Backend security and role-permission review | Performed | A security audit covering 17 backend modules was completed. Deployment-specific security settings still require review for the target server. |
 
 ### Interpretation of Testing Results
 
 Successful automated tests indicate that the covered scenarios passed at the time of execution. However, they do not guarantee that every possible defect has been identified or that the system has been fully validated for production use.
 
-Similarly, a successful production build confirms that the frontend can be compiled for production. It does not independently verify the correct behavior of every page or user workflow.
+A successful production build confirms that the frontend can be compiled for production. It does not independently verify the correct behavior of every page or user workflow.
 
-## 7.3. Known Issues and Remaining Work
+Manual authentication tests cover only the specific scenarios listed in Section 7.3.1 and should not be interpreted as confirmation that every system workflow has been tested.
 
-The remaining items are divided into three categories.
+## 7.3. Issues and Remaining Work
 
-### 7.3.1. Known Defects
+Items in this section are divided into three categories.
+
+### 7.3.1. Resolved Defects
 
 | ID | Issue | Description | Status |
 |---|---|---|---|
-| BUG-01 | Logout and browser navigation | After logging out, using the browser's Back button to return to the dashboard may display a Global Error modal stating that authentication credentials were not provided, instead of redirecting the user to the login page. | Open; correction required |
+| BUG-01 | Logout and browser navigation | After logout, using the browser's Back button must not expose protected content or display an authentication error modal. | Resolved; manual testing passed |
 
-**Expected behavior:**
+**Manual authentication test results:**
 
-- Authentication tokens must be removed after logout.
-- The user must be redirected to the login page.
-- Protected pages must not remain accessible after logout.
-- Using Back or Refresh must not expose protected content or display an inappropriate error.
-- If authentication credentials are missing or invalid, the user should be redirected to the login page.
+| ID | Scenario | Result |
+|---|---|---|
+| AUTH-01 | Login with an incorrect password | Passed; login was rejected and an appropriate error message was displayed. |
+| AUTH-02 | Remove the Access Token and use the Refresh Token | Passed; a new access token was obtained successfully. |
+| AUTH-03 | Log out and use the browser's Back button | Passed; the user remained on the Login page. |
+| AUTH-04 | Remove tokens during logout | Passed; both `access_token` and `refresh_token` were removed. |
+| AUTH-05 | Access the Dashboard URL directly after logout | Passed; the user was redirected to the Login page. |
 
-### 7.3.2. Features Requiring Completion
+These results confirm that the authentication and post-logout navigation flows behaved as expected in the tested scenarios.
 
-| ID | Feature | Current Status | Recommended Action |
+### 7.3.2. Implemented Features Requiring Additional Test Evidence
+
+| ID | Feature | Implementation Status | Remaining Action |
 |---|---|---|---|
-| GAP-01 | Guest QR Code workflow | The complete guest-facing frontend workflow for submitting room-related requests and reviews through a room-specific QR Code has not been implemented in the reviewed version. | Complete the QR Code workflow and connect it to the relevant guest-request and review APIs. |
-| GAP-02 | Purchasing Active and History status grouping | The purchasing interface still requires completion of its status-based grouping according to the agreed project rules. | Display `PENDING` and `APPROVED` in Active, and `COMPLETED` and `REJECTED` in History. |
-| GAP-03 | Final role-based access review | Role restrictions must be verified in both the frontend and, especially, the backend. | Test all roles and sensitive operations. |
+| QA-GAP-01 | Guest QR Code workflow | Implemented | Perform end-to-end testing of QR generation, token validation, guest request submission, and review submission. |
+| QA-GAP-02 | Purchasing Active and History grouping | Implemented | Record test evidence for status grouping and historical record retention. |
+| QA-GAP-03 | Role-based access control | Backend audit completed | Record final evidence for role-access scenarios and verify frontend behavior for different roles. |
 
-The guest QR Code workflow must not require guests to create staff-system accounts or use an independent staff dashboard. Guests should be able to submit room-related service requests and reviews through the QR Code assigned to their room.
+#### Guest QR Code Workflow
 
-For purchasing, moving a request to the History view must not delete its database record. Historical requests must remain available for review and tracking.
+The guest QR Code workflow has been implemented in the current project version. Guests do not need a staff account or access to the internal staff dashboard to use this functionality.
+
+The implemented functionality includes:
+
+- Generating a room-specific QR Code.
+- Generating and validating a signed token associated with the room.
+- Allowing guests to submit room-service requests.
+- Allowing guests to submit reviews through the guest interface.
+- Providing a tracking code for submitted requests.
+
+Although these features have been implemented, the complete end-to-end workflow must still be tested and its results documented. Therefore, this functionality is classified as implemented but requiring additional test evidence, rather than unimplemented.
+
+#### Purchasing Status Grouping
+
+The purchasing interface groups requests according to their status:
+
+| Section | Request Status |
+|---|---|
+| Active | `PENDING` and `APPROVED` |
+| History | `COMPLETED` and `REJECTED` |
+
+Moving a request to the History section does not mean deleting its database record. Request information must remain available for historical review and tracking.
+
+This grouping was identified in the reviewed frontend implementation. Practical test results and evidence of historical record retention should still be documented as part of quality assurance.
 
 ### 7.3.3. Intentionally Deferred Features
 
@@ -61,7 +90,7 @@ For purchasing, moving a request to the History view must not delete its databas
 |---|---|---|---|
 | DEF-01 | Reactivation of deactivated employee accounts | Deferred | Reactivating a deactivated employee account and issuing a new activation code are outside the current development scope. |
 
-These items are not classified as critical defects. They are features intentionally postponed to a later development stage.
+This item is not classified as a critical defect. It has intentionally been postponed to a later development stage.
 
 ## 7.4. System Test Scenarios
 
@@ -72,6 +101,7 @@ The following scenarios are intended to evaluate the main functional areas of th
 - Log in using valid and invalid credentials.
 - Prevent access to private API endpoints without a valid token.
 - Verify Access Token and Refresh Token behavior.
+- Verify Refresh Token rotation and the validity of the new token.
 - Verify logout and token removal.
 - Test browser Back and Refresh behavior after logout.
 - Verify that each role can access only permitted pages and operations.
@@ -112,6 +142,7 @@ The following scenarios are intended to evaluate the main functional areas of th
 - Test request approval and rejection by authorized roles.
 - Test purchase request completion.
 - Verify status grouping in Active and History.
+- Verify that historical request records are retained.
 - Record and view expense information.
 - Verify the correct display of monetary values and number separators.
 
@@ -124,7 +155,18 @@ The following scenarios are intended to evaluate the main functional areas of th
 - Verify that employees can access tasks related to their responsibilities.
 - Verify that completed task records are retained.
 
-### G. Error Handling and User Interface
+### G. Guest Requests and QR Code
+
+- Generate a room-specific QR Code.
+- Verify QR token validity.
+- Reject invalid or tampered tokens.
+- Verify that the token is associated with the correct room.
+- Submit guest service requests without requiring a staff account.
+- Verify the request tracking code.
+- Submit a review through the guest interface.
+- Verify request and review restrictions according to the system's business rules.
+
+### H. Error Handling and User Interface
 
 - Verify that API errors are displayed using understandable messages.
 - Test frontend behavior when the server connection is unavailable.
@@ -159,30 +201,39 @@ Use one of the following statuses:
 - `Blocked`: The test cannot be completed because of an environment issue or missing dependency.
 - `Not Tested`: The test has not yet been executed.
 
-## 7.6. Required Checks Before Final Delivery
+## 7.6. Remaining Checks Before Final Delivery
 
-Before the final project delivery and defense, the following activities should be completed:
+Before final project delivery and defense, the following activities should be completed:
 
-1. Fix the logout and browser navigation issue.
-2. Re-run authentication tests after the correction.
-3. Perform a final backend permission review for all user roles.
-4. Complete the Active and History status grouping in the purchasing module.
-5. Decide whether the guest QR Code workflow is part of the final delivery scope and complete it if required.
-6. Review security settings for the target environment.
-7. Clean up unnecessary code and review the final project structure.
-8. Complete the README, technical documentation, and user guide.
-9. Prepare test evidence and screenshots required for the final report and project defense.
+1. Perform end-to-end testing of the guest QR Code workflow.
+2. Record practical test evidence for Active and History grouping in the purchasing module.
+3. Complete the documentation of role-based access test evidence.
+4. Execute additional tests for the main system workflows and record actual results.
+5. Review security settings for the target deployment environment.
+6. Clean up unnecessary code and review the final project structure.
+7. Complete the README, technical documentation, and user guide.
+8. Prepare screenshots and test evidence required for the final report and project defense.
+
+**Deployment configuration note:** Some warnings from `python manage.py check --deploy` in the local development environment are expected because `DEBUG` is enabled and HTTPS-specific settings and secure-cookie options are not configured for local development. These settings must be configured for the actual deployment environment after HTTPS has been validated. A successful local check does not constitute production security approval.
 
 ## 7.7. Conclusion
 
-The current system includes a backend automated test suite that was reported to have completed successfully with 496 passing tests. The Django system check and frontend production build were also completed successfully.
+The current system includes a backend automated test suite that completed successfully with 774 passing tests. The Django system check and frontend production build were also completed successfully.
 
-Despite this progress, a known issue remains in logout and browser navigation behavior. The guest QR Code workflow and purchasing status grouping also require completion. Employee account reactivation has intentionally been postponed to a later development stage.
+The previous logout and browser navigation issue has been resolved, and five manual authentication scenarios have passed.
 
-Before the project is finalized, all open items must be corrected or formally addressed, and the final test results must be recorded with supporting evidence.
+The guest QR Code workflow and purchasing status grouping have also been implemented in the current version. However, additional test evidence for these workflows is still required.
 
-**Document status:** Testing and known-gaps documentation draft
+The backend module security audit has been completed, while deployment-specific security settings must still be reviewed according to the target infrastructure.
 
-**Version:** 1.2
+Reactivation of deactivated employee accounts has intentionally been postponed to a later development stage.
+
+Therefore, compared with the previous documentation version, the project has progressed considerably. The remaining work primarily involves completing test evidence, reviewing the deployment environment, and preparing the final documentation.
+
+**Document status:** Updated testing and remaining-work report
+
+**Version:** 1.3
+
+**Last updated:** 2026-11-05
 
 **Note:** This document must be updated after each testing cycle or software correction to reflect actual results.

@@ -1,6 +1,6 @@
 # 6. Installation and Configuration
 
-> **Documentation status:** This document is based on the current backend and frontend structure and the reported development environment. Backend dependency installation, Django configuration checks, and the frontend production build have been performed in the development environment. However, a complete installation on a clean machine and production deployment still require independent verification.
+> **Documentation status:** This document is based on the current backend and frontend structure and the reported development environment. Backend dependency installation, Django configuration checks, database migrations, and the frontend production build have been performed in the development environment. However, a complete installation on a clean machine and production deployment still require independent verification.
 
 ## 6.1. Prerequisites
 
@@ -18,7 +18,7 @@ The following tools are required to run the project:
 | psycopg | 3.3.6 |
 | Git | 2.51.2.windows.1 in the reported development environment |
 
-Exact Python dependency versions are specified in `requirements.txt`. Main JavaScript dependency versions are specified in `package.json`.
+Exact Python dependency versions are specified in `requirements.txt`. Main JavaScript dependency versions are specified in `package.json` and `package-lock.json`.
 
 ### Required Tools
 
@@ -83,15 +83,22 @@ The exact package versions are recorded in `requirements.txt`.
 
 ### Step 4: Configure Backend Environment Variables
 
-Create a file named `.env` in the backend root directory.
+The backend root directory contains a sample environment file named `.env.example`.
 
-Example configuration:
+Create a local `.env` file from the sample by running:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then open `.env` and replace the sample values with values appropriate for your environment.
+
+Example content of `.env.example`:
 
 ```dotenv
-SECRET_KEY=replace-with-a-secure-random-secret
+DB_PASSWORD=your_database_password
+SECRET_KEY=replace_with_a_new_django_secret_key
 DEBUG=True
-DB_PASSWORD=your-postgresql-password
-
 ALLOWED_HOSTS=localhost,127.0.0.1
 CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 ```
@@ -100,13 +107,13 @@ Variable descriptions:
 
 | Variable | Description |
 |---|---|
-| `SECRET_KEY` | Django secret key; required |
-| `DEBUG` | Enables or disables Debug mode; defaults to False |
+| `SECRET_KEY` | Django secret key; it must be a confidential, randomly generated value. |
+| `DEBUG` | Enables or disables Debug mode. The application's default setting is `False`; the development sample file sets it to `True`. |
 | `DB_PASSWORD` | PostgreSQL user password |
 | `ALLOWED_HOSTS` | List of permitted Django hosts |
 | `CORS_ALLOWED_ORIGINS` | List of permitted Cross-Origin request origins |
 
-`SECRET_KEY` must be a secure, randomly generated secret. Do not use the sample value in a real environment.
+Replace `SECRET_KEY` with a secure, randomly generated value. Do not use the sample value in a real environment.
 
 The current backend configuration also supports additional security variables:
 
@@ -117,9 +124,9 @@ SESSION_COOKIE_SECURE=False
 CSRF_COOKIE_SECURE=False
 ```
 
-These values are intended for local development. Production values must be configured according to the HTTPS setup and the server's security policy.
+These values are intended for local development. Production values must be configured according to the HTTPS setup, deployment architecture, and server security policy.
 
-**Security note:** The `.env` file must not contain confidential values committed to the Git repository. Verify that environment files are excluded from version control before distributing the project.
+**Security note:** The `.env` file contains environment-specific and potentially confidential values and must not be committed to the Git repository. The `.env.example` file is intended only to provide the configuration structure and sample values; it must not contain real passwords or secrets.
 
 ### Step 5: Create the PostgreSQL Database
 
@@ -168,7 +175,7 @@ python manage.py createsuperuser
 
 Enter the required information, such as username, email address, and password.
 
-This account can be used to access Django Admin. Administrative access within the main application must also follow the role assigned to the user.
+This account can be used to access Django Admin. Creating an account with this command does not automatically assign the `MANAGER` role in the main application. The user's application role and permissions must be configured and verified according to the system's role structure.
 
 ### Step 8: Check Django Configuration
 
@@ -312,7 +319,7 @@ For communication between the two applications to work correctly, the backend CO
 
 ## 6.5. Important Production Environment Settings
 
-The current project settings are suitable for local development and must be reviewed before public deployment.
+The current sample project settings are suitable for local development and must be reviewed before public deployment.
 
 The main configurable environment variables include:
 
@@ -340,6 +347,9 @@ The following items must be reviewed before public deployment:
 - Back up the PostgreSQL database.
 - Keep environment files and confidential information outside version control.
 - Review database and temporary files before distribution.
+- Review secure cookie and HTTPS redirect settings according to the deployment architecture.
+
+**Important note about HTTPS and HSTS:** Enable `SECURE_SSL_REDIRECT`, configure `SECURE_HSTS_SECONDS`, and enable secure cookies only after confirming that HTTPS and the server configuration work correctly. Enabling HSTS without a reliable HTTPS setup may affect browser access to the domain.
 
 ## 6.6. Installation and Configuration Verification
 
@@ -366,7 +376,7 @@ To ensure that the installation procedure is reproducible, the following tasks m
 3. Confirm that all migrations can be applied to an empty database.
 4. Verify that backend and frontend environment variables are loaded correctly.
 5. Verify communication between the frontend and backend API.
-6. Verify the initial administrator account creation process.
+6. Verify the initial administrator account creation process and assignment of an appropriate application role.
 7. Check user access with different roles after installation.
 8. Review production security settings.
 9. Test the main pages and workflows after a fresh project startup.
@@ -375,7 +385,9 @@ To ensure that the installation procedure is reproducible, the following tasks m
 
 ---
 
-**Document version:** 1.2
+**Document version:** 1.3
+
+**Last updated:** 2026-11-06
 
 **Document type:** Installation and Configuration
 

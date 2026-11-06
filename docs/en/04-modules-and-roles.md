@@ -8,7 +8,7 @@ The backend is organized into separate Django applications. The frontend provide
 
 The system defines five main user roles: Manager, Reception, Housekeeping, Maintenance, and Inventory. Each role has a defined work scope and access permissions.
 
-This document describes the modules, frontend pages, user roles, and their access scopes based on the reviewed project source code.
+This document describes the modules, frontend pages, user roles, and their access scopes based on the reviewed project source code. It also distinguishes between frontend menu visibility and actual backend authorization.
 
 ## 4.2 Backend Modules
 
@@ -16,7 +16,7 @@ The main backend applications and their responsibilities are listed below:
 
 | Django Application | Main Responsibility |
 |---|---|
-| `users` | User management, roles, and maintenance skills |
+| `users` | User management, roles, authentication, and maintenance skills |
 | `rooms` | Room information and room status management |
 | `guests` | Guest information records |
 | `reservations` | Reservation management and related guest check-in/check-out workflows |
@@ -24,7 +24,7 @@ The main backend applications and their responsibilities are listed below:
 | `maintenance` | Maintenance tickets and operations |
 | `assets` | Hotel asset management |
 | `inventory` | Inventory item and stock management |
-| `food_expiry` | Food inventory and expiry-date management |
+| `food_expiry` | Food information and expiry-date management |
 | `guest_requests` | Recording and tracking guest requests |
 | `employees` | Employee information and account activation workflows |
 | `tasks` | General task management, status, and assignment |
@@ -50,7 +50,7 @@ The custom user model (`users.User`) defines five main application roles:
 
 The default role defined in the user model is `RECEPTION`.
 
-In addition to user roles, the `MaintenanceSkill` model is available to define maintenance skills and associate them with employees. This structure can be used when assigning maintenance activities.
+In addition to user roles, the `MaintenanceSkill` model is available to define maintenance skills and associate them with employees. This structure can be used in workflows involving the assignment of maintenance activities.
 
 ## 4.4 Frontend Pages and Sections
 
@@ -75,7 +75,7 @@ The main frontend pages identified in the project are:
 | Notifications | Notifications |
 | System Events | Timeline |
 
-Dashboard content also varies according to the user's role. For example, the housekeeping dashboard displays assigned tasks, while the maintenance dashboard focuses on the user's assigned maintenance tickets.
+Dashboard content also varies according to the user's role. For example, the housekeeping dashboard focuses on housekeeping-related tasks, while the maintenance dashboard displays information about the user's assigned maintenance tickets.
 
 ## 4.5 Access Control Principles
 
@@ -86,7 +86,7 @@ Two components participate in access control:
 1. **Frontend:** Filters visible menus and pages according to the user's role.
 2. **Backend:** Uses permission classes and access checks to determine whether a request is authorized.
 
-The backend defines several permission classes, including:
+The backend defines several permission classes for roles and access scopes, including:
 
 - `IsManager`
 - `IsManagerOrReception`
@@ -146,10 +146,12 @@ Its main responsibilities include:
 
 - Viewing and managing guest information within the permitted scope.
 - Performing authorized reservation operations.
-- Viewing room information.
+- Viewing room information and performing authorized room-related operations.
 - Following up on guest requests.
-- Accessing the Tasks section within the permitted operation scope.
+- Using the Tasks section within its permitted operation scope, including workflows related to creating tasks from reviews.
 - Viewing and handling reviews within the permitted scope.
+
+Access to Tasks does not grant Reception unrestricted management privileges over the entire module. Permitted operations depend on backend permissions and the relevant workflow.
 
 ### 4.6.3 Housekeeping (`HOUSEKEEPING`)
 
@@ -165,9 +167,9 @@ The Housekeeping sidebar includes:
 
 Its work scope includes:
 
-- Viewing and tracking assigned tasks.
+- Viewing and tracking assigned tasks through the Housekeeping section.
 - Performing housekeeping operations related to assigned tasks.
-- Handling housekeeping-related guest requests.
+- Handling housekeeping-related guest requests within its responsibilities.
 - Viewing room information and status in read-only mode.
 - Viewing relevant notifications.
 
@@ -175,6 +177,7 @@ Important restrictions:
 
 - Housekeeping staff cannot manually change room statuses.
 - This role does not have access to the general Tasks menu.
+- Housekeeping duties and assigned tasks are managed through the Housekeeping section.
 - Housekeeping staff are limited to tasks and requests related to their responsibilities.
 - The Reviews section is not included in this role's sidebar.
 
@@ -193,10 +196,10 @@ The Maintenance sidebar includes:
 
 Its work scope includes:
 
-- Viewing assigned maintenance tickets.
+- Viewing maintenance tickets assigned to the current employee.
 - Starting work on assigned tickets.
 - Recording results and resolving tickets.
-- Viewing maintenance-related guest requests.
+- Viewing maintenance-related guest requests within the permitted scope.
 - Viewing room information.
 - Accessing the Assets section within the relevant permission scope.
 
@@ -272,7 +275,8 @@ According to the room permission class (`IsStaffCanViewRooms`):
 ### Task Access
 
 - Manager has management-level access to tasks.
-- Reception has access to the Tasks section in the frontend.
+- Reception has access to the Tasks section in the frontend, but this does not grant unrestricted management privileges.
+- Some review-related workflows can be handled through Tasks. In this process, selecting an Asset and Maintenance Skill is relevant to the information required for task creation.
 - Housekeeping staff follow their assigned tasks through the Housekeeping section.
 - Maintenance staff use the Maintenance section to follow their assigned tickets.
 - The general Tasks menu is not displayed for Housekeeping, Maintenance, or Inventory roles.
@@ -283,21 +287,37 @@ According to the room permission class (`IsStaffCanViewRooms`):
 - Their permitted operations include viewing, starting, and resolving tickets.
 - Management operations such as creating, editing, deleting, and closing tickets are not available to this role.
 
-## 4.9 Current Status of Guest and QR Code Features
+### Purchasing Access
 
-Guests do not have independent user accounts or a dedicated staff dashboard in the current version.
+In the Purchasing section, requests are grouped according to their status:
 
-The backend provides public endpoints for guest request submission and review submission. However, the complete guest-facing interface and finalized room-specific QR Code workflow have not been implemented in the reviewed source code.
+- **Active:** Includes requests with `PENDING` and `APPROVED` statuses.
+- **History:** Includes requests with `COMPLETED` and `REJECTED` statuses.
 
-Therefore, the following items must be considered incomplete or not yet implemented:
+Moving a request to the History section does not delete it from the database. Request records are retained to preserve their history.
 
-- Generating a unique QR Code for each room.
-- Providing a guest page for submitting room-related requests.
-- Associating each submitted request with the relevant room.
-- Providing review submission through the guest-facing workflow.
-- Fully testing the relationship between QR Codes, rooms, requests, and reviews.
+## 4.9 Guest and QR Code Feature Status
 
-The presence of a QR Code library in the frontend dependencies does not, by itself, mean that this feature is complete.
+The current version of the system implements a guest workflow based on room-specific QR Codes. Guests do not need staff accounts or access to the staff dashboard to use this feature.
+
+The implemented components include:
+
+- A dedicated QR Code for each room.
+- A signed-token mechanism that securely associates the QR Code with its corresponding room.
+- A guest-facing interface for accessing room-related services.
+- The ability for guests to submit service requests.
+- A tracking code assigned to each submitted request.
+- The ability to track a request using its tracking code.
+- The ability to submit a review through the guest interface.
+
+The related public backend endpoints include:
+
+- `/api/public-guest-requests/`
+- `/api/public-reviews/submit/`
+
+This workflow is considered an implemented feature of the project. However, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a review—and recording the corresponding test evidence remain outstanding.
+
+The implementation status of the feature should therefore be distinguished from the completion status of its manual testing.
 
 ## 4.10 Conclusion
 
@@ -307,12 +327,16 @@ Five main roles are defined in the user model: Manager, Reception, Housekeeping,
 
 Housekeeping and Maintenance staff have restricted access to tasks and tickets related to their responsibilities. Room information is available in read-only mode to all roles, while room modification is restricted to Manager and Reception.
 
-For complete documentation, the frontend menu visibility matrix must be maintained separately from the detailed API permission matrix and the results of role-based access tests.
+The room-specific QR Code workflow and guest interface have also been implemented. Purchasing requests are categorized into Active and History sections according to their status, while their records are retained in the system.
+
+For complete documentation, the frontend menu visibility matrix must be maintained separately from the detailed API permission matrix and the results of role-based access tests. Complete manual testing and evidence recording for the guest workflow also remain outstanding.
 
 ---
 
-**Document version:** 1.1
+**Document Version:** 1.2
 
-**Document type:** Modules and User Roles
+**Last Updated:** 2026-11-06
+
+**Document Type:** Modules and User Roles
 
 **Project:** Hotel Management System

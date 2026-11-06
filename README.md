@@ -4,11 +4,12 @@ A web-based hotel operations management system developed as a bachelor's project
 
 ## Main Features
 
-- JWT-based authentication
+- JWT-based authentication and token refresh
 - Role-based dashboards and access permissions
 - Room and guest management
 - Reservation management
-- Housekeeping operations and guest requests
+- Housekeeping operations
+- Guest service requests through room-specific QR Codes
 - Maintenance ticket management
 - Asset management
 - Inventory and food-expiry tracking
@@ -16,7 +17,7 @@ A web-based hotel operations management system developed as a bachelor's project
 - Employee management
 - Task management
 - Expense tracking
-- Guest reviews
+- Guest reviews and feedback
 - Notifications and dashboard reporting
 - Hotel activity timeline
 - Shared frontend error handling
@@ -28,12 +29,14 @@ The system supports five user roles:
 | Role | Main Responsibilities |
 |---|---|
 | **Manager** | Hotel-wide operational overview and management access |
-| **Reception** | Reception operations, guest information, and reservation workflows |
-| **Housekeeping** | Assigned housekeeping tasks and related room information |
+| **Reception** | Reception operations, guest information, reservations, and permitted task-related workflows |
+| **Housekeeping** | Assigned housekeeping duties and related room information |
 | **Maintenance** | Assigned maintenance tickets and permitted ticket actions |
 | **Inventory** | Inventory operations and purchasing workflows |
 
-Access to application features is controlled by authentication and role-based permission rules. Available actions vary according to each role's permissions.
+Access to application features is controlled by authentication and role-based permission rules. Available actions vary according to each role's implemented permissions.
+
+Guests using the room-specific QR Code workflow do not need a staff account or access to the staff dashboard.
 
 ## Technology Stack
 
@@ -64,7 +67,17 @@ Install the following software before setting up the project:
 - PostgreSQL
 - Git (if cloning the repository)
 
-The current backend configuration uses the following PostgreSQL connection settings:
+The example backend environment file contains the following configuration variables:
+
+| Variable | Purpose |
+|---|---|
+| `DB_PASSWORD` | PostgreSQL database password |
+| `SECRET_KEY` | Django secret key |
+| `DEBUG` | Enables or disables Django debug mode |
+| `ALLOWED_HOSTS` | Hosts allowed to access the Django application |
+| `CORS_ALLOWED_ORIGINS` | Frontend origins allowed by the backend |
+
+The local database configuration uses these default connection values:
 
 | Setting | Default value |
 |---|---|
@@ -74,11 +87,11 @@ The current backend configuration uses the following PostgreSQL connection setti
 | Port | `5432` |
 | Password | Read from `DB_PASSWORD` |
 
-These settings can be adjusted in `backend/config/settings.py`.
+Database connection settings can be adjusted in `backend/config/settings.py` and the backend environment configuration.
 
 ## Installation and Setup
 
-The following instructions describe the local development setup on Windows using PowerShell.
+The following instructions describe local development setup on Windows using PowerShell.
 
 ### 1. Clone the repository
 
@@ -125,20 +138,31 @@ Activate it:
 
 If PowerShell blocks script execution, use an appropriate execution policy for your environment or activate the virtual environment through another terminal.
 
-Create a `.env` file inside the `backend/` directory:
+Create your local environment file by copying the example:
 
-```dotenv
-SECRET_KEY=replace-with-a-long-random-secret-key
-DEBUG=True
-DB_PASSWORD=your_postgres_password
+```powershell
+Copy-Item .env.example .env
 ```
 
-Replace the placeholder values with your own configuration.
+Open `backend/.env` and replace the placeholder values with your own configuration.
 
-**Important:**
+Example local development configuration:
+
+```dotenv
+DB_PASSWORD=your_database_password
+SECRET_KEY=replace_with_a_new_django_secret_key
+DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
+CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+```
+
+**Important security notes:**
+
 - Keep `.env` private and do not commit it to version control.
-- Use a strong, randomly generated Django `SECRET_KEY`.
+- Generate a strong, unique Django `SECRET_KEY`.
 - `DEBUG=True` is intended for local development only.
+- Configure `ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` according to the environment in which the application runs.
+- Do not use development credentials or settings for public deployment.
 
 ### 4. Install backend dependencies
 
@@ -185,7 +209,7 @@ Keep this terminal running.
 
 Open a second PowerShell terminal and navigate to the project root if necessary.
 
-Then enter the frontend directory:
+Enter the frontend directory:
 
 ```powershell
 cd frontend
@@ -273,6 +297,8 @@ This variable is exposed to the browser by Next.js. It must contain only the API
 - Assign users only the permissions required for their roles.
 - Never include real passwords, access tokens, or secret keys in source control, screenshots, or documentation.
 
+The backend security review covered 17 application modules. This review does not replace deployment-specific security configuration or a final assessment of the production environment.
+
 The current local development configuration should not be considered a production deployment configuration.
 
 ## Project Structure
@@ -281,40 +307,42 @@ The following is a simplified overview of the project structure:
 
 ```text
 hotel-management-system/
-├── backend/
-│   ├── config/
-│   ├── users/
-│   ├── rooms/
-│   ├── guests/
-│   ├── reservations/
-│   ├── housekeeping/
-│   ├── maintenance/
-│   ├── assets/
-│   ├── inventory/
-│   ├── purchasing/
-│   ├── employees/
-│   ├── tasks/
-│   ├── expenses/
-│   ├── reviews/
-│   ├── notifications/
-│   ├── guest_requests/
-│   ├── food_expiry/
-│   ├── hotel_timeline/
-│   ├── manage.py
-│   └── requirements.txt
-│
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   ├── package.json
-│   └── package-lock.json
-│
-├── docs/
-│   ├── README.md
-│   ├── fa/
-│   └── en/
-│
-└── README.md
+|
+|-- backend/
+|   |-- config/
+|   |-- users/
+|   |-- rooms/
+|   |-- guests/
+|   |-- reservations/
+|   |-- housekeeping/
+|   |-- maintenance/
+|   |-- assets/
+|   |-- inventory/
+|   |-- purchasing/
+|   |-- employees/
+|   |-- tasks/
+|   |-- expenses/
+|   |-- reviews/
+|   |-- notifications/
+|   |-- guest_requests/
+|   |-- food_expiry/
+|   |-- hotel_timeline/
+|   |-- manage.py
+|   |-- requirements.txt
+|   |-- .env.example
+|
+|-- frontend/
+|   |-- public/
+|   |-- src/
+|   |-- package.json
+|   |-- package-lock.json
+|
+|-- docs/
+|   |-- README.md
+|   |-- fa/
+|   |-- en/
+|
+|-- README.md
 ```
 
 This structure is intended as a high-level overview. Some application folders may contain additional files and subdirectories.
@@ -323,13 +351,25 @@ This structure is intended as a high-level overview. Some application folders ma
 
 The following verification results have been recorded in the development environment:
 
-- **Backend automated tests:** 496 tests passed.
-- **Django system check:** Completed without reported issues.
-- **Frontend production build:** Completed successfully.
+- **Backend automated tests:** 774 tests passed.
+- **Django system check:** `python manage.py check` completed without reported issues.
+- **Frontend production build:** `npm run build` completed successfully.
+- **Backend security review:** 17 application modules reviewed.
+- **Authentication manual tests:** The documented authentication and logout scenarios passed.
 
-These results reflect checks performed at the time of verification. They do not guarantee that every possible defect has been identified or that all workflows have been verified in a clean production environment.
+The manual authentication scenarios included:
 
-A final review of application behavior, permissions, security settings, and known issues is still required before final submission and deployment.
+- Rejection of login attempts with incorrect credentials.
+- Successful access-token refresh when the access token is missing and the refresh token is valid.
+- Remaining on the login page after logout and browser Back navigation.
+- Removal of both access and refresh tokens after logout.
+- Redirection to the login page when accessing the dashboard directly after logout.
+
+The guest QR Code workflow and the Purchasing module's Active and History views have been implemented. End-to-end manual test evidence for these workflows still needs to be recorded.
+
+These results reflect checks performed in the development environment. They do not guarantee that every possible defect has been identified or that all workflows have been verified in a clean production environment.
+
+A final review of application behavior, permissions, deployment security settings, and outstanding manual test evidence is required before final submission and deployment.
 
 ## Documentation
 
@@ -359,4 +399,3 @@ The documentation covers:
 - Use accounts configured in your local database.
 - The installation instructions are intended for local development.
 - Review the documentation and configuration files before deploying the application publicly.
-

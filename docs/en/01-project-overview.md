@@ -21,7 +21,7 @@ The system supports five main staff roles: Manager, Reception, Housekeeping, Mai
 
 Staff authentication is implemented using a JSON Web Token (JWT)-based mechanism.
 
-Hotel guests do not have independent staff-style accounts or a dedicated guest dashboard in the reviewed version. The backend provides public APIs for submitting guest service requests and reviews. However, the complete guest-facing QR Code interface and workflow for individual hotel rooms have not been implemented in the current frontend version and are considered future development work.
+Hotel guests can use a room-specific QR Code workflow to submit service requests without creating staff accounts. The guest-facing workflow also supports review submission. Requests can be identified and tracked using their tracking codes.
 
 ## 1.3 Problem Statement
 
@@ -52,6 +52,7 @@ The specific objectives of the project are:
 9. To present dashboards and summarized information to support operational monitoring.
 10. To control user access according to predefined roles and responsibilities.
 11. To establish a maintainable and extensible software structure for future development.
+12. To allow hotel guests to submit service requests and reviews through room-specific QR Codes.
 
 ## 1.5 Project Scope
 
@@ -62,7 +63,7 @@ The project scope is defined based on the backend implementation and the pages a
 - **Guest Management:** Recording and managing hotel guest information.
 - **Reservation Management:** Creating and tracking reservations and managing guest check-in and check-out processes.
 - **Housekeeping:** Managing room cleaning and preparation activities.
-- **Guest Requests:** Backend support for submitting and tracking guest service requests.
+- **Guest Requests:** Recording and tracking guest service requests through room-specific QR Codes without requiring staff accounts.
 - **Maintenance Management:** Recording and tracking technical issues and maintenance requests.
 - **Asset Management:** Recording and managing hotel asset information.
 - **Inventory Management:** Managing inventory items and stock information.
@@ -86,12 +87,13 @@ This documentation describes the features identified in the reviewed version of 
 - Online payment processing and integration with banking payment gateways.
 - Integration with external reservation or hotel management platforms.
 - Independent guest accounts and a dedicated guest dashboard.
-- A complete guest-facing interface and workflow using room-specific QR Codes.
 - Production deployment on a public server.
 - Guaranteed scalability, availability, or security in a production environment.
 - Features that are only planned for future development.
 
 The actual operation of the system also depends on the runtime environment, database configuration, user permissions, and system testing results.
+
+The guest QR Code workflow and its request and review submission capabilities have been implemented. However, manual end-to-end testing and evidence recording for this workflow remain outstanding before final submission.
 
 ## 1.7 Project Users and Stakeholders
 
@@ -102,7 +104,7 @@ The main stakeholders of the project include the following groups:
 3. **Housekeeping Staff:** Responsible for room cleaning and preparation activities.
 4. **Maintenance Staff:** Responsible for handling authorized maintenance requests and tasks.
 5. **Inventory Staff:** Responsible for inventory-related activities and purchasing processes within the permissions assigned to this role.
-6. **Hotel Guests:** Users of the hotel's services. In the current version, guests do not have independent accounts or a dedicated dashboard. Public request and review APIs are available in the backend, while the complete QR Code guest interface is planned for future development.
+6. **Hotel Guests:** Users of the hotel's services who can submit service requests and reviews through the room-specific QR Code workflow without having staff accounts.
 7. **Project Supervisor and Academic Evaluators:** Responsible for evaluating the project's analysis, design, implementation, and documentation.
 8. **System Developers and Maintainers:** Responsible for installation, maintenance, troubleshooting, and further development of the software.
 
@@ -167,6 +169,8 @@ The following chapters examine the system requirements, software architecture, d
 
 **Document Status:** Bachelor Project Documentation — Draft
 
-**Version:** 1.0
+**Version:** 1.1
+
+**Last Updated:** 2026-11-05
 
 **Note:** Before final submission, this chapter should be reviewed against the final source code, completed system testing results, and the academic institution's documentation requirements.
