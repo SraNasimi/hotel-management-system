@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -148,14 +149,25 @@ export default function PurchasingPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
 
   const [showFilters, setShowFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
+
   const [rejectPurchaseId, setRejectPurchaseId] = useState<number | null>(
     null
-  );const [itemId, setItemId] = useState("");
+  );
+
+  const [editingPurchase, setEditingPurchase] =
+    useState<Purchase | null>(null);
+
+  const [viewingPurchase, setViewingPurchase] =
+    useState<Purchase | null>(null);
+
+  const [itemId, setItemId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
   const [reason, setReason] = useState("");
@@ -167,6 +179,7 @@ export default function PurchasingPage() {
 
   const isManager = role === "MANAGER";
   const canCreateRequest = isManager || role === "INVENTORY";
+  const canEditRequests = isManager || role === "INVENTORY";
 
   useEffect(() => {
     try {
@@ -314,10 +327,13 @@ export default function PurchasingPage() {
     setSearch("");
     setStatusFilter("ALL");
     setPriorityFilter("ALL");
-  }function changeTab(tab: PurchaseTab) {
+  }
+
+  function changeTab(tab: PurchaseTab) {
     setActiveTab(tab);
     clearFilters();
     setError("");
+    setSuccess("");
   }
 
   function resetForm() {
@@ -332,16 +348,36 @@ export default function PurchasingPage() {
     if (creating) return;
 
     setShowForm(false);
+    setEditingPurchase(null);
     resetForm();
   }
 
-  async function createPurchase() {
+  function openEditForm(purchase: Purchase) {
+    if (
+      !canEditRequests ||
+      purchase.status !== "PENDING"
+    ) {
+      return;
+    }
+
+    setEditingPurchase(purchase);
+    setItemId(String(purchase.item));
+    setQuantity(String(purchase.quantity));
+    setPriority(purchase.priority);
+    setReason(purchase.reason || "");
+    setError("");
+    setSuccess("");
+    setShowForm(true);
+  }
+
+  async function savePurchase() {
     if (!canCreateRequest) {
-      setError("You do not have permission to create purchase requests.");
+      setError("You do not have permission to manage purchase requests.");
       return;
     }
 
     setError("");
+    setSuccess("");
 
     if (!itemId) {
       setError("Please select an item.");
@@ -359,30 +395,65 @@ export default function PurchasingPage() {
       return;
     }
 
+    const currentEditingPurchase = editingPurchase;
+    const isEditing = currentEditingPurchase !== null;
+
+    if (
+      isEditing &&
+      (
+        !canEditRequests ||
+        currentEditingPurchase.status !== "PENDING"
+      )
+    ) {
+      setError("Only pending purchase requests can be edited.");
+      return;
+    }
+
     try {
       setCreating(true);
 
-      await apiFetch("/purchases/", {
-        method: "POST",
-        body: JSON.stringify({
-          item: Number(itemId),
-          quantity: parsedQuantity,
-          priority,
-          reason: reason.trim(),
-        }),
-      });
+      const payload = {
+        item: Number(itemId),
+        quantity: parsedQuantity,
+        priority,
+        reason: reason.trim(),
+      };
+
+      if (currentEditingPurchase) {
+        await apiFetch(
+          `/purchases/${currentEditingPurchase.id}/`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+          }
+        );
+      } else {
+        await apiFetch("/purchases/", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
 
       setShowForm(false);
+      setEditingPurchase(null);
       resetForm();
       setActiveTab("ACTIVE");
       clearFilters();
 
       await loadData();
+
+      setSuccess(
+        isEditing
+          ? "Purchase request updated successfully."
+          : "Purchase request created successfully."
+      );
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to create purchase request."
+          : isEditing
+            ? "Failed to update purchase request."
+            : "Failed to create purchase request."
       );
     } finally {
       setCreating(false);
@@ -392,13 +463,14 @@ export default function PurchasingPage() {
   async function handlePurchaseAction(
     purchaseId: number,
     action: "approve" | "reject" | "complete"
-  ) {
+  ): Promise<boolean> {
     if (!isManager) {
       setError("Only managers can perform this action.");
-      return;
+      return false;
     }
 
     setError("");
+    setSuccess("");
 
     try {
       setActionLoading(purchaseId);
@@ -413,12 +485,24 @@ export default function PurchasingPage() {
       }
 
       await loadData();
+
+      const messages = {
+        approve: "Purchase request approved successfully.",
+        reject: "Purchase request rejected successfully.",
+        complete: "Purchase request completed successfully.",
+      };
+
+      setSuccess(messages[action]);
+
+      return true;
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
           : "Failed to update purchase request."
       );
+
+      return false;
     } finally {
       setActionLoading(null);
     }
@@ -478,7 +562,9 @@ export default function PurchasingPage() {
           {canCreateRequest && (
             <button
               type="button"
-              onClick={() => {resetForm();
+              onClick={() => {
+                setEditingPurchase(null);
+                resetForm();
                 setShowForm(true);
               }}
               className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
@@ -550,7 +636,11 @@ export default function PurchasingPage() {
 
         {/* Active / History Tabs */}
         <div className="mb-6 border-b border-slate-200">
-          <div className="flex gap-6" role="tablist" aria-label="Purchase request categories">
+          <div
+            className="flex gap-6"
+            role="tablist"
+            aria-label="Purchase request categories"
+          >
             <button
               type="button"
               role="tab"
@@ -574,7 +664,8 @@ export default function PurchasingPage() {
               type="button"
               role="tab"
               id="purchasing-history-tab"
-              aria-selected={activeTab === "HISTORY"}aria-controls="purchasing-tab-panel"
+              aria-selected={activeTab === "HISTORY"}
+              aria-controls="purchasing-tab-panel"
               onClick={() => changeTab("HISTORY")}
               className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
                 activeTab === "HISTORY"
@@ -677,7 +768,8 @@ export default function PurchasingPage() {
                   <select
                     id="purchase-priority"
                     value={priorityFilter}
-                    onChange={(event) => setPriorityFilter(event.target.value)}className={inputClass}
+                    onChange={(event) => setPriorityFilter(event.target.value)}
+                    className={inputClass}
                   >
                     <option value="ALL">All Priorities</option>
                     <option value="LOW">Low</option>
@@ -722,6 +814,26 @@ export default function PurchasingPage() {
           </div>
         )}
 
+        {/* Success Message */}
+        {success && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          >
+            <p>{success}</p>
+
+            <button
+              type="button"
+              onClick={() => setSuccess("")}
+              aria-label="Dismiss success message"
+              className="text-emerald-600 hover:text-emerald-800"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* Requests Table */}
         <section
           id="purchasing-tab-panel"
@@ -740,6 +852,7 @@ export default function PurchasingPage() {
                   ? "Active Purchase Requests"
                   : "Purchase History"}
               </h2>
+
               <p className="mt-1 text-xs text-slate-500">
                 {activeTab === "ACTIVE"
                   ? "Requests awaiting approval or completion."
@@ -782,12 +895,15 @@ export default function PurchasingPage() {
                 >
                   Clear Filters
                 </button>
-              )}{tabPurchases.length === 0 &&
+              )}
+
+              {tabPurchases.length === 0 &&
                 activeTab === "ACTIVE" &&
                 canCreateRequest && (
                   <button
                     type="button"
                     onClick={() => {
+                      setEditingPurchase(null);
                       resetForm();
                       setShowForm(true);
                     }}
@@ -805,21 +921,27 @@ export default function PurchasingPage() {
                     <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Item
                     </th>
+
                     <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Quantity
                     </th>
+
                     <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Priority
                     </th>
+
                     <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Status
                     </th>
+
                     <th className="w-64 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Reason
                     </th>
+
                     <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Created
                     </th>
+
                     <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Actions
                     </th>
@@ -871,7 +993,9 @@ export default function PurchasingPage() {
 
                       <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
                         {formatDate(purchase.created_at)}
-                      </td><td className="px-4 py-4">
+                      </td>
+
+                      <td className="px-4 py-4">
                         <div className="flex min-w-32 flex-wrap gap-2">
                           {isManager && purchase.status === "PENDING" && (
                             <>
@@ -896,6 +1020,7 @@ export default function PurchasingPage() {
                                 disabled={actionLoading === purchase.id}
                                 onClick={() => {
                                   setError("");
+                                  setSuccess("");
                                   setRejectPurchaseId(purchase.id);
                                 }}
                                 className={`${buttonClass} border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50`}
@@ -923,6 +1048,29 @@ export default function PurchasingPage() {
                             </button>
                           )}
 
+                          {canEditRequests &&
+                            purchase.status === "PENDING" && (
+                              <button
+                                type="button"
+                                onClick={() => openEditForm(purchase)}
+                                disabled={actionLoading === purchase.id}
+                                className={`${buttonClass} border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50`}
+                              >
+                                Edit
+                              </button>
+                            )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewingPurchase(purchase);
+                              setSuccess("");
+                            }}
+                            className={`${buttonClass} border border-blue-200 px-3 py-1.5 text-xs text-blue-700 hover:bg-blue-50`}
+                          >
+                            View Status
+                          </button>
+
                           {purchase.status === "COMPLETED" && (
                             <span className="text-xs font-medium text-emerald-700">
                               Completed
@@ -934,14 +1082,6 @@ export default function PurchasingPage() {
                               Rejected
                             </span>
                           )}
-
-                          {!isManager &&
-                            purchase.status !== "COMPLETED" &&
-                            purchase.status !== "REJECTED" && (
-                              <span className="text-xs text-slate-500">
-                                View status
-                              </span>
-                            )}
                         </div>
                       </td>
                     </tr>
@@ -953,10 +1093,11 @@ export default function PurchasingPage() {
         </section>
       </div>
 
-      {/* New Purchase Request Modal */}
+      {/* New / Edit Purchase Request Modal */}
       {showForm && canCreateRequest && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]"onMouseDown={(event) => {
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               closeForm();
             }
@@ -974,11 +1115,15 @@ export default function PurchasingPage() {
                   id="purchase-modal-title"
                   className="text-xl font-semibold text-slate-800"
                 >
-                  New Purchase Request
+                  {editingPurchase
+                    ? "Edit Purchase Request"
+                    : "New Purchase Request"}
                 </h2>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Enter the item and quantity you need.
+                  {editingPurchase
+                    ? "Update the pending purchase request."
+                    : "Enter the item and quantity you need."}
                 </p>
               </div>
 
@@ -1066,7 +1211,8 @@ export default function PurchasingPage() {
 
                   <select
                     id="purchase-new-priority"
-                    value={priority}onChange={(event) => setPriority(event.target.value)}
+                    value={priority}
+                    onChange={(event) => setPriority(event.target.value)}
                     className={inputClass}
                   >
                     <option value="LOW">Low</option>
@@ -1109,10 +1255,152 @@ export default function PurchasingPage() {
               <button
                 type="button"
                 disabled={creating || inventoryItems.length === 0}
-                onClick={() => void createPurchase()}
+                onClick={() => void savePurchase()}
                 className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
               >
-                {creating ? "Creating..." : "Create Request"}
+                {creating
+                  ? "Saving..."
+                  : editingPurchase
+                    ? "Save Changes"
+                    : "Create Request"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Purchase Status Details Modal */}
+      {viewingPurchase && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setViewingPurchase(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="purchase-status-title"
+            className="my-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
+              <div>
+                <h2
+                  id="purchase-status-title"
+                  className="text-xl font-semibold text-slate-800"
+                >
+                  Purchase Request Details
+                </h2>
+
+                <p className="mt-1 text-sm text-slate-500">
+                  Request #{viewingPurchase.id}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setViewingPurchase(null)}
+                aria-label="Close details"
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-5 px-6 py-6">
+              <div>
+                <p className="text-xs font-medium text-slate-500">
+                  Current Status
+                </p>
+
+                <span
+                  className={`mt-2 inline-flex rounded-full px-3 py-1.5 text-sm font-medium ${getStatusClass(
+                    viewingPurchase.status
+                  )}`}
+                >
+                  {getStatusLabel(viewingPurchase.status)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-xs text-slate-500">Item</p>
+                  <p className="mt-1 text-sm font-medium text-slate-800">
+                    {getItemName(viewingPurchase.item)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-slate-500">Quantity</p>
+                  <p className="mt-1 text-sm font-medium text-slate-800">
+                    {viewingPurchase.quantity}{" "}
+                    {inventoryItems.find(
+                      (item) => item.id === viewingPurchase.item
+                    )?.unit || ""}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-slate-500">Priority</p>
+                  <p className="mt-1 text-sm font-medium text-slate-800">
+                    {getPriorityLabel(viewingPurchase.priority)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-slate-500">Requested By</p>
+                  <p className="mt-1 text-sm font-medium text-slate-800">
+                    {viewingPurchase.requested_by ?? "-"}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs text-slate-500">Reason</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">
+                  {viewingPurchase.reason || "-"}
+                </p>
+              </div>
+
+              <div className="space-y-3 border-t border-slate-100 pt-4">
+                <div className="flex justify-between gap-4">
+                  <span className="text-sm text-slate-500">
+                    Created
+                  </span>
+                  <span className="text-sm font-medium text-slate-800">
+                    {formatDate(viewingPurchase.created_at)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between gap-4">
+                  <span className="text-sm text-slate-500">
+                    Approved
+                  </span>
+                  <span className="text-sm font-medium text-slate-800">
+                    {formatDate(viewingPurchase.approved_at)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between gap-4">
+                  <span className="text-sm text-slate-500">
+                    Completed
+                  </span>
+                  <span className="text-sm font-medium text-slate-800">
+                    {formatDate(viewingPurchase.completed_at)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end border-t border-slate-100 px-6 py-4">
+              <button
+                type="button"
+                onClick={() => setViewingPurchase(null)}
+                className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
+              >
+                Close
               </button>
             </div>
           </div>
@@ -1165,8 +1453,14 @@ export default function PurchasingPage() {
                 type="button"
                 disabled={actionLoading === rejectPurchaseId}
                 onClick={async () => {
-                  await handlePurchaseAction(rejectPurchaseId, "reject");
-                  setRejectPurchaseId(null);
+                  const succeeded = await handlePurchaseAction(
+                    rejectPurchaseId,
+                    "reject"
+                  );
+
+                  if (succeeded) {
+                    setRejectPurchaseId(null);
+                  }
                 }}
                 className={`${buttonClass} bg-red-600 text-white hover:bg-red-700`}
               >
