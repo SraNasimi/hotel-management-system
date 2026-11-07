@@ -17,6 +17,9 @@ from housekeeping.models import HousekeepingTask
 from hotel_timeline.models import TimelineEvent
 from threading import Event, Thread
 from queue import Queue
+from django.db import close_old_connections, transaction
+from django.db.models.deletion import ProtectedError
+from django.test import TransactionTestCase
 
 from django.db import close_old_connections, transaction
 from django.test import TransactionTestCase
@@ -361,6 +364,38 @@ class ReservationModelTests(TestCase):
 
         self.assertEqual(reservation.number_of_guests, 1)
 
+        # مهمانی که رزرو دارد نباید قابل حذف باشد
+    def test_guest_with_reservation_cannot_be_deleted(self):
+        reservation = self.create_reservation()
+
+        with self.assertRaises(ProtectedError):
+            self.guest.delete()
+
+        self.assertTrue(
+            Guest.objects.filter(pk=self.guest.pk).exists()
+        )
+        self.assertTrue(
+            Reservation.objects.filter(pk=reservation.pk).exists()
+        )
+
+    # مهمان می‌تواند چند رزرو مستقل داشته باشد
+    def test_same_guest_can_have_multiple_reservations(self):
+        first = self.create_reservation(
+            check_in=self.today + timedelta(days=1),
+            check_out=self.today + timedelta(days=3),
+        )
+
+        second = self.create_reservation(
+            check_in=self.today + timedelta(days=3),
+            check_out=self.today + timedelta(days=5),
+        )
+
+        self.assertEqual(first.guest_id, second.guest_id)
+        self.assertNotEqual(first.pk, second.pk)
+        self.assertEqual(
+            Reservation.objects.filter(guest=self.guest).count(),
+            2,
+        )
 
 # ============================================================
 # تست‌های API رزرو
@@ -1595,6 +1630,52 @@ class ReservationAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
+        # اگر تسک قبلی تکمیل شده باشد، خروج مهمان باید تسک جدید بسازد
+    def test_check_out_creates_new_task_when_previous_task_is_completed(self):
+        self.reservation.status = Reservation.Status.CHECKED_IN
+        self.reservation.save(update_fields=["status"])
+
+        self.room.status = Room.RoomStatus.OCCUPIED
+        self.room.save(update_fields=["status"])
+
+        HousekeepingTask.objects.create(
+            room=self.room,
+            assigned_to=self.housekeeping,
+            status=HousekeepingTask.Status.COMPLETED,
+        )
+
+        initial_count = HousekeepingTask.objects.filter(
+            room=self.room
+        ).count()
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse(
+                "reservation-check-out",
+                args=[self.reservation.id],
+            )
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(
+            HousekeepingTask.objects.filter(
+                room=self.room
+            ).count(),
+            initial_count + 1,
+        )
+
+        self.assertTrue(
+            HousekeepingTask.objects.filter(
+                room=self.room,
+                status=HousekeepingTask.Status.PENDING,
+            ).exists()
+        )
+
     # --------------------------------------------------------
     # بررسی Rollback تراکنش‌ها
     # --------------------------------------------------------
@@ -1994,8 +2075,350 @@ class ReservationAPITests(APITestCase):
             ).count(),
             1,
         )
+    # --------------------------------------------------------
+    # تطبیق مهمان هنگام ایجاد رزرو
+    # --------------------------------------------------------
+
+    def guest_data_payload(self, **overrides):
+        data = {
+            "first_name": "Reza",
+            "last_name": "Mohammadi",
+            "phone": "09125556677",
+            "email": "reza@example.com",
+            "national_id": "1234567890",
+            "nationality": "Iranian",
+            "notes": "Guest created through reservation",
+        }
+        data.update(overrides)
+        return data
+
+    # بررسی ایجاد مهمان جدید هنگام ثبت رزرو با اطلاعات مهمان
+    def test_create_reservation_creates_new_guest_from_guest_data(self):
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+
+        payload = self.reservation_payload(guest=self.guest)
+        payload.pop("guest")
+        payload["guest_data"] = self.guest_data_payload()
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Guest.objects.count(), initial_guest_count + 1)
+
+        reservation = Reservation.objects.get(pk=response.data["id"])
+        guest = reservation.guest
+
+        self.assertEqual(guest.first_name, "Reza")
+        self.assertEqual(guest.last_name, "Mohammadi")
+        self.assertEqual(guest.national_id, "1234567890")
+
+    # بررسی اتصال رزرو جدید به مهمان قبلی بر اساس کد ملی
+    def test_create_reservation_reuses_guest_by_national_id(self):
+        existing_guest = Guest.objects.create(
+            first_name="Reza",
+            last_name="Mohammadi",
+            phone="09125556677",
+            national_id="1234567890",
+        )
+
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+
+        payload = self.reservation_payload(guest=self.guest)
+        payload.pop("guest")
+        payload["guest_data"] = self.guest_data_payload(
+            first_name="Different",
+            last_name="Name",
+            phone="09129999999",
+        )
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Guest.objects.count(), initial_guest_count)
+
+        reservation = Reservation.objects.get(pk=response.data["id"])
+
+        self.assertEqual(reservation.guest_id, existing_guest.id)
+
+        existing_guest.refresh_from_db()
+        self.assertEqual(existing_guest.first_name, "Reza")
+        self.assertEqual(existing_guest.phone, "09125556677")
+
+    # بررسی تطبیق مهمان بر اساس نام، نام خانوادگی و تلفن در نبود کد ملی
+    def test_create_reservation_reuses_guest_without_national_id(self):
+        existing_guest = Guest.objects.create(
+            first_name="Reza",
+            last_name="Mohammadi",
+            phone="09125556677",
+        )
+
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+
+        payload = self.reservation_payload(guest=self.guest)
+        payload.pop("guest")
+        payload["guest_data"] = self.guest_data_payload(
+            national_id="",
+            email="",
+            nationality="",
+            notes="",
+        )
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Guest.objects.count(), initial_guest_count)
+
+        reservation = Reservation.objects.get(pk=response.data["id"])
+
+        self.assertEqual(reservation.guest_id, existing_guest.id)
+
+    # بررسی رد تطبیق در صورت وجود چند مهمان با کد ملی یکسان
+    def test_create_reservation_rejects_ambiguous_national_id(self):
+        Guest.objects.create(
+            first_name="First",
+            last_name="Guest",
+            phone="09121111111",
+            national_id="1234567890",
+        )
+
+        Guest.objects.create(
+            first_name="Second",
+            last_name="Guest",
+            phone="09122222222",
+            national_id="1234567890",
+        )
+
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+        initial_reservation_count = Reservation.objects.count()
+
+        payload = self.reservation_payload(guest=self.guest)
+        payload.pop("guest")
+        payload["guest_data"] = self.guest_data_payload()
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Guest.objects.count(), initial_guest_count)
+        self.assertEqual(
+            Reservation.objects.count(),
+            initial_reservation_count,
+        )
+
+    # بررسی عدم باقی ماندن مهمان جدید در صورت شکست ثبت رزرو
+    def test_new_guest_is_rolled_back_when_reservation_creation_fails(self):
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+        initial_reservation_count = Reservation.objects.count()
+
+        payload = self.reservation_payload(
+            guest=self.guest,
+            number_of_guests=3,
+        )
+        payload.pop("guest")
+        payload["guest_data"] = self.guest_data_payload()
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Guest.objects.count(), initial_guest_count)
+        self.assertEqual(
+            Reservation.objects.count(),
+            initial_reservation_count,
+        )
+
+    # بررسی Rollback مهمان جدید در صورت شکست ثبت رویداد Timeline
+    @patch(
+        "reservations.views.create_timeline_event",
+        side_effect=RuntimeError("Simulated timeline failure"),
+    )
+    def test_new_guest_rolls_back_when_timeline_creation_fails(
+        self,
+        mocked_timeline,
+    ):
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+        initial_reservation_count = Reservation.objects.count()
+
+        payload = self.reservation_payload(guest=self.guest)
+        payload.pop("guest")
+        payload["guest_data"] = self.guest_data_payload()
+
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                self.list_url,
+                payload,
+                format="json",
+            )
+
+        self.assertEqual(Guest.objects.count(), initial_guest_count)
+        self.assertEqual(
+            Reservation.objects.count(),
+            initial_reservation_count,
+        )
+
+
+        # اگر کد ملی داده شده و تطبیقی پیدا نشود،
+    # نباید با نام و تلفن به مهمان دیگری متصل شود
+    def test_national_id_mismatch_does_not_fallback_to_name_and_phone(self):
+        existing_guest = Guest.objects.create(
+            first_name="Reza",
+            last_name="Mohammadi",
+            phone="09125556677",
+            national_id="1111111111",
+        )
+
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+
+        payload = self.reservation_payload(guest=self.guest)
+        payload.pop("guest")
+        payload["guest_data"] = self.guest_data_payload(
+            national_id="2222222222",
+        )
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        self.assertEqual(
+            Guest.objects.count(),
+            initial_guest_count + 1,
+        )
+
+        reservation = Reservation.objects.get(pk=response.data["id"])
+
+        self.assertNotEqual(
+            reservation.guest_id,
+            existing_guest.pk,
+        )
+
+        self.assertEqual(
+            reservation.guest.national_id,
+            "2222222222",
+        )
+
+    # ارسال هم‌زمان guest و guest_data باید رد شود
+    def test_create_rejects_guest_and_guest_data_together(self):
+        self.authenticate_as(self.reception)
+
+        initial_count = Reservation.objects.count()
+
+        payload = self.reservation_payload(guest=self.guest)
+        payload["guest_data"] = self.guest_data_payload()
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.assertEqual(
+            Reservation.objects.count(),
+            initial_count,
+        )
+
+    # guest_data باید حتماً یک object باشد
+    def test_create_rejects_non_object_guest_data(self):
+        self.authenticate_as(self.reception)
+
+        payload = self.reservation_payload(guest=self.guest)
+        payload["guest_data"] = "invalid guest data"
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # اطلاعات ناقص مهمان نباید باعث ایجاد رزرو شود
+    def test_create_rejects_invalid_guest_data(self):
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+        initial_reservation_count = Reservation.objects.count()
+
+        payload = self.reservation_payload(guest=self.guest)
+        payload.pop("guest")
+        payload["guest_data"] = {
+            "first_name": "Reza",
+        }
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.assertEqual(
+            Guest.objects.count(),
+            initial_guest_count,
+        )
+        self.assertEqual(
+            Reservation.objects.count(),
+            initial_reservation_count,
+        )
 
 class ReservationConcurrencyTests(TransactionTestCase):
+    """
+    بررسی رفتار قفل دیتابیس هنگام ایجاد رزروهای هم‌زمان.
+
+    این تست برای PostgreSQL طراحی شده است؛ چون SQLite از
+    select_for_update به شکل PostgreSQL پشتیبانی نمی‌کند.
+    """
+
     def setUp(self):
         self.guest = Guest.objects.create(
             first_name="Concurrency",
@@ -2015,13 +2438,20 @@ class ReservationConcurrencyTests(TransactionTestCase):
         self.today = date.today()
 
     def test_room_lock_prevents_concurrent_overlapping_reservations(self):
+        if not transaction.get_connection().features.has_select_for_update:
+            self.skipTest(
+                "This test requires database support for select_for_update."
+            )
+
         room_locked = Event()
+        second_attempting_lock = Event()
+        second_acquired_lock = Event()
         release_first = Event()
-        second_started = Event()
         results = Queue()
 
         def first_request():
             close_old_connections()
+
             try:
                 with transaction.atomic():
                     room = Room.objects.select_for_update().get(
@@ -2030,40 +2460,50 @@ class ReservationConcurrencyTests(TransactionTestCase):
 
                     room_locked.set()
 
-                    if not release_first.wait(timeout=10):
-                        raise TimeoutError("First request timed out.")
+                    if not release_first.wait(timeout=15):
+                        raise TimeoutError(
+                            "First transaction timed out."
+                        )
 
                     reservation = Reservation(
-                        guest=self.guest,
+                        guest_id=self.guest.pk,
                         room=room,
                         check_in=self.today + timedelta(days=1),
                         check_out=self.today + timedelta(days=3),
                         number_of_guests=1,
                     )
+
                     reservation.full_clean()
                     reservation.save()
 
                 results.put("first_created")
+
             except Exception as error:
                 results.put(error)
+
             finally:
-                connections = close_old_connections()
+                close_old_connections()
 
         def second_request():
             close_old_connections()
+
             try:
                 if not room_locked.wait(timeout=10):
-                    raise TimeoutError("Room was not locked.")
+                    raise TimeoutError(
+                        "First transaction did not acquire the room lock."
+                    )
 
                 with transaction.atomic():
-                    second_started.set()
+                    second_attempting_lock.set()
 
                     room = Room.objects.select_for_update().get(
                         pk=self.room.pk
                     )
 
+                    second_acquired_lock.set()
+
                     reservation = Reservation(
-                        guest=self.guest,
+                        guest_id=self.guest.pk,
                         room=room,
                         check_in=self.today + timedelta(days=2),
                         check_out=self.today + timedelta(days=4),
@@ -2072,14 +2512,17 @@ class ReservationConcurrencyTests(TransactionTestCase):
 
                     try:
                         reservation.full_clean()
+
                     except DjangoValidationError:
                         results.put("overlap_rejected")
+
                     else:
                         reservation.save()
                         results.put("second_created")
 
             except Exception as error:
                 results.put(error)
+
             finally:
                 close_old_connections()
 
@@ -2090,30 +2533,57 @@ class ReservationConcurrencyTests(TransactionTestCase):
         second.start()
 
         try:
-            self.assertTrue(room_locked.wait(timeout=10))
-            self.assertTrue(second_started.wait(timeout=10))
+            self.assertTrue(
+                room_locked.wait(timeout=10),
+                "First transaction did not lock the room.",
+            )
+
+            self.assertTrue(
+                second_attempting_lock.wait(timeout=10),
+                "Second transaction did not attempt to lock the room.",
+            )
+
+            # تا وقتی تراکنش اول قفل را آزاد نکرده،
+            # تراکنش دوم نباید قفل را گرفته باشد.
+            self.assertFalse(
+                second_acquired_lock.wait(timeout=0.5),
+                "Second transaction acquired the lock too early.",
+            )
+
         finally:
+            # حتی در صورت شکست assertion، نخ اول آزاد می‌شود.
             release_first.set()
 
-        first.join(timeout=15)
-        second.join(timeout=15)
+        first.join(timeout=20)
+        second.join(timeout=20)
 
-        self.assertFalse(first.is_alive())
-        self.assertFalse(second.is_alive())
+        self.assertFalse(
+            first.is_alive(),
+            "First thread did not finish.",
+        )
 
-        outcomes = [results.get(timeout=2), results.get(timeout=2)]
+        self.assertFalse(
+            second.is_alive(),
+            "Second thread did not finish.",
+        )
+
+        outcomes = [
+            results.get(timeout=3),
+            results.get(timeout=3),
+        ]
 
         self.assertIn("first_created", outcomes)
         self.assertIn("overlap_rejected", outcomes)
 
-        self.assertEqual(
-            Reservation.objects.filter(
-                room=self.room,
-                status__in=[
-                    Reservation.Status.PENDING,
-                    Reservation.Status.CONFIRMED,
-                    Reservation.Status.CHECKED_IN,
-                ],
-            ).count(),
-            1,
+        self.assertNotIn("second_created", outcomes)
+
+        active_reservations = Reservation.objects.filter(
+            room=self.room,
+            status__in=[
+                Reservation.Status.PENDING,
+                Reservation.Status.CONFIRMED,
+                Reservation.Status.CHECKED_IN,
+            ],
         )
+
+        self.assertEqual(active_reservations.count(), 1)

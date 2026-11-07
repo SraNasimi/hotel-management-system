@@ -114,12 +114,20 @@ class GuestAPITests(APITestCase):
         self.guest.refresh_from_db()
         self.assertEqual(self.guest.phone, "09333333333")
 
-    # بررسی حذف مهمان توسط مدیر
-    def test_manager_can_delete_guest(self):
+    # بررسی اینکه حذف مهمان توسط مدیر مجاز نیست
+    def test_manager_cannot_delete_guest(self):
         self.client.force_authenticate(user=self.manager)
+
         response = self.client.delete(self.detail_url)
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        self.assertFalse(Guest.objects.filter(id=self.guest.id).exists())
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+        self.assertTrue(
+            Guest.objects.filter(id=self.guest.id).exists()
+        )
 
 
     # بررسی مرتب‌سازی مهمان‌ها بر اساس زمان ایجاد و شناسه

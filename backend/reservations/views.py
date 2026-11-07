@@ -9,6 +9,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 
 from .models import Reservation
 from .serializers import ReservationSerializer
+from guests.models import Guest
+from guests.serializers import GuestSerializer
 from rooms.models import Room
 from users.permissions import IsManagerOrReception
 from hotel_timeline.utils import create_timeline_event
@@ -28,6 +30,47 @@ class ReservationViewSet(viewsets.ModelViewSet):
         Reservation.Status.CONFIRMED,
     ]
 
+    def _resolve_guest(self, guest_data):
+        """
+        Find an existing guest by national ID or by
+        first name, last name, and phone.
+
+        Create a new guest if no match is found.
+        Existing guest information is never overwritten.
+        """
+        guest_serializer = GuestSerializer(data=guest_data)
+        guest_serializer.is_valid(raise_exception=True)
+
+        validated_data = guest_serializer.validated_data
+
+        national_id = validated_data.get("national_id", "").strip()
+
+        if national_id:
+            matching_guests = Guest.objects.filter(
+                national_id=national_id
+            )
+        else:
+            matching_guests = Guest.objects.filter(
+                first_name=validated_data["first_name"],
+                last_name=validated_data["last_name"],
+                phone=validated_data["phone"],
+            )
+
+        matching_count = matching_guests.count()
+
+        if matching_count > 1:
+            raise ValidationError({
+                "guest_data": (
+                    "Multiple matching guest records were found. "
+                    "Please verify the guest information."
+                )
+            })
+
+        if matching_count == 1:
+            return matching_guests.first()
+
+        return guest_serializer.save()
+
     def _get_locked_reservation(self):
         reservation = self.get_object()
 
@@ -37,7 +80,7 @@ class ReservationViewSet(viewsets.ModelViewSet):
 
     def _lock_rooms(self, room_ids):
         """
-        قفل‌کردن اتاق‌ها با ترتیب ثابت برای کاهش احتمال deadlock.
+        Lock rooms in a fixed order to reduce deadlock risk.
         """
         room_ids = sorted(set(room_ids))
 
@@ -50,12 +93,28 @@ class ReservationViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
+        payload = request.data.copy()
 
-        # ابتدا ورودی‌های اولیه را بررسی می‌کنیم تا شناسه اتاق معتبر باشد.
-        serializer.initial_data
+        guest_data = payload.pop("guest_data", None)
 
-        room_id = request.data.get("room")
+        if guest_data is not None:
+            if payload.get("guest") is not None:
+                raise ValidationError({
+                    "guest": (
+                        "Provide either an existing guest ID "
+                        "or guest details, not both."
+                    )
+                })
+
+            if not isinstance(guest_data, dict):
+                raise ValidationError({
+                    "guest_data": "Guest details must be an object."
+                })
+
+            guest = self._resolve_guest(guest_data)
+            payload["guest"] = guest.pk
+
+        room_id = payload.get("room")
 
         if room_id is not None:
             try:
@@ -64,6 +123,7 @@ class ReservationViewSet(viewsets.ModelViewSet):
             except (TypeError, ValueError):
                 pass
 
+        serializer = self.get_serializer(data=payload)
         serializer.is_valid(raise_exception=True)
 
         self.perform_create(serializer)
@@ -82,7 +142,6 @@ class ReservationViewSet(viewsets.ModelViewSet):
 
         reservation = self.get_object()
 
-        # قفل رکورد رزرو برای جلوگیری از ویرایش هم‌زمان آن
         reservation = Reservation.objects.select_for_update().get(
             pk=reservation.pk
         )
@@ -105,7 +164,6 @@ class ReservationViewSet(viewsets.ModelViewSet):
         except (TypeError, ValueError):
             room_id = reservation.room_id
 
-        # قفل اتاق قبلی و جدید قبل از اعتبارسنجی
         self._lock_rooms([reservation.room_id, room_id])
 
         serializer = self.get_serializer(

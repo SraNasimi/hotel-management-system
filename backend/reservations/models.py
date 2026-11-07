@@ -21,7 +21,7 @@ class Reservation(models.Model):
 
     guest = models.ForeignKey(
         Guest,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="reservations",
     )
 
@@ -66,7 +66,8 @@ class Reservation(models.Model):
 
         if self.number_of_guests > self.room.capacity:
             raise ValidationError(
-                "Number of guests exceeds the room capacity."
+                f"The number of guests exceeds the room capacity "
+                f"({self.room.capacity})."
             )
 
         if self.room.status in [
