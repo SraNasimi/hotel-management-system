@@ -23,6 +23,15 @@ from django.test import TransactionTestCase
 
 from django.db import close_old_connections, transaction
 from django.test import TransactionTestCase
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+from django.db import connections
+
+from rest_framework.test import APIClient
+
+from guest_requests.models import GuestRequest
+from rooms.qr import create_room_qr_token
 
 
 # ============================================================
@@ -2411,15 +2420,22 @@ class ReservationAPITests(APITestCase):
             initial_reservation_count,
         )
 
+
 class ReservationConcurrencyTests(TransactionTestCase):
     """
-    بررسی رفتار قفل دیتابیس هنگام ایجاد رزروهای هم‌زمان.
+    بررسی هم‌زمانی عملیات رزرو و درخواست عمومی مهمان.
 
-    این تست برای PostgreSQL طراحی شده است؛ چون SQLite از
-    select_for_update به شکل PostgreSQL پشتیبانی نمی‌کند.
+    این تست‌ها برای PostgreSQL طراحی شده‌اند؛ زیرا به
+    select_for_update و قفل‌گذاری واقعی ردیف‌ها نیاز دارند.
     """
 
     def setUp(self):
+        self.manager = User.objects.create_user(
+            username="reservation_concurrency_manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
         self.guest = Guest.objects.create(
             first_name="Concurrency",
             last_name="Test",
@@ -2436,12 +2452,110 @@ class ReservationConcurrencyTests(TransactionTestCase):
         )
 
         self.today = date.today()
+        self.qr_token = create_room_qr_token(self.room)
+
+        self.public_url = reverse("public-guest-request")
+
+    def require_row_lock_support(self):
+        if not connections["default"].features.has_select_for_update:
+            self.skipTest(
+                "These concurrency tests require select_for_update support."
+            )
+
+    def create_reservation(self, **kwargs):
+        data = {
+            "guest": self.guest,
+            "room": self.room,
+            "check_in": self.today - timedelta(days=1),
+            "check_out": self.today + timedelta(days=2),
+            "number_of_guests": 1,
+            "status": Reservation.Status.CHECKED_IN,
+        }
+
+        data.update(kwargs)
+
+        return Reservation.objects.create(**data)
+
+    def public_request_payload(self):
+        return {
+            "room_id": self.room.pk,
+            "qr_token": self.qr_token,
+            "request_type": GuestRequest.RequestType.SUPPLIES,
+            "description": "Please bring two towels.",
+        }
+
+    def concurrent_api_request(
+        self,
+        barrier,
+        url,
+        method="post",
+        user_id=None,
+        data=None,
+    ):
+        """
+        اجرای درخواست API در یک اتصال مستقل دیتابیس.
+
+        هر دو Thread قبل از ارسال درخواست منتظر می‌مانند
+        تا عملیات تقریباً هم‌زمان شروع شود.
+        """
+        close_old_connections()
+
+        try:
+            # جلوگیری از انتظار نامحدود برای قفل دیتابیس
+            with connections["default"].cursor() as cursor:
+                cursor.execute("SET lock_timeout = '8s'")
+
+            client = APIClient()
+
+            if user_id is not None:
+                user = User.objects.get(pk=user_id)
+                client.force_authenticate(user=user)
+
+            barrier.wait(timeout=15)
+
+            request_method = getattr(client, method)
+
+            response = request_method(
+                url,
+                data or {},
+                format="json",
+            )
+
+            return response.status_code
+
+        finally:
+            close_old_connections()
+
+    def run_concurrent_requests(self, first_request, second_request):
+        """
+        اجرای دو درخواست مستقل و دریافت نتیجه هر دو.
+        """
+        barrier = Barrier(2)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first_future = executor.submit(
+                self.concurrent_api_request,
+                barrier,
+                **first_request,
+            )
+
+            second_future = executor.submit(
+                self.concurrent_api_request,
+                barrier,
+                **second_request,
+            )
+
+            first_status = first_future.result(timeout=25)
+            second_status = second_future.result(timeout=25)
+
+        return first_status, second_status
+
+    # --------------------------------------------------------
+    # تست قبلی: جلوگیری از رزروهای هم‌پوشان
+    # --------------------------------------------------------
 
     def test_room_lock_prevents_concurrent_overlapping_reservations(self):
-        if not transaction.get_connection().features.has_select_for_update:
-            self.skipTest(
-                "This test requires database support for select_for_update."
-            )
+        self.require_row_lock_support()
 
         room_locked = Event()
         second_attempting_lock = Event()
@@ -2543,29 +2657,19 @@ class ReservationConcurrencyTests(TransactionTestCase):
                 "Second transaction did not attempt to lock the room.",
             )
 
-            # تا وقتی تراکنش اول قفل را آزاد نکرده،
-            # تراکنش دوم نباید قفل را گرفته باشد.
             self.assertFalse(
                 second_acquired_lock.wait(timeout=0.5),
                 "Second transaction acquired the lock too early.",
             )
 
         finally:
-            # حتی در صورت شکست assertion، نخ اول آزاد می‌شود.
             release_first.set()
 
         first.join(timeout=20)
         second.join(timeout=20)
 
-        self.assertFalse(
-            first.is_alive(),
-            "First thread did not finish.",
-        )
-
-        self.assertFalse(
-            second.is_alive(),
-            "Second thread did not finish.",
-        )
+        self.assertFalse(first.is_alive())
+        self.assertFalse(second.is_alive())
 
         outcomes = [
             results.get(timeout=3),
@@ -2574,7 +2678,6 @@ class ReservationConcurrencyTests(TransactionTestCase):
 
         self.assertIn("first_created", outcomes)
         self.assertIn("overlap_rejected", outcomes)
-
         self.assertNotIn("second_created", outcomes)
 
         active_reservations = Reservation.objects.filter(
@@ -2587,3 +2690,206 @@ class ReservationConcurrencyTests(TransactionTestCase):
         )
 
         self.assertEqual(active_reservations.count(), 1)
+
+    # --------------------------------------------------------
+    # تست هم‌زمانی ویرایش رزرو با درخواست عمومی مهمان
+    # --------------------------------------------------------
+
+    def test_update_reservation_concurrently_with_public_guest_request(self):
+        self.require_row_lock_support()
+
+        active_reservation = self.create_reservation()
+
+        pending_guest = Guest.objects.create(
+            first_name="Pending",
+            last_name="Guest",
+            phone="09120000001",
+        )
+
+        pending_reservation = self.create_reservation(
+            guest=pending_guest,
+            check_in=self.today + timedelta(days=5),
+            check_out=self.today + timedelta(days=7),
+            status=Reservation.Status.PENDING,
+        )
+
+        update_url = reverse(
+            "reservation-detail",
+            args=[pending_reservation.pk],
+        )
+
+        update_request = {
+            "url": update_url,
+            "method": "patch",
+            "user_id": self.manager.pk,
+            "data": {
+                "notes": "Updated concurrently.",
+            },
+        }
+
+        public_request = {
+            "url": self.public_url,
+            "method": "post",
+            "data": self.public_request_payload(),
+        }
+
+        update_status, public_status = self.run_concurrent_requests(
+            update_request,
+            public_request,
+        )
+
+        self.assertEqual(
+            update_status,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(
+            public_status,
+            status.HTTP_201_CREATED,
+        )
+
+        pending_reservation.refresh_from_db()
+
+        self.assertEqual(
+            pending_reservation.notes,
+            "Updated concurrently.",
+        )
+
+        self.assertEqual(
+            GuestRequest.objects.filter(
+                reservation=active_reservation,
+            ).count(),
+            1,
+        )
+
+    # --------------------------------------------------------
+    # تست هم‌زمانی Check-in با درخواست عمومی مهمان
+    # --------------------------------------------------------
+
+    def test_check_in_concurrently_with_public_guest_request(self):
+        self.require_row_lock_support()
+
+        reservation = self.create_reservation(
+            check_in=self.today - timedelta(days=1),
+            check_out=self.today + timedelta(days=2),
+            status=Reservation.Status.CONFIRMED,
+        )
+
+        check_in_url = reverse(
+            "reservation-check-in",
+            args=[reservation.pk],
+        )
+
+        check_in_request = {
+            "url": check_in_url,
+            "method": "post",
+            "user_id": self.manager.pk,
+        }
+
+        public_request = {
+            "url": self.public_url,
+            "method": "post",
+            "data": self.public_request_payload(),
+        }
+
+        check_in_status, public_status = self.run_concurrent_requests(
+            check_in_request,
+            public_request,
+        )
+
+        self.assertEqual(
+            check_in_status,
+            status.HTTP_200_OK,
+        )
+
+        # درخواست عمومی ممکن است قبل از Check-in اجرا شود
+        # و اقامت فعال پیدا نکند، یا بعد از Check-in اجرا شود
+        # و با موفقیت ثبت شود.
+        self.assertIn(
+            public_status,
+            [
+                status.HTTP_400_BAD_REQUEST,
+                status.HTTP_201_CREATED,
+            ],
+        )
+
+        reservation.refresh_from_db()
+
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.CHECKED_IN,
+        )
+
+        self.assertEqual(
+            GuestRequest.objects.filter(
+                reservation=reservation,
+            ).count(),
+            1 if public_status == status.HTTP_201_CREATED else 0,
+        )
+
+    # --------------------------------------------------------
+    # تست هم‌زمانی Check-out با درخواست عمومی مهمان
+    # --------------------------------------------------------
+
+    def test_check_out_concurrently_with_public_guest_request(self):
+        self.require_row_lock_support()
+
+        reservation = self.create_reservation(
+            check_in=self.today - timedelta(days=1),
+            check_out=self.today + timedelta(days=2),
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        self.room.status = Room.RoomStatus.OCCUPIED
+        self.room.save(update_fields=["status"])
+
+        check_out_url = reverse(
+            "reservation-check-out",
+            args=[reservation.pk],
+        )
+
+        check_out_request = {
+            "url": check_out_url,
+            "method": "post",
+            "user_id": self.manager.pk,
+        }
+
+        public_request = {
+            "url": self.public_url,
+            "method": "post",
+            "data": self.public_request_payload(),
+        }
+
+        check_out_status, public_status = self.run_concurrent_requests(
+            check_out_request,
+            public_request,
+        )
+
+        self.assertEqual(
+            check_out_status,
+            status.HTTP_200_OK,
+        )
+
+        # اگر درخواست عمومی زودتر قفل را گرفته باشد ثبت می‌شود.
+        # اگر Check-out زودتر انجام شود، اقامت دیگر فعال نیست.
+        self.assertIn(
+            public_status,
+            [
+                status.HTTP_400_BAD_REQUEST,
+                status.HTTP_201_CREATED,
+            ],
+        )
+
+        reservation.refresh_from_db()
+
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.CHECKED_OUT,
+        )
+
+        self.assertEqual(
+            GuestRequest.objects.filter(
+                reservation=reservation,
+            ).count(),
+            1 if public_status == status.HTTP_201_CREATED else 0,
+        )

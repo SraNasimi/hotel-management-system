@@ -1,11 +1,11 @@
 
 from django.db import transaction
+from django.core.exceptions import ValidationError as DjangoValidationError
 
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
-from django.core.exceptions import ValidationError as DjangoValidationError
 
 from .models import Reservation
 from .serializers import ReservationSerializer
@@ -72,6 +72,10 @@ class ReservationViewSet(viewsets.ModelViewSet):
         return guest_serializer.save()
 
     def _get_locked_reservation(self):
+        """
+        Lock the reservation for operations that only modify
+        reservation data and do not need a room lock.
+        """
         reservation = self.get_object()
 
         return Reservation.objects.select_for_update().get(
@@ -80,7 +84,7 @@ class ReservationViewSet(viewsets.ModelViewSet):
 
     def _lock_rooms(self, room_ids):
         """
-        Lock rooms in a fixed order to reduce deadlock risk.
+        Lock rooms in a fixed ascending primary-key order.
         """
         room_ids = sorted(set(room_ids))
 
@@ -140,11 +144,43 @@ class ReservationViewSet(viewsets.ModelViewSet):
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
 
-        reservation = self.get_object()
+        # Read the reservation without locking it first.
+        initial_reservation = self.get_object()
+        old_room_id = initial_reservation.room_id
 
-        reservation = Reservation.objects.select_for_update().get(
-            pk=reservation.pk
+        # Determine the requested room.
+        requested_room_id = request.data.get(
+            "room",
+            old_room_id,
         )
+
+        try:
+            requested_room_id = int(requested_room_id)
+        except (TypeError, ValueError):
+            # Let the serializer handle invalid room values.
+            requested_room_id = old_room_id
+
+        # Lock all involved rooms in a consistent order.
+        self._lock_rooms([
+            old_room_id,
+            requested_room_id,
+        ])
+
+        # Lock the reservation after locking its rooms.
+        reservation = (
+            Reservation.objects
+            .select_for_update()
+            .get(pk=initial_reservation.pk)
+        )
+
+        # Detect a concurrent room change.
+        if reservation.room_id != old_room_id:
+            raise ValidationError({
+                "detail": (
+                    "The reservation room was changed by another operation. "
+                    "Please refresh and try again."
+                )
+            })
 
         if reservation.status not in self.EDITABLE_STATUSES:
             return Response(
@@ -156,15 +192,6 @@ class ReservationViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        room_id = request.data.get("room", reservation.room_id)
-
-        try:
-            room_id = int(room_id)
-        except (TypeError, ValueError):
-            room_id = reservation.room_id
-
-        self._lock_rooms([reservation.room_id, room_id])
 
         serializer = self.get_serializer(
             reservation,
@@ -188,7 +215,11 @@ class ReservationViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         reservation = serializer.save()
 
-        room_number = reservation.room.number if reservation.room else ""
+        room_number = (
+            reservation.room.number
+            if reservation.room
+            else ""
+        )
 
         create_timeline_event(
             title="Reservation Created",
@@ -271,35 +302,51 @@ class ReservationViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="check-in")
     @transaction.atomic
     def check_in(self, request, pk=None):
-        reservation = self._get_locked_reservation()
+        # The model method handles room-first locking.
+        reservation = self.get_object()
 
         try:
             reservation.check_in_guest(actor=request.user)
-        except (DjangoValidationError, ValidationError) as error:
+
+        except DjangoValidationError as error:
             return Response(
-                {"detail": str(error)},
+                {"detail": error.messages},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        except ValidationError as error:
+            return Response(
+                error.detail,
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         return Response(
-            ReservationSerializer(reservation).data,
+            self.get_serializer(reservation).data,
             status=status.HTTP_200_OK,
         )
 
     @action(detail=True, methods=["post"], url_path="check-out")
     @transaction.atomic
     def check_out(self, request, pk=None):
-        reservation = self._get_locked_reservation()
+        # The model method handles room-first locking.
+        reservation = self.get_object()
 
         try:
             reservation.check_out_guest(actor=request.user)
-        except (DjangoValidationError, ValidationError) as error:
+
+        except DjangoValidationError as error:
             return Response(
-                {"detail": str(error)},
+                {"detail": error.messages},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        except ValidationError as error:
+            return Response(
+                error.detail,
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         return Response(
-            ReservationSerializer(reservation).data,
+            self.get_serializer(reservation).data,
             status=status.HTTP_200_OK,
         )

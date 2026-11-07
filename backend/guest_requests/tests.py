@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from django.test import TransactionTestCase
 from django.db import close_old_connections, connections
+from rest_framework.throttling import AnonRateThrottle
 
 
 class GuestRequestModelTests(TestCase):
@@ -700,6 +701,117 @@ class GuestRequestAPITests(APITestCase):
             ).exists()
         )
 
+        # تست تکمیل درخواست در حال انجام توسط مدیر
+    def test_manager_can_complete_in_progress_request(self):
+        self.request.status = GuestRequest.Status.IN_PROGRESS
+        self.request.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            f"{self.detail_url}complete/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.COMPLETED,
+        )
+        self.assertIsNotNone(self.request.completed_at)
+
+    # تست تکمیل درخواست در حال انجام توسط پذیرش
+    def test_reception_can_complete_in_progress_request(self):
+        self.request.status = GuestRequest.Status.IN_PROGRESS
+        self.request.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.post(
+            f"{self.detail_url}complete/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.COMPLETED,
+        )
+
+    # تست جلوگیری از تکمیل درخواست توسط کارمند فاقد تخصیص
+    def test_employee_cannot_complete_unassigned_request(self):
+        self.request.status = GuestRequest.Status.IN_PROGRESS
+        self.request.assigned_to = None
+        self.request.save(update_fields=["status", "assigned_to"])
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.post(
+            f"{self.detail_url}complete/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.IN_PROGRESS,
+        )
+
+    # تست جلوگیری از تکمیل دوباره درخواست تکمیل‌شده
+    def test_completed_request_cannot_be_completed_again(self):
+        self.request.status = GuestRequest.Status.COMPLETED
+        self.request.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            f"{self.detail_url}complete/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست جلوگیری از تکمیل درخواست لغوشده
+    def test_cancelled_request_cannot_be_completed(self):
+        self.request.status = GuestRequest.Status.CANCELLED
+        self.request.assigned_to = self.housekeeping
+        self.request.save(update_fields=["status", "assigned_to"])
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.post(
+            f"{self.detail_url}complete/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تست جلوگیری از لغو دوباره درخواست لغوشده
+    def test_cancelled_request_cannot_be_cancelled_again(self):
+        self.request.status = GuestRequest.Status.CANCELLED
+        self.request.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            f"{self.detail_url}cancel/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
 @override_settings(
     REST_FRAMEWORK={
         "DEFAULT_THROTTLE_CLASSES": [],
@@ -1139,3 +1251,92 @@ class PublicGuestRequestAPITests(APITestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+
+        # تست جلوگیری از پیگیری درخواست بدون Reservation معتبر
+    def test_tracking_request_without_reservation_is_not_found(self):
+        request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            reservation=None,
+            request_type=GuestRequest.RequestType.SUPPLIES,
+            description="Two towels",
+        )
+
+        response = self.client.get(
+            reverse(
+                "public-guest-request-track",
+                args=[request.tracking_code],
+            )
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        # تست اعمال محدودیت تعداد درخواست‌های عمومی
+    @override_settings(
+        REST_FRAMEWORK={
+            "DEFAULT_THROTTLE_CLASSES": [
+                "rest_framework.throttling.AnonRateThrottle",
+            ],
+            "DEFAULT_THROTTLE_RATES": {
+                "anon": "2/hour",
+            },
+        },
+        CACHES={
+            "default": {
+                "BACKEND": (
+                    "django.core.cache.backends.locmem.LocMemCache"
+                ),
+                "LOCATION": "guest-request-throttle-tests",
+            }
+        },
+    )
+    # تست اعمال محدودیت تعداد درخواست‌های عمومی
+    @patch.object(
+        AnonRateThrottle,
+        "THROTTLE_RATES",
+        {"anon": "2/hour"},
+    )
+    def test_public_guest_request_throttle(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+        try:
+            first_response = self.client.post(
+                self.submit_url,
+                self.payload,
+                format="json",
+            )
+
+            second_response = self.client.post(
+                self.submit_url,
+                self.payload,
+                format="json",
+            )
+
+            third_response = self.client.post(
+                self.submit_url,
+                self.payload,
+                format="json",
+            )
+
+            self.assertEqual(
+                first_response.status_code,
+                status.HTTP_201_CREATED,
+            )
+
+            self.assertEqual(
+                second_response.status_code,
+                status.HTTP_201_CREATED,
+            )
+
+            self.assertEqual(
+                third_response.status_code,
+                status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        finally:
+            cache.clear()

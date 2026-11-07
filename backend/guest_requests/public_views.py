@@ -10,18 +10,22 @@ from rest_framework.views import APIView
 from reservations.models import Reservation
 from rooms.models import Room
 from rooms.qr import validate_room_qr_token
+
 from .models import GuestRequest
 
 
 class PublicGuestRequestSerializer(serializers.Serializer):
     room_id = serializers.IntegerField()
+
     qr_token = serializers.CharField(
         trim_whitespace=True,
         max_length=2000,
     )
+
     request_type = serializers.ChoiceField(
         choices=GuestRequest.RequestType.choices
     )
+
     description = serializers.CharField(
         max_length=2000,
         trim_whitespace=True,
@@ -33,6 +37,7 @@ class GuestRequestTrackingSerializer(serializers.ModelSerializer):
         source="get_request_type_display",
         read_only=True,
     )
+
     status_display = serializers.CharField(
         source="get_status_display",
         read_only=True,
@@ -56,7 +61,9 @@ class PublicGuestRequestView(APIView):
     throttle_classes = [AnonRateThrottle]
 
     def post(self, request):
-        serializer = PublicGuestRequestSerializer(data=request.data)
+        serializer = PublicGuestRequestSerializer(
+            data=request.data
+        )
         serializer.is_valid(raise_exception=True)
 
         room_id = serializer.validated_data["room_id"]
@@ -66,14 +73,23 @@ class PublicGuestRequestView(APIView):
 
         if not description:
             return Response(
-                {"detail": "Please enter a request description."},
+                {
+                    "detail": (
+                        "Please enter a request description."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         today = timezone.localdate()
 
         with transaction.atomic():
-            room = Room.objects.filter(pk=room_id).first()
+            room = (
+                Room.objects
+                .select_for_update()
+                .filter(pk=room_id)
+                .first()
+            )
 
             if room is None:
                 return Response(
@@ -81,23 +97,29 @@ class PublicGuestRequestView(APIView):
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
-            # اعتبارسنجی توکن اختصاصی QR اتاق
             if not validate_room_qr_token(room, qr_token):
                 return Response(
-                    {"detail": "Invalid or expired room QR code."},
+                    {
+                        "detail": (
+                            "Invalid or expired room QR code."
+                        )
+                    },
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            reservations = Reservation.objects.filter(
-                room=room,
-                status=Reservation.Status.CHECKED_IN,
-                check_in__lte=today,
-                check_out__gt=today,
-            ).select_related("guest")
+            active_reservations = list(
+                Reservation.objects
+                .select_for_update()
+                .filter(
+                    room=room,
+                    status=Reservation.Status.CHECKED_IN,
+                    check_in__lte=today,
+                    check_out__gt=today,
+                )
+                .order_by("pk")[:2]
+            )
 
-            reservation = reservations.first()
-
-            if reservation is None:
+            if not active_reservations:
                 return Response(
                     {
                         "detail": (
@@ -108,7 +130,7 @@ class PublicGuestRequestView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            if reservations.count() > 1:
+            if len(active_reservations) > 1:
                 return Response(
                     {
                         "detail": (
@@ -118,6 +140,8 @@ class PublicGuestRequestView(APIView):
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
+
+            reservation = active_reservations[0]
 
             guest_request = GuestRequest.objects.create(
                 guest=reservation.guest,
@@ -144,7 +168,10 @@ class PublicGuestRequestTrackingView(APIView):
     throttle_classes = [AnonRateThrottle]
 
     def get(self, request, tracking_code=None, *args, **kwargs):
-        code = tracking_code or request.query_params.get("tracking_code")
+        code = (
+            tracking_code
+            or request.query_params.get("tracking_code")
+        )
 
         if not code:
             return Response(
@@ -155,7 +182,8 @@ class PublicGuestRequestTrackingView(APIView):
         today = timezone.localdate()
 
         guest_request = (
-            GuestRequest.objects.select_related("reservation")
+            GuestRequest.objects
+            .select_related("reservation")
             .filter(
                 tracking_code=code,
                 reservation__isnull=False,
@@ -170,7 +198,8 @@ class PublicGuestRequestTrackingView(APIView):
             return Response(
                 {
                     "detail": (
-                        "Request not found or the stay is no longer active."
+                        "Request not found or the stay "
+                        "is no longer active."
                     )
                 },
                 status=status.HTTP_404_NOT_FOUND,
@@ -178,4 +207,7 @@ class PublicGuestRequestTrackingView(APIView):
 
         result = GuestRequestTrackingSerializer(guest_request)
 
-        return Response(result.data, status=status.HTTP_200_OK)
+        return Response(
+            result.data,
+            status=status.HTTP_200_OK,
+        )

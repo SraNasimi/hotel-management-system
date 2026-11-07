@@ -99,26 +99,65 @@ class Reservation(models.Model):
                 "This room is already reserved for the selected dates."
             )
 
+    def _get_locked_reservation_for_transition(self):
+        """
+        Lock the room first and then the reservation.
+
+        This provides a consistent lock order for check-in and
+        check-out operations, including calls from Django Admin.
+        """
+
+        # Read the room ID without locking the reservation.
+        initial_room_id = (
+            Reservation.objects
+            .filter(pk=self.pk)
+            .values_list("room_id", flat=True)
+            .get()
+        )
+
+        # Lock the room first.
+        Room.objects.select_for_update().get(
+            pk=initial_room_id
+        )
+
+        # Lock the reservation after acquiring the room lock.
+        reservation = (
+            Reservation.objects
+            .select_for_update()
+            .get(pk=self.pk)
+        )
+
+        # Detect a concurrent room change.
+        if reservation.room_id != initial_room_id:
+            raise ValidationError(
+                "The reservation room was changed by another operation. "
+                "Please refresh and try again."
+            )
+
+        return reservation
+
     @transaction.atomic
     def check_in_guest(self, actor=None):
-        if self.status != self.Status.CONFIRMED:
+        reservation = self._get_locked_reservation_for_transition()
+
+        if reservation.status != self.Status.CONFIRMED:
             raise ValidationError(
                 "Only confirmed reservations can be checked in."
             )
 
-        self.status = self.Status.CHECKED_IN
-        self.save()
+        reservation.status = self.Status.CHECKED_IN
+        reservation.save()
 
-        # محاسبه مجدد وضعیت اتاق از طریق سرویس مرکزی
+        # Recalculate room status through the central service.
         from rooms.services import refresh_room_status
 
-        refresh_room_status(self.room)
+        refresh_room_status(reservation.room)
 
         notify_managers_and_reception(
             title="Guest Check-in",
             message=(
-                f"{self.guest} has checked in "
-                f"to Room {self.room.number}."
+                f"{reservation.guest} has checked in "
+                f"to Room {reservation.room.number}."
             ),
             notification_type=Notification.NotificationType.GENERAL,
         )
@@ -126,30 +165,33 @@ class Reservation(models.Model):
         create_timeline_event(
             title="Guest Check-in",
             description=(
-                f"{self.guest} checked in "
-                f"to Room {self.room.number}."
+                f"{reservation.guest} checked in "
+                f"to Room {reservation.room.number}."
             ),
             event_type="CHECK_IN",
-            room_number=self.room.number,
+            room_number=reservation.room.number,
             actor=actor,
         )
 
+        # Synchronize the original instance with the database.
+        self.refresh_from_db()
+
     @transaction.atomic
     def check_out_guest(self, actor=None):
-        if self.status != self.Status.CHECKED_IN:
+        reservation = self._get_locked_reservation_for_transition()
+
+        if reservation.status != self.Status.CHECKED_IN:
             raise ValidationError(
                 "Only checked-in reservations can be checked out."
             )
 
-        self.status = self.Status.CHECKED_OUT
-        self.save()
+        reservation.status = self.Status.CHECKED_OUT
+        reservation.save()
 
-        # قفل کردن اتاق برای جلوگیری از ایجاد وظایف نظافت تکراری
-        room = Room.objects.select_for_update().get(
-            pk=self.room_id
-        )
+        # The room is already locked.
+        room = reservation.room
 
-        # بررسی وجود وظیفه فعال نظافت
+        # Check whether an active housekeeping task already exists.
         active_housekeeping = HousekeepingTask.objects.filter(
             room=room,
             status__in=[
@@ -158,25 +200,28 @@ class Reservation(models.Model):
             ],
         ).exists()
 
-        # فقط در صورت نبود وظیفه فعال، وظیفه جدید ایجاد شود
+        # Create a task only if no active task exists.
         if not active_housekeeping:
             HousekeepingTask.objects.create(
                 room=room,
-                notes="Room cleaning required after guest check-out."
+                notes="Room cleaning required after guest check-out.",
             )
 
-        # محاسبه مجدد وضعیت اتاق از طریق سرویس مرکزی
+        # Recalculate room status through the central service.
         from rooms.services import refresh_room_status
 
-        refresh_room_status(self.room)
+        refresh_room_status(room)
 
         create_timeline_event(
             title="Guest Check-out",
             description=(
-                f"{self.guest} checked out "
-                f"from Room {self.room.number}."
+                f"{reservation.guest} checked out "
+                f"from Room {room.number}."
             ),
             event_type="CHECK_OUT",
-            room_number=self.room.number,
+            room_number=room.number,
             actor=actor,
         )
+
+        # Synchronize the original instance with the database.
+        self.refresh_from_db()

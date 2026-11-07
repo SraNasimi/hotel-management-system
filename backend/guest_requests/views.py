@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Q
 
 from rest_framework import status, viewsets
@@ -11,7 +12,6 @@ from rest_framework.response import Response
 
 from .models import GuestRequest
 from .serializers import GuestRequestSerializer
-from django.db import transaction
 
 
 class GuestRequestPermission(BasePermission):
@@ -57,7 +57,10 @@ class GuestRequestViewSet(
     ListModelMixin,
     RetrieveModelMixin,
 ):
-    queryset = GuestRequest.objects.all().order_by("-created_at", "-id")
+    queryset = GuestRequest.objects.all().order_by(
+        "-created_at",
+        "-id",
+    )
     serializer_class = GuestRequestSerializer
     permission_classes = [GuestRequestPermission]
 
@@ -94,33 +97,47 @@ class GuestRequestViewSet(
 
         return queryset.none()
 
+    def get_locked_guest_request(self):
+        """
+        Retrieve the request through the user's permitted queryset,
+        then lock its database row for the current transaction.
+        """
+        guest_request = self.get_object()
+
+        return GuestRequest.objects.select_for_update().get(
+            pk=guest_request.pk
+        )
+
     @transaction.atomic
     @action(detail=True, methods=["post"], url_path="start")
     def start(self, request, pk=None):
-        guest_request = self.get_object()
-        guest_request = GuestRequest.objects.select_for_update().get(
-            pk=guest_request.pk
-        )
+        guest_request = self.get_locked_guest_request()
         role = getattr(request.user, "role", None)
 
         if guest_request.status != GuestRequest.Status.PENDING:
             return Response(
-                {"detail": "Only pending guest requests can be started."},
+                {
+                    "detail": (
+                        "Only pending guest requests can be started."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # کارمند فقط می‌تواند درخواست تخصیص‌نیافته یا درخواست خودش را شروع کند.
         if role in ["HOUSEKEEPING", "MAINTENANCE"]:
             if (
                 guest_request.assigned_to_id is not None
                 and guest_request.assigned_to_id != request.user.id
             ):
                 return Response(
-                    {"detail": "This request is assigned to another employee."},
+                    {
+                        "detail": (
+                            "This request is assigned to another employee."
+                        )
+                    },
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            # درخواست تخصیص‌نیافته به کارمند فعلی واگذار می‌شود.
             guest_request.assigned_to = request.user
 
         guest_request.status = GuestRequest.Status.IN_PROGRESS
@@ -133,9 +150,10 @@ class GuestRequestViewSet(
             status=status.HTTP_200_OK,
         )
 
+    @transaction.atomic
     @action(detail=True, methods=["post"], url_path="complete")
     def complete(self, request, pk=None):
-        guest_request = self.get_object()
+        guest_request = self.get_locked_guest_request()
         role = getattr(request.user, "role", None)
 
         if guest_request.status != GuestRequest.Status.IN_PROGRESS:
@@ -149,7 +167,6 @@ class GuestRequestViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # کارمند فقط می‌تواند درخواست تخصیص‌یافته به خودش را تکمیل کند.
         if (
             role in ["HOUSEKEEPING", "MAINTENANCE"]
             and guest_request.assigned_to_id != request.user.id
@@ -171,11 +188,13 @@ class GuestRequestViewSet(
             status=status.HTTP_200_OK,
         )
 
+    @transaction.atomic
     @action(detail=True, methods=["post"], url_path="cancel")
     def cancel(self, request, pk=None):
-        guest_request = self.get_object()
+        guest_request = self.get_locked_guest_request()
+        role = getattr(request.user, "role", None)
 
-        if request.user.role not in ["MANAGER", "RECEPTION"]:
+        if role not in ["MANAGER", "RECEPTION"]:
             return Response(
                 {
                     "detail": (
