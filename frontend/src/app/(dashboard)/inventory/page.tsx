@@ -752,14 +752,14 @@ export default function InventoryPage() {
       );
 
       const payload = {
-        name,
-        category,
-        quantity,
-        minimum_quantity,
-        unit,
-        unit_price,
-        description: inventoryForm.description.trim(),
-      };
+  name,
+  category,
+  ...(!editingInventoryItem && { quantity }),
+  minimum_quantity,
+  unit,
+  unit_price,
+  description: inventoryForm.description.trim(),
+};
 
       setSaving(true);
 
@@ -2165,216 +2165,218 @@ export default function InventoryPage() {
             </div>
           )}
         </section>
-        {/* ==================== General Inventory Form ==================== */}
+{/* ==================== General Inventory Form ==================== */}
+{showInventoryForm && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
+    <div className="my-auto w-full max-w-xl rounded-2xl bg-white shadow-2xl">
+      <div className="flex items-center justify-between border-b border-slate-200 p-5">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">
+            {editingInventoryItem ? "Edit Inventory Item" : "Add Inventory Item"}
+          </h2>
 
-        {showInventoryForm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
-            <div className="my-auto w-full max-w-xl rounded-2xl bg-white shadow-2xl">
-              <div className="flex items-center justify-between border-b border-slate-200 p-5">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900">
-                    {editingInventoryItem ? "Edit Inventory Item" : "Add Inventory Item"}
-                  </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Enter the inventory item details.
+          </p>
+        </div>
 
-                  <p className="mt-1 text-sm text-slate-500">
-                    Enter the inventory item details.
-                  </p>
-                </div>
+        <button
+          type="button"
+          onClick={closeInventoryForm}
+          disabled={saving}
+          aria-label="Close form"
+          className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
+        >
+          ✕
+        </button>
+      </div>
 
-                <button
-                  type="button"
-                  onClick={closeInventoryForm}
-                  disabled={saving}
-                  aria-label="Close form"
-                  className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
-                >
-                  ✕
-                </button>
-              </div>
+      <form onSubmit={handleInventorySubmit} className="space-y-4 p-5">
+        <div>
+          <label className="mb-1.5 block text-sm font-medium text-slate-700">
+            Name *
+          </label>
 
-              <form onSubmit={handleInventorySubmit} className="space-y-4 p-5">
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Name *
-                  </label>
+          <input
+            required
+            value={inventoryForm.name}
+            onChange={(event) =>
+              setInventoryForm((previous) => ({
+                ...previous,
+                name: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            placeholder="e.g. Shampoo"
+          />
+        </div>
 
-                  <input
-                    required
-                    value={inventoryForm.name}
-                    onChange={(event) =>
-                      setInventoryForm((previous) => ({
-                        ...previous,
-                        name: event.target.value,
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                    placeholder="e.g. Shampoo"
-                  />
-                </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              Category *
+            </label>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Category *
-                    </label>
+            <input
+              required
+              value={inventoryForm.category}
+              onChange={(event) =>
+                setInventoryForm((previous) => ({
+                  ...previous,
+                  category: event.target.value,
+                }))
+              }
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+              placeholder="e.g. Cleaning"
+            />
+          </div>
 
-                    <input
-                      required
-                      value={inventoryForm.category}
-                      onChange={(event) =>
-                        setInventoryForm((previous) => ({
-                          ...previous,
-                          category: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                      placeholder="e.g. Cleaning"
-                    />
-                  </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              Unit *
+            </label>
 
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Unit *
-                    </label>
+            <select
+              required
+              value={inventoryForm.unit}
+              onChange={(event) =>
+                setInventoryForm((previous) => ({
+                  ...previous,
+                  unit: event.target.value,
+                }))
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+            >
+              <option value="PIECE">Piece</option>
+              <option value="KG">Kilogram</option>
+              <option value="LITER">Liter</option>
+              <option value="BOX">Box</option>
+            </select>
+          </div>
+        </div>
 
-                    <select
-                      required
-                      value={inventoryForm.unit}
-                      onChange={(event) =>
-                        setInventoryForm((previous) => ({
-                          ...previous,
-                          unit: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
-                      <option value="PIECE">Piece</option>
-                      <option value="KG">Kilogram</option>
-                      <option value="GRAM">Gram</option>
-                      <option value="LITER">Liter</option>
-                      <option value="ML">Milliliter</option>
-                      <option value="BOX">Box</option>
-                      <option value="PACK">Pack</option>
-                    </select>
-                  </div>
-                </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {!editingInventoryItem && (
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Quantity *
+              </label>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Quantity *
-                    </label>
-
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={inventoryForm.quantity}
-                      onChange={(event) =>
-                        setInventoryForm((previous) => ({
-                          ...previous,
-                          quantity: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Minimum *
-                    </label>
-
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={inventoryForm.minimum_quantity}
-                      onChange={(event) =>
-                        setInventoryForm((previous) => ({
-                          ...previous,
-                          minimum_quantity: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Unit Price *
-                    </label>
-
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={inventoryForm.unit_price}
-                      onChange={(event) =>
-                        setInventoryForm((previous) => ({
-                          ...previous,
-                          unit_price: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Description
-                  </label>
-
-                  <textarea
-                    rows={3}
-                    value={inventoryForm.description}
-                    onChange={(event) =>
-                      setInventoryForm((previous) => ({
-                        ...previous,
-                        description: event.target.value,
-                      }))
-                    }
-                    className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                    placeholder="Optional details..."
-                  />
-                </div>{errorMessage && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-                  >
-                    {errorMessage}
-                  </div>
-                )}
-
-                <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-                  <button
-                    type="button"
-                    onClick={closeInventoryForm}
-                    disabled={saving}
-                    className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {saving
-                      ? "Saving..."
-                      : editingInventoryItem
-                        ? "Save Changes"
-                        : "Add Item"}
-                  </button>
-                </div>
-              </form>
+              <input
+                required
+                type="number"
+                min="0"
+                step="any"
+                value={inventoryForm.quantity}
+                onChange={(event) =>
+                  setInventoryForm((previous) => ({
+                    ...previous,
+                    quantity: event.target.value,
+                  }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+              />
             </div>
+          )}
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              Minimum *
+            </label>
+
+            <input
+              required
+              type="number"
+              min="0"
+              step="any"
+              value={inventoryForm.minimum_quantity}
+              onChange={(event) =>
+                setInventoryForm((previous) => ({
+                  ...previous,
+                  minimum_quantity: event.target.value,
+                }))
+              }
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              Unit Price *
+            </label>
+
+            <input
+              required
+              type="number"
+              min="0"
+              step="any"
+              value={inventoryForm.unit_price}
+              onChange={(event) =>
+                setInventoryForm((previous) => ({
+                  ...previous,
+                  unit_price: event.target.value,
+                }))
+              }
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-sm font-medium text-slate-700">
+            Description
+          </label>
+
+          <textarea
+            rows={3}
+            value={inventoryForm.description}
+            onChange={(event) =>
+              setInventoryForm((previous) => ({
+                ...previous,
+                description: event.target.value,
+              }))
+            }
+            className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+            placeholder="Optional details..."
+          />
+        </div>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            {errorMessage}
           </div>
         )}
+
+        <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+          <button
+            type="button"
+            onClick={closeInventoryForm}
+            disabled={saving}
+            className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving
+              ? "Saving..."
+              : editingInventoryItem
+                ? "Save Changes"
+                : "Add Item"}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+)}
+
 
         {/* ==================== Food Stock Form ==================== */}
 {/* ==================== Food Form Modal ==================== */}

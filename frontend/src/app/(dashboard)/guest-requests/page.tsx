@@ -1,6 +1,8 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
 
@@ -31,6 +33,10 @@ interface Room {
 
 interface PaginatedResponse<T> {
   results: T[];
+}
+
+interface TokenPayload {
+  role?: string;
 }
 
 type RequestTab = "ACTIVE" | "HISTORY";
@@ -86,6 +92,9 @@ export default function GuestRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
 
+  const [role, setRole] = useState("");
+  const canCancel = role === "MANAGER" || role === "RECEPTION";
+
   const [activeTab, setActiveTab] = useState<RequestTab>("ACTIVE");
 
   const [showFilters, setShowFilters] = useState(false);
@@ -134,6 +143,19 @@ export default function GuestRequestsPage() {
   }, [showGlobalError]);
 
   useEffect(() => {
+    const token = localStorage.getItem("access_token");
+
+    if (token) {
+      try {
+        const payload = jwtDecode<TokenPayload>(token);
+        setRole(payload.role ?? "");
+      } catch {
+        setRole("");
+      }
+    } else {
+      setRole("");
+    }
+
     void loadData();
   }, [loadData]);
 
@@ -159,6 +181,8 @@ export default function GuestRequestsPage() {
   }
 
   async function cancelRequest(id: number) {
+    if (!canCancel) return;
+
     try {
       setActionLoading(id);
 
@@ -772,19 +796,20 @@ export default function GuestRequestsPage() {
                             </button>
                           )}
 
-                          {(request.status === "PENDING" ||
-                            request.status === "IN_PROGRESS") && (
-                            <button
-                              type="button"
-                              disabled={actionLoading === request.id}
-                              onClick={() => void cancelRequest(request.id)}
-                              className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              {actionLoading === request.id
-                                ? "Processing..."
-                                : "Cancel"}
-                            </button>
-                          )}
+                          {canCancel &&
+                            (request.status === "PENDING" ||
+                              request.status === "IN_PROGRESS") && (
+                              <button
+                                type="button"
+                                disabled={actionLoading === request.id}
+                                onClick={() => void cancelRequest(request.id)}
+                                className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {actionLoading === request.id
+                                  ? "Processing..."
+                                  : "Cancel"}
+                              </button>
+                            )}
                         </div>
                       ) : (
                         <div className="whitespace-nowrap text-sm text-slate-600">

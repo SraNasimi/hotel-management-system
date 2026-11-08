@@ -133,8 +133,6 @@ export default function TasksPage() {
   const [editTitle, setEditTitle] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
-  const [deletingTask, setDeletingTask] = useState<Task | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   const [activeTab, setActiveTab] = useState<TaskTab>("ACTIVE");
 
@@ -263,25 +261,6 @@ export default function TasksPage() {
     }
   };
 
-  const handleDeleteTask = async (taskId: number) => {
-    try {
-      setDeleting(true);
-
-      await apiFetch(`/tasks/${taskId}/`, {
-        method: "DELETE",
-      });
-
-      setTasks((previous) =>
-        previous.filter((task) => task.id !== taskId)
-      );
-
-      setDeletingTask(null);
-    } catch (err) {
-      showGlobalError(getErrorMessage(err, "Failed to delete task."));
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const handleEditTask = async () => {
     if (!editingTask) return;
@@ -752,14 +731,6 @@ export default function TasksPage() {
                                 Edit
                               </button>
 
-                              <button
-                                type="button"
-                                onClick={() => setDeletingTask(task)}
-                                disabled={completingTaskId !== null}
-                                className="rounded-xl border border-red-200 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-                              >
-                                Delete
-                              </button>
                             </>
                           )}
                         </div>
@@ -1018,55 +989,6 @@ export default function TasksPage() {
                 className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {savingEdit ? "Saving..." : "Save Changes"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}{/* Delete Confirmation Modal */}
-      {deletingTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-[2px]">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-task-title"
-            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-7"
-          >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-lg font-bold text-red-600">
-              !
-            </div>
-
-            <h2
-              id="delete-task-title"
-              className="mt-4 text-xl font-bold text-slate-800"
-            >
-              Delete Task
-            </h2>
-
-            <p className="mt-2 break-words text-sm leading-6 text-slate-500">
-              Are you sure you want to delete{" "}
-              <span className="font-medium text-slate-700">
-                &quot;{deletingTask.title}&quot;
-              </span>
-              ? This action cannot be undone.
-            </p>
-
-            <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setDeletingTask(null)}
-                disabled={deleting}
-                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleDeleteTask(deletingTask.id)}
-                disabled={deleting}
-                className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {deleting ? "Deleting..." : "Delete Task"}
               </button>
             </div>
           </div>

@@ -102,8 +102,6 @@ export default function ExpensesPage() {
   const [expenseDate, setExpenseDate] = useState("");
 
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Search & Filter
@@ -212,26 +210,6 @@ export default function ExpensesPage() {
       );
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function deleteExpense(id: number) {
-    try {
-      setActionLoading(id);
-
-      await apiFetch(`/expenses/${id}/`, {
-        method: "DELETE",
-      });
-
-      setDeleteId(null);
-
-      await loadExpenses();
-    } catch (error) {
-      showGlobalError(
-        getErrorMessage(error, "Failed to delete expense.")
-      );
-    } finally {
-      setActionLoading(null);
     }
   }
 
@@ -858,26 +836,16 @@ export default function ExpensesPage() {
                       </td>
 
                       <td className="px-4 py-4">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={actionLoading === expense.id}
-                            onClick={() => startEdit(expense)}
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 disabled:opacity-50"
-                          >
-                            Edit
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={actionLoading === expense.id}
-                            onClick={() => setDeleteId(expense.id)}
-                            className="rounded-lg border border-red-100 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:border-red-200 hover:bg-red-50 disabled:opacity-50"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
+  <div className="flex items-center gap-2">
+    <button
+      type="button"
+      onClick={() => startEdit(expense)}
+      className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100"
+    >
+      Edit
+    </button>
+  </div>
+</td>
                     </tr>
                   ))}
                 </tbody>
@@ -886,54 +854,6 @@ export default function ExpensesPage() {
           )}
         </section>
       </div>
-
-      {/* Delete Confirmation */}
-      {deleteId !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4 py-6 backdrop-blur-[2px]">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-expense-title"
-            className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-6 shadow-2xl"
-          >
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-xl">
-              🗑️
-            </div>
-
-            <h2
-              id="delete-expense-title"
-              className="text-lg font-semibold text-slate-800"
-            >
-              Delete Expense
-            </h2>
-
-            <p className="mt-2 text-sm leading-6 text-slate-500">
-              Are you sure you want to delete this expense? This action
-              cannot be undone.
-            </p>
-
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                disabled={actionLoading !== null}
-                onClick={() => setDeleteId(null)}
-                className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                disabled={actionLoading === deleteId}
-                onClick={() => void deleteExpense(deleteId)}
-                className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {actionLoading === deleteId ? "Deleting..." : "Delete Expense"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

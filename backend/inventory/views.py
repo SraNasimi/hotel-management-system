@@ -8,6 +8,7 @@ from .serializers import (
     StockMovementSerializer,
 )
 from users.permissions import IsManager, IsManagerOrInventory
+from django.db.models.deletion import ProtectedError
 
 
 class InventoryItemViewSet(viewsets.ModelViewSet):
@@ -24,6 +25,18 @@ class InventoryItemViewSet(viewsets.ModelViewSet):
             permission_classes = [IsManager]
 
         return [permission() for permission in permission_classes]
+
+    # جلوگیری از حذف کالاهایی که سابقه گردش موجودی دارند
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise serializers.ValidationError({
+                "detail": (
+                    "This inventory item cannot be deleted "
+                    "because it has stock movement history."
+                )
+            })
 
 
 class StockMovementViewSet(

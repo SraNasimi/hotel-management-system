@@ -299,8 +299,24 @@ class InventoryItemAPITests(TestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        item = InventoryItem.objects.get(name="Towel")
+
+        self.assertEqual(item.quantity, Decimal("20.00"))
+
+        movement = StockMovement.objects.get(item=item)
+
+        self.assertEqual(
+            movement.movement_type,
+            StockMovement.MovementType.IN,
+        )
+        self.assertEqual(movement.quantity, Decimal("20.00"))
+        self.assertEqual(movement.description, "Initial stock")
+
         self.assertTrue(
-            InventoryItem.objects.filter(name="Towel").exists()
+            TimelineEvent.objects.filter(
+                title="Inventory Movement",
+            ).exists()
         )
 
     # بررسی جلوگیری از ایجاد کالا توسط کارمند انبار
@@ -380,6 +396,87 @@ class InventoryItemAPITests(TestCase):
 
         self.item.refresh_from_db()
         self.assertEqual(self.item.quantity, Decimal("30.00"))
+
+    # مدیر می‌تواند کالا را بدون موجودی اولیه ثبت کند.
+    def test_manager_can_create_inventory_item_with_zero_initial_quantity(self):
+        self.client.force_authenticate(user=self.manager)
+
+        payload = {
+            **self.valid_payload,
+            "name": "Zero Stock Item",
+            "quantity": "0.00",
+        }
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        item = InventoryItem.objects.get(name="Zero Stock Item")
+
+        self.assertEqual(item.quantity, Decimal("0.00"))
+        self.assertFalse(
+            StockMovement.objects.filter(item=item).exists()
+        )
+
+    # مدیر نباید بتواند کالایی با موجودی اولیه منفی ثبت کند
+    def test_manager_cannot_create_inventory_item_with_negative_quantity(self):
+        self.client.force_authenticate(user=self.manager)
+
+        payload = {
+            **self.valid_payload,
+            "quantity": "-5.00",
+        }
+
+        response = self.client.post(
+            self.list_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.assertFalse(
+            InventoryItem.objects.filter(name="Towel").exists()
+        )
+
+        # بررسی امکان حذف کالایی که سابقه گردش موجودی ندارد
+    def test_manager_can_delete_inventory_item_without_stock_movements(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(
+            InventoryItem.objects.filter(id=self.item.id).exists()
+        )
+
+    # بررسی جلوگیری از حذف کالا دارای سابقه و حفظ تاریخچه گردش موجودی
+    def test_manager_cannot_delete_inventory_item_with_stock_movements(self):
+        movement = StockMovement.objects.create(
+            item=self.item,
+            movement_type=StockMovement.MovementType.IN,
+            quantity=Decimal("5.00"),
+            description="Test stock history",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # اطمینان از باقی ماندن کالا و سابقه گردش آن پس از رد حذف
+        self.assertTrue(
+            InventoryItem.objects.filter(id=self.item.id).exists()
+        )
+        self.assertTrue(
+            StockMovement.objects.filter(id=movement.id).exists()
+        )
+
 
 
 class StockMovementAPITests(TestCase):

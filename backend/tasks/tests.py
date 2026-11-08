@@ -288,7 +288,7 @@ class TaskAPITests(TestCase):
         self.assertEqual(task.created_by, self.manager)
 
     # بررسی امکان ایجاد وظیفه توسط پذیرش
-    def test_reception_can_create_task(self):
+    def test_reception_cannot_create_task(self):
         self.client.force_authenticate(user=self.reception)
 
         response = self.client.post(
@@ -300,11 +300,16 @@ class TaskAPITests(TestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
 
-        task = Task.objects.get(title="Reception-created task")
-        self.assertEqual(task.created_by, self.reception)
-
+        self.assertFalse(
+            Task.objects.filter(
+                title="Reception-created task"
+            ).exists()
+        )
     # بررسی جلوگیری از ایجاد وظیفه توسط کارکنان غیرمدیر و غیرپذیرش
     def test_assigned_employee_cannot_create_task(self):
         self.client.force_authenticate(user=self.housekeeping)

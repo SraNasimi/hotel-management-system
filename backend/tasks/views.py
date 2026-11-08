@@ -67,9 +67,9 @@ class TaskViewSet(viewsets.ModelViewSet):
         ).order_by("-created_at", "-id")
 
     def perform_create(self, serializer):
-        if self.request.user.role not in ["MANAGER", "RECEPTION"]:
+        if self.request.user.role != "MANAGER":
             raise PermissionDenied(
-                "Only managers and reception staff can create tasks."
+                "Only managers can create tasks through this endpoint."
             )
 
         serializer.save(created_by=self.request.user)
