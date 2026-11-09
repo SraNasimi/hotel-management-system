@@ -682,7 +682,9 @@ class PurchaseRequestAPITests(TestCase):
         self.purchase.status = PurchaseRequest.Status.APPROVED
         self.purchase.save(update_fields=["status"])
 
-        previous_count = TimelineEvent.objects.count()
+        previous_event_ids = set(
+            TimelineEvent.objects.values_list("id", flat=True)
+        )
 
         self.client.force_authenticate(user=self.manager)
 
@@ -690,8 +692,8 @@ class PurchaseRequestAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-        new_events = TimelineEvent.objects.filter(
-            id__gt=previous_count
+        new_events = TimelineEvent.objects.exclude(
+            id__in=previous_event_ids
         )
 
         self.assertEqual(new_events.count(), 2)
@@ -710,7 +712,7 @@ class PurchaseRequestAPITests(TestCase):
             ).exists()
         )
 
-        # بررسی ثبت درخواست خرید به نام کاربر احراز هویت‌شده
+    # بررسی ثبت درخواست خرید به نام کاربر احراز هویت‌شده
     def test_requested_by_is_set_to_authenticated_user_on_create(self):
         self.client.force_authenticate(user=self.inventory_user)
 
