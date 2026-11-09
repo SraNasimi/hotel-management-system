@@ -71,7 +71,8 @@ class AssetAdmin(admin.ModelAdmin):
 @admin.register(AssetHistory)
 class AssetHistoryAdmin(admin.ModelAdmin):
     list_display = (
-        "asset",
+        "asset_code",
+        "asset_name",
         "action",
         "from_room",
         "to_room",
@@ -85,6 +86,16 @@ class AssetHistoryAdmin(admin.ModelAdmin):
     )
 
     search_fields = (
+        "asset_code_snapshot",
+        "asset_name_snapshot",
         "asset__code",
         "asset__name",
     )
+
+    @admin.display(description="Asset Code", ordering="asset_code_snapshot")
+    def asset_code(self, obj):
+        return obj.asset_code_snapshot
+
+    @admin.display(description="Asset Name", ordering="asset_name_snapshot")
+    def asset_name(self, obj):
+        return obj.asset_name_snapshot

@@ -89,6 +89,26 @@ class AssetModelTests(TestCase):
             "AC-101 - CREATED",
         )
 
+        # بررسی حفظ تاریخچه و snapshot پس از حذف دارایی
+    def test_asset_history_survives_asset_deletion(self):
+        history = AssetHistory.objects.create(
+            asset=self.asset,
+            action="CREATED",
+            to_room=self.room,
+            performed_by=self.manager,
+        )
+
+        self.asset.status = Asset.Status.RETIRED
+        self.asset.save()
+        self.asset.delete()
+
+        history.refresh_from_db()
+
+        self.assertIsNone(history.asset)
+        self.assertEqual(history.asset_code_snapshot, "AC-101")
+        self.assertEqual(history.asset_name_snapshot, "Air Conditioner")
+        self.assertEqual(str(history), "AC-101 - CREATED")
+
     # بررسی ترتیب برنامه‌های سرویس دوره‌ای
     def test_preventive_plan_ordering(self):
         later = PreventiveMaintenancePlan.objects.create(
@@ -388,8 +408,15 @@ class AssetAPITests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertTrue(Asset.objects.filter(pk=self.asset.pk).exists())
 
-    # بررسی امکان حذف دارایی بازنشسته
+    # بررسی امکان حذف دارایی بازنشسته و حفظ تاریخچه آن
     def test_retired_asset_can_be_deleted(self):
+        history = AssetHistory.objects.create(
+            asset=self.asset,
+            action="CREATED",
+            to_room=self.room,
+            performed_by=self.manager,
+        )
+
         self.asset.status = Asset.Status.RETIRED
         self.asset.save()
         self.client.force_authenticate(self.manager)
@@ -401,7 +428,13 @@ class AssetAPITests(TestCase):
         self.assertEqual(response.status_code, 204)
         self.assertFalse(Asset.objects.filter(pk=self.asset.pk).exists())
 
-        # بررسی به‌روزرسانی وضعیت اتاق پس از حذف دارایی بازنشسته
+        history.refresh_from_db()
+
+        self.assertIsNone(history.asset)
+        self.assertEqual(history.asset_code_snapshot, "AC-201")
+        self.assertEqual(history.asset_name_snapshot, "Room AC")
+    
+    # بررسی به‌روزرسانی وضعیت اتاق پس از حذف دارایی بازنشسته
     def test_deleting_retired_asset_refreshes_room_status(self):
         self.asset.status = Asset.Status.UNDER_MAINTENANCE
         self.asset.save()

@@ -41,7 +41,12 @@ class AssetSerializer(serializers.ModelSerializer):
 
 class AssetHistorySerializer(serializers.ModelSerializer):
     asset_code = serializers.CharField(
-        source="asset.code",
+        source="asset_code_snapshot",
+        read_only=True,
+    )
+
+    asset_name = serializers.CharField(
+        source="asset_name_snapshot",
         read_only=True,
     )
 
@@ -51,6 +56,9 @@ class AssetHistorySerializer(serializers.ModelSerializer):
             "id",
             "asset",
             "asset_code",
+            "asset_name",
+            "asset_code_snapshot",
+            "asset_name_snapshot",
             "action",
             "from_room",
             "to_room",
@@ -58,8 +66,15 @@ class AssetHistorySerializer(serializers.ModelSerializer):
             "performed_by",
             "created_at",
         ]
-        read_only_fields = ["performed_by", "created_at"]
-
+        read_only_fields = [
+            "asset",
+            "asset_code",
+            "asset_name",
+            "asset_code_snapshot",
+            "asset_name_snapshot",
+            "performed_by",
+            "created_at",
+        ]
 
 class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
     asset_code = serializers.CharField(source="asset.code", read_only=True)
