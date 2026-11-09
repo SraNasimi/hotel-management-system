@@ -15,6 +15,7 @@ import threading
 from django.test import TransactionTestCase
 from django.db import close_old_connections
 from rest_framework.test import APIClient
+from django.db.models.deletion import ProtectedError
 
 class EmployeeModelTests(TestCase):
 
@@ -119,7 +120,7 @@ class EmployeeModelTests(TestCase):
         self.assertEqual(employee.user, user)
         self.assertEqual(user.employee_profile, employee)
 
-    # بررسی حذف ارتباط پروفایل هنگام حذف حساب کاربری
+    # بررسی جلوگیری از حذف حساب کاربری متصل به پروفایل کارمند
     def test_deleting_user_preserves_employee_profile(self):
         user = User.objects.create_user(
             username="linked_employee2",
@@ -132,11 +133,13 @@ class EmployeeModelTests(TestCase):
             position="Receptionist",
         )
 
-        user.delete()
+        with self.assertRaises(ProtectedError):
+            user.delete()
 
         employee.refresh_from_db()
-        self.assertIsNone(employee.user)
-        self.assertTrue(employee.activation_code is None)
+
+        self.assertTrue(User.objects.filter(pk=user.pk).exists())
+        self.assertEqual(employee.user, user)
 
 
 class EmployeeAPITests(TestCase):
@@ -392,19 +395,36 @@ class EmployeeAPITests(TestCase):
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.user, first_user)
 
-    # بررسی امکان حذف پروفایل کارمند توسط مدیر
-    def test_manager_can_delete_employee(self):
+    # بررسی جلوگیری از حذف دائمی پروفایل کارمند توسط مدیر
+    def test_manager_cannot_delete_employee(self):
+        user = User.objects.create_user(
+            username="protected_employee",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+        )
+
+        self.employee.user = user
+        self.employee.save(update_fields=["user"])
+
         self.client.force_authenticate(user=self.manager)
 
         response = self.client.delete(self.detail_url)
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_204_NO_CONTENT,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
         )
-        self.assertFalse(
+
+        self.employee.refresh_from_db()
+        user.refresh_from_db()
+
+        self.assertTrue(
             Employee.objects.filter(pk=self.employee.pk).exists()
         )
+        self.assertTrue(
+            User.objects.filter(pk=user.pk).exists()
+        )
+        self.assertEqual(self.employee.user, user)
 
     # بررسی امکان غیرفعال کردن کارمند توسط مدیر
     def test_manager_can_deactivate_employee(self):

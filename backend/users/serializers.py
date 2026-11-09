@@ -40,6 +40,18 @@ class UserSerializer(serializers.ModelSerializer):
         return value
 
     def validate_role(self, value):
+        user = self.instance
+
+        if (
+            user
+            and hasattr(user, "employee_profile")
+            and value != user.role
+        ):
+            raise serializers.ValidationError(
+                "Employee role cannot be changed from Users. "
+                "Manage the employee through the Employees section."
+            )
+
         request = self.context.get("request")
 
         if request and request.user.is_authenticated:
@@ -55,6 +67,18 @@ class UserSerializer(serializers.ModelSerializer):
         return value
 
     def validate_is_active(self, value):
+        user = self.instance
+
+        if (
+            user
+            and hasattr(user, "employee_profile")
+            and value != user.is_active
+        ):
+            raise serializers.ValidationError(
+                "Employee status cannot be changed from Users. "
+                "Manage the employee through the Employees section."
+            )
+
         request = self.context.get("request")
 
         if request and request.user.is_authenticated:

@@ -8,7 +8,6 @@ from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import User, MaintenanceSkill
 from .serializers import (
@@ -24,6 +23,26 @@ class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
     serializer_class = UserSerializer
     permission_classes = [IsManager]
+
+    def destroy(self, request, *args, **kwargs):
+        user = self.get_object()
+
+        is_employee_account = User.objects.filter(
+            pk=user.pk,
+            employee_profile__isnull=False,
+        ).exists()
+
+        if is_employee_account:
+            from rest_framework.exceptions import ValidationError
+
+            raise ValidationError({
+                "detail": (
+                    "This account belongs to an employee. "
+                    "Deactivate the employee instead of deleting the account."
+                )
+            })
+
+        return super().destroy(request, *args, **kwargs)
 
     @action(
         detail=False,

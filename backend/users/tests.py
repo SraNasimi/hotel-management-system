@@ -5,6 +5,7 @@ from rest_framework.test import APITestCase
 
 from users.models import User, MaintenanceSkill
 from rest_framework_simplejwt.tokens import RefreshToken
+from employees.models import Employee
 
 
 # =========================================================
@@ -378,7 +379,134 @@ class UserAuthenticationTests(APITestCase):
             self.reception.role,
             User.Role.HOUSEKEEPING,
         )
-        # تست: خروج کاربر باید Refresh Token را باطل کند
+
+    # بررسی جلوگیری از حذف حساب کاربری متصل به کارمند توسط مدیر
+    def test_manager_cannot_delete_employee_linked_user(self):
+        employee_user = User.objects.create_user(
+            username="linked_employee_user",
+            password=self.password,
+            role=User.Role.RECEPTION,
+        )
+
+        employee = Employee.objects.create(
+            user=employee_user,
+            first_name="Ali",
+            last_name="Ahmadi",
+            role=User.Role.RECEPTION,
+            phone="09120000000",
+            position="Receptionist",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(
+            f"/api/users/{employee_user.id}/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        employee_user.refresh_from_db()
+        employee.refresh_from_db()
+
+        self.assertTrue(
+            User.objects.filter(pk=employee_user.pk).exists()
+        )
+        self.assertEqual(employee.user, employee_user)
+
+    # بررسی امکان حذف حساب کاربری مستقل توسط مدیر
+    def test_manager_can_delete_user_without_employee_profile(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(
+            f"/api/users/{self.reception.id}/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+        self.assertFalse(
+            User.objects.filter(pk=self.reception.pk).exists()
+        )
+
+    # بررسی جلوگیری از تغییر نقش حساب کاربری متصل به کارمند
+    def test_manager_cannot_change_linked_employee_user_role(self):
+        employee_user = User.objects.create_user(
+            username="role_protected_employee",
+            password=self.password,
+            role=User.Role.RECEPTION,
+        )
+
+        Employee.objects.create(
+            user=employee_user,
+            first_name="Ali",
+            last_name="Ahmadi",
+            role=User.Role.RECEPTION,
+            phone="09121111111",
+            position="Receptionist",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            f"/api/users/{employee_user.id}/",
+            {"role": User.Role.INVENTORY},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        employee_user.refresh_from_db()
+
+        self.assertEqual(
+            employee_user.role,
+            User.Role.RECEPTION,
+        )
+
+    # بررسی جلوگیری از تغییر مستقیم وضعیت حساب کاربری متصل به کارمند
+    def test_manager_cannot_change_linked_employee_user_status(self):
+        employee_user = User.objects.create_user(
+            username="status_protected_employee",
+            password=self.password,
+            role=User.Role.RECEPTION,
+        )
+
+        employee = Employee.objects.create(
+            user=employee_user,
+            first_name="Sara",
+            last_name="Ahmadi",
+            role=User.Role.RECEPTION,
+            phone="09122222222",
+            position="Receptionist",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            f"/api/users/{employee_user.id}/",
+            {"is_active": False},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        employee_user.refresh_from_db()
+        employee.refresh_from_db()
+
+        self.assertTrue(employee_user.is_active)
+        self.assertTrue(employee.is_active)
+
+    # تست: خروج کاربر باید Refresh Token را باطل کند
     def test_logout_blacklists_refresh_token(self):
         self.client.force_authenticate(user=self.manager)
 

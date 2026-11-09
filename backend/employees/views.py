@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
 from rest_framework.throttling import AnonRateThrottle
+from rest_framework.exceptions import MethodNotAllowed
 
 from .models import Employee
 from .serializers import (
@@ -22,7 +23,7 @@ class EmployeeViewSet(viewsets.ModelViewSet):
     serializer_class = EmployeeSerializer
     permission_classes = [IsManager]
 
-        # ثبت اتمیک کارمند و رویداد Timeline
+    # ثبت اتمیک کارمند و رویداد Timeline
     @transaction.atomic
     def perform_create(self, serializer):
         role = serializer.validated_data.get("role")
@@ -90,6 +91,12 @@ class EmployeeViewSet(viewsets.ModelViewSet):
             "id": employee.id,
             "is_active": employee.is_active,
         })
+
+    def destroy(self, request, *args, **kwargs):
+        raise MethodNotAllowed(
+            "DELETE",
+            detail="Employee records cannot be deleted. Deactivate the employee instead."
+        )
 
 class EmployeeActivationRateThrottle(AnonRateThrottle):
     scope = "employee_activation"
