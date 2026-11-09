@@ -178,6 +178,7 @@ class PreventiveMaintenanceRecord(models.Model):
         max_digits=12,
         decimal_places=2,
         default=0,
+        validators=[MinValueValidator(0)],
     )
 
     expense = models.OneToOneField(

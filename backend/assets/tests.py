@@ -132,6 +132,19 @@ class AssetModelTests(TestCase):
             f"AC-101 - Service on {record.serviced_on}",
         )
 
+        # بررسی جلوگیری از ثبت هزینه منفی در سطح مدل
+    def test_preventive_record_rejects_negative_cost(self):
+        from django.core.exceptions import ValidationError
+
+        record = PreventiveMaintenanceRecord(
+            asset=self.asset,
+            serviced_on=timezone.localdate(),
+            cost=Decimal("-1.00"),
+        )
+
+        with self.assertRaises(ValidationError):
+            record.full_clean()
+
     # بررسی حذف دارایی دارای سابقه سرویس ممنوع است
     def test_asset_with_service_record_cannot_be_deleted(self):
         PreventiveMaintenanceRecord.objects.create(
