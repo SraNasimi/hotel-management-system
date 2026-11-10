@@ -70,6 +70,30 @@ class Reservation(models.Model):
                 f"({self.room.capacity})."
             )
 
+        # اتاق غیرفعال برای رزرو جدید یا تغییر اطلاعات اصلی رزرو قابل استفاده نیست
+        if self.room_id:
+            booking_changed = True
+
+            if self.pk:
+                original = (
+                    Reservation.objects
+                    .filter(pk=self.pk)
+                    .values("room_id", "check_in", "check_out")
+                    .first()
+                )
+
+                if original:
+                    booking_changed = (
+                        original["room_id"] != self.room_id
+                        or original["check_in"] != self.check_in
+                        or original["check_out"] != self.check_out
+                    )
+
+            if booking_changed and not self.room.is_active:
+                raise ValidationError(
+                    "Inactive rooms cannot be used for new or modified reservations."
+                )
+
         if self.room.status in [
             Room.RoomStatus.CLEANING,
             Room.RoomStatus.MAINTENANCE,

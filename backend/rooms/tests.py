@@ -10,6 +10,7 @@ from guests.models import Guest
 from reservations.models import Reservation
 from maintenance.models import MaintenanceTicket
 from housekeeping.models import HousekeepingTask
+from django.db.models.deletion import ProtectedError
 
 
 # =========================================================
@@ -248,6 +249,32 @@ class RoomAPITests(APITestCase):
             Room.RoomStatus.AVAILABLE,
         )
 
+    # تست: فیلد is_active باید در API داخلی اتاق نمایش داده شود
+    def test_room_api_exposes_is_active(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(
+            reverse("room-detail", args=[self.room.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("is_active", response.data)
+        self.assertTrue(response.data["is_active"])
+
+    # تست: مدیر نباید بتواند وضعیت فعال‌بودن اتاق را از API معمولی تغییر دهد
+    def test_room_is_active_is_read_only(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            reverse("room-detail", args=[self.room.id]),
+            {"is_active": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.room.refresh_from_db()
+        self.assertTrue(self.room.is_active)
 
     # تست ۱۵: جزئیات عمومی اتاق بدون QR Token قابل دسترسی نیست
     def test_public_room_detail_requires_valid_token(self):
@@ -974,9 +1001,140 @@ class RoomQRTokenAPITests(APITestCase):
             validate_room_qr_token(another_room, token)
         )
 
+        # تست: دریافت توکن QR برای اتاق غیرفعال باید ممنوع باشد
+    def test_manager_cannot_get_qr_token_for_inactive_room(self):
+        self.client.force_authenticate(user=self.manager)
+
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        response = self.client.get(self.qr_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تست: چرخاندن و صدور مجدد QR برای اتاق غیرفعال باید ممنوع باشد
+    def test_manager_cannot_rotate_qr_token_for_inactive_room(self):
+        self.client.force_authenticate(user=self.manager)
+
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        self.room.refresh_from_db()
+        inactive_room_nonce = self.room.qr_nonce
+
+        response = self.client.post(self.qr_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.room.refresh_from_db()
+        self.assertEqual(
+            self.room.qr_nonce,
+            inactive_room_nonce,
+        )
+
+    # تست: توکن QR قبلی پس از غیرفعال‌شدن اتاق نباید دسترسی عمومی ایجاد کند
+    def test_old_qr_token_cannot_access_inactive_room(self):
+        self.client.force_authenticate(user=self.manager)
+
+        token_response = self.client.get(self.qr_url)
+
+        self.assertEqual(
+            token_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        old_token = token_response.data["qr_token"]
+
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(
+            reverse("public-room-detail", args=[self.room.pk]),
+            {"token": old_token},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
     def get_access_token(self):
         from rest_framework_simplejwt.tokens import AccessToken
 
         self.client.force_authenticate(user=self.manager)
 
         return str(AccessToken.for_user(self.manager))
+
+class RoomDeletionProtectionTests(APITestCase):
+
+    def setUp(self):
+        self.room = Room.objects.create(
+            number="950",
+            floor=9,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+    def test_room_without_operational_history_can_be_deleted(self):
+        room_id = self.room.pk
+
+        self.room.delete()
+
+        self.assertFalse(
+            Room.objects.filter(pk=room_id).exists()
+        )
+
+    def test_room_with_reservation_cannot_be_deleted(self):
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456789",
+        )
+
+        Reservation.objects.create(
+            guest=guest,
+            room=self.room,
+            check_in=date(2026, 11, 12),
+            check_out=date(2026, 11, 14),
+            number_of_guests=1,
+        )
+
+        with self.assertRaises(ProtectedError) as context:
+            self.room.delete()
+
+
+        self.assertTrue(
+            Room.objects.filter(pk=self.room.pk).exists()
+        )
+
+    def test_queryset_delete_cannot_delete_room_with_history(self):
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456789",
+        )
+
+        Reservation.objects.create(
+            guest=guest,
+            room=self.room,
+            check_in=date(2026, 11, 12),
+            check_out=date(2026, 11, 14),
+            number_of_guests=1,
+        )
+
+        with self.assertRaises(ProtectedError) as context:
+            Room.objects.filter(pk=self.room.pk).delete()
+
+
+        self.assertTrue(
+            Room.objects.filter(pk=self.room.pk).exists()
+        )

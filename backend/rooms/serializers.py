@@ -15,8 +15,9 @@ class RoomSerializer(serializers.ModelSerializer):
             "price_per_night",
             "status",
             "description",
+            "is_active",
         ]
-        read_only_fields = ["status"]
+        read_only_fields = ["status", "is_active"]
 
 
 class PublicRoomSerializer(serializers.ModelSerializer):

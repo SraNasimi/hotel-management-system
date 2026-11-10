@@ -1,5 +1,7 @@
 from uuid import uuid4
 
+from django.db import transaction
+
 from rest_framework import status, viewsets, mixins
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.decorators import action
@@ -23,8 +25,16 @@ class RoomViewSet(viewsets.ModelViewSet):
         url_path="qr-token",
         permission_classes=[IsManagerOrReception],
     )
+    @transaction.atomic
     def qr_token(self, request, pk=None):
         room = self.get_object()
+
+        room = Room.objects.select_for_update().get(pk=room.pk)
+
+        if not room.is_active:
+            raise PermissionDenied(
+                "QR code is unavailable for inactive rooms."
+            )
 
         if request.method == "POST":
             room.qr_nonce = uuid4()
@@ -46,8 +56,16 @@ class PublicRoomViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     serializer_class = PublicRoomSerializer
     permission_classes = []
 
+    @transaction.atomic
     def get_object(self):
         room = super().get_object()
+
+        room = Room.objects.select_for_update().get(pk=room.pk)
+
+        if not room.is_active:
+            raise PermissionDenied(
+                "This room is inactive."
+            )
 
         token = self.request.query_params.get("token")
 

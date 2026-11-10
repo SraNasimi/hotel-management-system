@@ -11,12 +11,14 @@ class RoomAdmin(admin.ModelAdmin):
         "capacity",
         "price_per_night",
         "status",
+        "is_active",
     )
 
     list_filter = (
         "room_type",
         "status",
         "floor",
+        "is_active",
     )
 
     search_fields = (

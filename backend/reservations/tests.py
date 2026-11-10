@@ -2420,6 +2420,88 @@ class ReservationAPITests(APITestCase):
             initial_reservation_count,
         )
 
+        # بررسی اینکه ایجاد رزرو جدید برای اتاق غیرفعال امکان‌پذیر نباشد
+    def test_cannot_create_reservation_for_inactive_room(self):
+        self.authenticate_as(self.reception)
+
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            self.list_url,
+            self.reservation_payload(),
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی اینکه اتاق رزرو موجود را نتوان به اتاق غیرفعال تغییر داد
+    def test_cannot_change_reservation_room_to_inactive_room(self):
+        self.authenticate_as(self.reception)
+
+        inactive_room = Room.objects.create(
+            number="999",
+            floor=9,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+            is_active=False,
+        )
+
+        response = self.client.patch(
+            self.detail_url,
+            {"room": inactive_room.id},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی اینکه ویرایش یادداشت رزرو قدیمی اتاق غیرفعال همچنان مجاز باشد
+    def test_can_update_notes_for_existing_reservation_in_inactive_room(self):
+        self.authenticate_as(self.reception)
+
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Updated notes"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(
+            response.data["notes"],
+            "Updated notes",
+        )
+
+        # بررسی اینکه تغییر تاریخ رزرو در اتاق غیرفعال مجاز نباشد
+    def test_cannot_change_reservation_dates_in_inactive_room(self):
+        self.authenticate_as(self.reception)
+
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        response = self.client.patch(
+            self.detail_url,
+            {"check_out": "2027-01-15"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
 
 class ReservationConcurrencyTests(TransactionTestCase):
     """

@@ -30,6 +30,13 @@ interface TrackingResult {
   completed_at: string | null;
 }
 
+type RoomAccessStatus =
+  | "checking"
+  | "valid"
+  | "inactive"
+  | "invalid"
+  | "unavailable";
+
 function getStatusStyle(status: string) {
   const normalized = status.toUpperCase().replace(/\s+/g, "_");
 
@@ -121,13 +128,106 @@ export default function GuestRoomRequestPage() {
   const [copiedCode, setCopiedCode] = useState("");
 
   // Guest review form
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewComment, setReviewComment] = useState("");
-  const [reviewLoading, setReviewLoading] = useState(false);
-  const [reviewSuccess, setReviewSuccess] = useState("");
-  const [reviewError, setReviewError] = useState("");
+const [reviewRating, setReviewRating] = useState(5);
+const [reviewComment, setReviewComment] = useState("");
+const [reviewLoading, setReviewLoading] = useState(false);
+const [reviewSuccess, setReviewSuccess] = useState("");
+const [reviewError, setReviewError] = useState("");
 
-  // Restore saved requests after refresh.
+  const [accessStatus, setAccessStatus] =
+    useState<RoomAccessStatus>("checking");
+  const [accessMessage, setAccessMessage] = useState("");
+
+  // اعتبارسنجی QR و وضعیت اتاق هنگام بازشدن صفحه عمومی
+  useEffect(() => {
+    if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
+  setAccessStatus("invalid");
+  setAccessMessage(
+    "Invalid room link. Please scan the room QR code again."
+  );
+  return;
+}
+
+    let cancelled = false;
+
+    async function validateRoomAccess() {
+      setAccessStatus("checking");
+      setAccessMessage("");
+
+      const qrToken = new URLSearchParams(
+        window.location.search
+      ).get("token");
+
+      if (!qrToken) {
+        setAccessStatus("invalid");
+        setAccessMessage(
+          "Invalid or expired QR code. Please scan the room QR code again."
+        );
+        return;
+      }
+
+      try {
+        const apiUrl = getApiBaseUrl();
+
+        const response = await fetch(
+          `${apiUrl}/public-rooms/${roomId}/?token=${encodeURIComponent(qrToken)}`,
+          {
+            method: "GET",
+            cache: "no-store",
+          }
+        );
+
+        const data = await response.json().catch(() => null);
+
+        if (cancelled) return;
+
+        if (response.ok) {
+          setAccessStatus("valid");
+          return;
+        }
+
+        if (
+          response.status === 403 &&
+          typeof data?.detail === "string" &&
+          data.detail.toLowerCase().includes("inactive")
+        ) {
+          setAccessStatus("inactive");
+          setAccessMessage(
+            "This room is currently inactive. New service requests and reviews are unavailable."
+          );
+          return;
+        }
+
+        if (response.status === 403 || response.status === 404) {
+          setAccessStatus("invalid");
+          setAccessMessage(
+            "This QR code is invalid or has expired. Please contact reception for assistance."
+          );
+          return;
+        }
+
+        setAccessStatus("unavailable");
+        setAccessMessage(
+          "Room access could not be verified. Please try again later or contact reception."
+        );
+      } catch {
+        if (!cancelled) {
+          setAccessStatus("unavailable");
+          setAccessMessage(
+            "Could not connect to the hotel service. Please try again later."
+          );
+        }
+      }
+    }
+
+    void validateRoomAccess();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [roomId]);
+
+  // بازیابی درخواست‌های قبلی پس از بارگذاری مجدد صفحه
   useEffect(() => {
     if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
       return;
@@ -277,6 +377,13 @@ export default function GuestRoomRequestPage() {
     setTrackingError("");
     setCopiedCode("");
 
+    if (accessStatus !== "valid") {
+      setError(
+        "This room QR code is not valid. Please scan the room QR code again."
+      );
+      return;
+    }
+
     const trimmedDescription = description.trim();
 
     if (!trimmedDescription) {
@@ -286,11 +393,6 @@ export default function GuestRoomRequestPage() {
 
     if (trimmedDescription.length > 2000) {
       setError("Your description must be 2000 characters or fewer.");
-      return;
-    }
-
-    if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
-      setError("Invalid room link. Please scan the QR code again.");
       return;
     }
 
@@ -481,8 +583,10 @@ export default function GuestRoomRequestPage() {
     setReviewError("");
     setReviewSuccess("");
 
-    if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
-      setReviewError("Invalid room link. Please scan the QR code again.");
+    if (accessStatus !== "valid") {
+      setReviewError(
+        "This room QR code is not valid. Please scan the room QR code again."
+      );
       return;
     }
 
@@ -618,217 +722,250 @@ export default function GuestRoomRequestPage() {
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8">
       <div className="mx-auto w-full max-w-lg space-y-6">
-        {/* Service request form */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <header className="mb-7 text-center">
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-2xl">
-              🏨
-            </div>
+        {accessStatus === "checking" && (
+          <section
+            role="status"
+            className="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-center text-sm text-blue-800"
+          >
+            Verifying room QR code...
+          </section>
+        )}
 
-            <h1 className="text-2xl font-bold text-slate-900">
-              Guest Service Request
+        {accessStatus !== "valid" && accessStatus !== "checking" && (
+          <section
+            role="alert"
+            className={`rounded-2xl border p-5 text-center text-sm ${
+              accessStatus === "inactive"
+                ? "border-amber-200 bg-amber-50 text-amber-800"
+                : "border-red-200 bg-red-50 text-red-700"
+            }`}
+          >
+            <h1 className="font-bold">
+              {accessStatus === "inactive"
+                ? "Room Unavailable"
+                : accessStatus === "invalid"
+                  ? "Invalid QR Code"
+                  : "Service Temporarily Unavailable"}
             </h1>
+            <p className="mt-2 leading-6">{accessMessage}</p>
+          </section>
+        )}
 
-            <p className="mt-2 text-sm text-slate-600">Room {roomId}</p>
+        {/* Service request form */}
+        {accessStatus === "valid" && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <header className="mb-7 text-center">
+              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-2xl">
+                🏨
+              </div>
 
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              Tell us what you need, and our hotel team will receive your
-              request.
-            </p>
-          </header>
+              <h1 className="text-2xl font-bold text-slate-900">
+                Guest Service Request
+              </h1>
 
-          {success && (
-            <div
-              role="status"
-              className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"
-            >
-              <p className="font-semibold">Request submitted</p>
-              <p className="mt-1">{success}</p>
-              <p className="mt-3">
-                Your tracking code:{" "}
-                <span className="break-all font-mono font-bold">
-                  {trackingInput}
-                </span>
+              <p className="mt-2 text-sm text-slate-600">Room {roomId}</p>
+
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                Tell us what you need, and our hotel team will receive your
+                request.
               </p>
+            </header>
+
+            {success && (
+              <div
+                role="status"
+                className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"
+              >
+                <p className="font-semibold">Request submitted</p>
+                <p className="mt-1">{success}</p>
+                <p className="mt-3">
+                  Your tracking code:{" "}
+                  <span className="break-all font-mono font-bold">
+                    {trackingInput}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleCopyCode(trackingInput)}
+                  className="mt-3 rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
+                >
+                  {copiedCode === trackingInput ? "Copied" : "Copy tracking code"}
+                </button>
+              </div>
+            )}
+
+            {error && (
+              <div
+                role="alert"
+                className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              >
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div>
+                <label
+                  htmlFor="requestType"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
+                  Request category
+                </label>
+
+                <select
+                  id="requestType"
+                  value={requestType}
+                  onChange={(event) => setRequestType(event.target.value)}
+                  disabled={loading}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                >
+                  {REQUEST_TYPES.map((type) => (
+                    <option key={type.value} value={type.value}>
+                      {type.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="description"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
+                  How can we help?
+                </label>
+
+                <textarea
+                  id="description"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  placeholder="For example: Could you please bring two extra towels?"
+                  rows={5}
+                  maxLength={2000}
+                  required
+                  disabled={loading}
+                  className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-base text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                />
+
+                <p className="mt-1 text-right text-xs text-slate-500">
+                  {description.length}/2000
+                </p>
+              </div>
+
               <button
-                type="button"
-                onClick={() => handleCopyCode(trackingInput)}
-                className="mt-3 rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-blue-600 px-5 py-3.5 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {copiedCode === trackingInput ? "Copied" : "Copy tracking code"}
+                {loading ? "Submitting..." : "Submit request"}
               </button>
-            </div>
-          )}
-
-          {error && (
-            <div
-              role="alert"
-              className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-            >
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label
-                htmlFor="requestType"
-                className="mb-2 block text-sm font-medium text-slate-700"
-              >
-                Request category
-              </label>
-
-              <select
-                id="requestType"
-                value={requestType}
-                onChange={(event) => setRequestType(event.target.value)}
-                disabled={loading}
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
-              >
-                {REQUEST_TYPES.map((type) => (
-                  <option key={type.value} value={type.value}>
-                    {type.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="description"
-                className="mb-2 block text-sm font-medium text-slate-700"
-              >
-                How can we help?
-              </label>
-
-              <textarea
-                id="description"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="For example: Could you please bring two extra towels?"
-                rows={5}
-                maxLength={2000}
-                required
-                disabled={loading}
-                className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-base text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
-              />
-
-              <p className="mt-1 text-right text-xs text-slate-500">
-                {description.length}/2000
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-xl bg-blue-600 px-5 py-3.5 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading ? "Submitting..." : "Submit request"}
-            </button>
-          </form>
-        </section>
+            </form>
+          </section>
+        )}
 
         {/* Guest review form */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <header className="mb-6 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-2xl">
-              ⭐
-            </div>
+        {accessStatus === "valid" && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <header className="mb-6 text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-2xl">
+                ⭐
+              </div>
 
-            <h2 className="text-xl font-bold text-slate-900">
-              Share Your Experience
-            </h2>
+              <h2 className="text-xl font-bold text-slate-900">
+                Share Your Experience
+              </h2>
 
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              We value your feedback. Tell us how your stay has been.
-            </p>
-          </header>
-
-          {reviewSuccess && (
-            <div
-              role="status"
-              className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"
-            >
-              <p className="font-semibold">Thank you for your feedback!</p>
-              <p className="mt-1">{reviewSuccess}</p>
-            </div>
-          )}
-
-          {reviewError && (
-            <div
-              role="alert"
-              className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-            >
-              {reviewError}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmitReview} className="space-y-5">
-            <div>
-              <label
-                htmlFor="reviewRating"
-                className="mb-2 block text-sm font-medium text-slate-700"
-              >
-                How would you rate your stay?
-              </label>
-
-              <select
-                id="reviewRating"
-                value={reviewRating}
-                onChange={(event) =>
-                  setReviewRating(Number(event.target.value))
-                }
-                disabled={reviewLoading}
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 disabled:bg-slate-100"
-              >
-                {REVIEW_RATINGS.map((rating) => (
-                  <option key={rating.value} value={rating.value}>
-                    {rating.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="reviewComment"
-                className="mb-2 block text-sm font-medium text-slate-700"
-              >
-                Your comments (optional)
-              </label>
-
-              <textarea
-                id="reviewComment"
-                value={reviewComment}
-                onChange={(event) => setReviewComment(event.target.value)}
-                placeholder="What did you like? What could we improve?"
-                rows={4}
-                maxLength={2000}
-                disabled={reviewLoading}
-                className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-base text-slate-800 outline-none placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 disabled:bg-slate-100"
-              />
-
-              <p className="mt-1 text-right text-xs text-slate-500">
-                {reviewComment.length}/2000
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                We value your feedback. Tell us how your stay has been.
               </p>
-            </div>
+            </header>
 
-            <button
-              type="submit"
-              disabled={reviewLoading}
-              className="w-full rounded-xl bg-amber-500 px-5 py-3.5 font-semibold text-white transition hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {reviewLoading ? "Submitting review..." : "Submit review"}
-            </button>
-          </form>
+            {reviewSuccess && (
+              <div
+                role="status"
+                className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"
+              >
+                <p className="font-semibold">Thank you for your feedback!</p>
+                <p className="mt-1">{reviewSuccess}</p>
+              </div>
+            )}
 
-          <p className="mt-4 text-xs leading-5 text-slate-500">
-            Reviews can be submitted once during an active stay. If you have
-            already submitted a review for this stay, you cannot submit another.
-          </p>
-        </section>
+            {reviewError && (
+              <div
+                role="alert"
+                className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              >
+                {reviewError}
+              </div>
+            )}
 
-        {/* Request tracking */}
+            <form onSubmit={handleSubmitReview} className="space-y-5">
+              <div>
+                <label
+                  htmlFor="reviewRating"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
+                  How would you rate your stay?
+                </label>
+
+                <select
+                  id="reviewRating"
+                  value={reviewRating}
+                  onChange={(event) =>
+                    setReviewRating(Number(event.target.value))
+                  }
+                  disabled={reviewLoading}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 disabled:bg-slate-100"
+                >
+                  {REVIEW_RATINGS.map((rating) => (
+                    <option key={rating.value} value={rating.value}>
+                      {rating.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="reviewComment"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
+                  Your comments (optional)
+                </label>
+
+                <textarea
+                  id="reviewComment"
+                  value={reviewComment}
+                  onChange={(event) => setReviewComment(event.target.value)}
+                  placeholder="What did you like? What could we improve?"
+                  rows={4}
+                  maxLength={2000}
+                  disabled={reviewLoading}
+                  className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-base text-slate-800 outline-none placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 disabled:bg-slate-100"
+                />
+
+                <p className="mt-1 text-right text-xs text-slate-500">
+                  {reviewComment.length}/2000
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={reviewLoading}
+                className="w-full rounded-xl bg-amber-500 px-5 py-3.5 font-semibold text-white transition hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {reviewLoading ? "Submitting review..." : "Submit review"}
+              </button>
+            </form>
+
+            <p className="mt-4 text-xs leading-5 text-slate-500">
+              Reviews can be submitted once during an active stay. If you have
+              already submitted a review for this stay, you cannot submit another.
+            </p>
+          </section>
+        )}
+
+        {/* Request tracking remains available even if the room is inactive */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h2 className="text-xl font-bold text-slate-900">
             Track your requests
