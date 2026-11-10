@@ -171,6 +171,15 @@ class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = ReviewSerializer
     permission_classes = [IsManagerOrReception]
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        room_id = self.request.query_params.get("room")
+
+        if room_id:
+            queryset = queryset.filter(room_id=room_id)
+
+        return queryset
+
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def reply(self, request, pk=None):

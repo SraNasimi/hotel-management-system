@@ -256,6 +256,58 @@ class ReviewAPITests(TestCase):
         self.assertEqual(response.data["guest_name"], "Sara Karimi")
         self.assertEqual(response.data["room_number"], "REV201")
 
+    # بررسی فیلتر نظرات داخلی بر اساس اتاق
+    def test_internal_reviews_can_be_filtered_by_room(self):
+        other_room = Room.objects.create(
+            number="REV202",
+            floor=2,
+            room_type=Room.RoomType.SINGLE,
+            capacity=1,
+            price_per_night=100,
+        )
+
+        other_review = Review.objects.create(
+            guest=self.guest,
+            room=other_room,
+            rating=5,
+            comment="Another room review",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(
+            self.review_url,
+            {"room": self.room.id},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        review_ids = [item["id"] for item in response.data]
+
+        self.assertIn(self.review.id, review_ids)
+        self.assertNotIn(other_review.id, review_ids)
+
+    # بررسی نمایش وظایف تکمیل‌شده مرتبط با نظر در API داخلی
+    def test_internal_review_contains_resolved_issues(self):
+        task = Task.objects.create(
+            title="Repair bathroom light",
+            review=self.review,
+            assigned_to=self.housekeeping,
+            created_by=self.manager,
+            status=Task.Status.COMPLETED,
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("resolved_issues", response.data)
+        self.assertIn(
+            task.title,
+            response.data["resolved_issues"],
+        )
+
     # بررسی ممنوع بودن ایجاد مستقیم نظر از API داخلی
     def test_review_creation_is_not_allowed(self):
         self.client.force_authenticate(user=self.manager)
@@ -778,10 +830,10 @@ class PublicReviewAPITests(TestCase):
             if item["id"] == self.published_review.id
         )
 
-        self.assertEqual(review_data["guest_name"], "Reza Moradi")
+        self.assertEqual(review_data["guest_name"], "Guest")
         self.assertEqual(review_data["rating"], 5)
         self.assertEqual(review_data["comment"], "Wonderful")
-        self.assertIn("resolved_issues", review_data)
+        self.assertNotIn("resolved_issues", review_data)
 
     # بررسی ممنوع بودن ایجاد نظر از API عمومی
     def test_public_review_creation_is_not_allowed(self):

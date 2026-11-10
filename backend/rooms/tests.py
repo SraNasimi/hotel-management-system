@@ -56,7 +56,6 @@ class RoomAPITests(APITestCase):
         )
 
         self.rooms_url = reverse("room-list")
-        self.public_rooms_url = reverse("public-room-list")
 
     # تست ۱: کاربران واردنشده نباید به فهرست داخلی اتاق‌ها دسترسی داشته باشند
     def test_unauthenticated_user_cannot_list_rooms(self):
@@ -249,40 +248,39 @@ class RoomAPITests(APITestCase):
             Room.RoomStatus.AVAILABLE,
         )
 
-    # تست ۱۴: اطلاعات عمومی اتاق‌ها باید بدون ورود قابل مشاهده باشد
-    def test_public_rooms_are_accessible_without_authentication(self):
-        response = self.client.get(self.public_rooms_url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-
-    # تست ۱۵: جزئیات عمومی اتاق باید بدون ورود قابل مشاهده باشد
-    def test_public_room_detail_is_accessible(self):
+    # تست ۱۵: جزئیات عمومی اتاق بدون QR Token قابل دسترسی نیست
+    def test_public_room_detail_requires_valid_token(self):
         response = self.client.get(
             reverse("public-room-detail", args=[self.room.id])
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["number"], "101")
-
-    # تست ۱۶: API عمومی نباید اجازه ایجاد اتاق بدهد
-    def test_public_api_does_not_allow_room_creation(self):
-        response = self.client.post(
-            self.public_rooms_url,
-            {
-                "number": "107",
-                "floor": 1,
-                "room_type": Room.RoomType.SINGLE,
-                "capacity": 1,
-                "price_per_night": 100,
-            },
-            format="json",
-        )
-
         self.assertEqual(
             response.status_code,
-            status.HTTP_405_METHOD_NOT_ALLOWED,
+            status.HTTP_403_FORBIDDEN,
         )
+
+    # تست: جزئیات عمومی اتاق با QR Token معتبر قابل مشاهده است
+    def test_public_room_detail_is_accessible_with_valid_token(self):
+        self.client.force_authenticate(user=self.manager)
+
+        token_response = self.client.get(
+            reverse("room-qr-token", args=[self.room.id])
+        )
+
+        self.assertEqual(token_response.status_code, status.HTTP_200_OK)
+
+        token = token_response.data["qr_token"]
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(
+            reverse("public-room-detail", args=[self.room.id]),
+            {"token": token},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["number"], "101")
+        self.assertNotIn("status", response.data)
 
     # تست ۱۷: نوع اتاق نامعتبر باید رد شود
     def test_invalid_room_type_is_rejected(self):
@@ -932,14 +930,28 @@ class RoomQRTokenAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertNotIn("qr_nonce", response.data)
 
-    # فیلد محرمانه QR نباید در API عمومی اتاق نمایش داده شود
+    # فیلدهای محرمانه نباید در API عمومی اتاق نمایش داده شوند
     def test_public_room_api_does_not_expose_qr_nonce(self):
+        self.client.force_authenticate(user=self.manager)
+
+        token_response = self.client.get(self.qr_url)
+
+        self.assertEqual(
+            token_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        token = token_response.data["qr_token"]
+        self.client.force_authenticate(user=None)
+
         response = self.client.get(
-            reverse("public-room-detail", args=[self.room.pk])
+            reverse("public-room-detail", args=[self.room.pk]),
+            {"token": token},
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertNotIn("qr_nonce", response.data)
+        self.assertNotIn("status", response.data)
 
     # توکن QR باید فقط متعلق به اتاقی باشد که برای آن ساخته شده است
     def test_qr_token_cannot_be_used_for_another_room(self):

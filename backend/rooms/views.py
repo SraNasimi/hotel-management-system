@@ -1,12 +1,13 @@
 from uuid import uuid4
 
-from rest_framework import status, viewsets
+from rest_framework import status, viewsets, mixins
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from .models import Room
 from .serializers import RoomSerializer, PublicRoomSerializer
-from .qr import create_room_qr_token
+from .qr import create_room_qr_token, validate_room_qr_token
 from users.permissions import IsStaffCanViewRooms, IsManagerOrReception
 
 
@@ -40,7 +41,17 @@ class RoomViewSet(viewsets.ModelViewSet):
         )
 
 
-class PublicRoomViewSet(viewsets.ReadOnlyModelViewSet):
+class PublicRoomViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     queryset = Room.objects.all().order_by("number")
     serializer_class = PublicRoomSerializer
     permission_classes = []
+
+    def get_object(self):
+        room = super().get_object()
+
+        token = self.request.query_params.get("token")
+
+        if not validate_room_qr_token(room, token):
+            raise PermissionDenied("Invalid or expired room QR code.")
+
+        return room

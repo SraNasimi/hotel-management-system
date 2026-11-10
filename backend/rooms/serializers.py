@@ -32,7 +32,6 @@ class PublicRoomSerializer(serializers.ModelSerializer):
             "capacity",
             "price_per_night",
             "description",
-            "status",
             "reviews",
         ]
 

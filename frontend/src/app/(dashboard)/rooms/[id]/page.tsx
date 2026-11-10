@@ -62,11 +62,18 @@ export default function RoomDetailsPage() {
   }
 }, [roomId]);
 
-  useEffect(() => {
+    useEffect(() => {
     async function loadRoom() {
       try {
-        const data = await apiFetch(`/public-rooms/${roomId}/`);
-        setRoom(data);
+        const [roomData, reviewsData] = await Promise.all([
+          apiFetch(`/rooms/${roomId}/`),
+          apiFetch(`/reviews/?room=${roomId}`),
+        ]);
+
+        setRoom({
+          ...roomData,
+          reviews: reviewsData,
+        });
       } catch (error) {
         console.error(error);
         setError("Failed to load room details.");
