@@ -199,8 +199,55 @@ class TaskAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 4)
 
-    # بررسی محدود بودن فهرست پذیرش به وظایفی که خودش ایجاد کرده
-    def test_reception_sees_only_tasks_created_by_self(self):
+    # بررسی محدود بودن فهرست پذیرش به وظایف مرتبط با Review، Asset و Skill
+    def test_reception_sees_only_valid_review_tasks(self):
+        from guests.models import Guest
+        from reviews.models import Review
+        from rooms.models import Room
+        from assets.models import Asset
+        from users.models import MaintenanceSkill
+
+        room = Room.objects.create(
+            number="902",
+            floor=9,
+            room_type="SINGLE",
+            capacity=1,
+            price_per_night=1000,
+        )
+
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09120000000",
+        )
+
+        review = Review.objects.create(
+            guest=guest,
+            room=room,
+            rating=Review.Rating.FIVE,
+            comment="Maintenance issue",
+        )
+
+        asset = Asset.objects.create(
+            code="ASSET-RECEPTION-001",
+            name="Room Television",
+            asset_type=Asset.AssetType.TV,
+        )
+
+        skill = MaintenanceSkill.objects.create(
+            name="Reception Test Skill",
+            description="Test maintenance skill",
+        )
+
+        valid_task = Task.objects.create(
+            title="Valid review task",
+            created_by=self.reception,
+            assigned_to=self.maintenance,
+            review=review,
+            asset=asset,
+            skill=skill,
+        )
+
         self.client.force_authenticate(user=self.reception)
 
         response = self.client.get(self.list_url)
@@ -208,7 +255,94 @@ class TaskAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         task_ids = {item["id"] for item in response.data}
-        self.assertEqual(task_ids, {self.reception_task.id})
+
+        self.assertEqual(task_ids, {valid_task.id})
+        self.assertNotIn(self.reception_task.id, task_ids)
+
+    # بررسی جلوگیری از تغییر وضعیت و تکمیل وظیفه قابل مشاهده توسط پذیرش
+    def test_reception_cannot_update_or_complete_visible_task(self):
+        from guests.models import Guest
+        from reviews.models import Review
+        from rooms.models import Room
+        from assets.models import Asset
+        from users.models import MaintenanceSkill
+
+        room = Room.objects.create(
+            number="903",
+            floor=9,
+            room_type="SINGLE",
+            capacity=1,
+            price_per_night=1000,
+        )
+
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09120000001",
+        )
+
+        review = Review.objects.create(
+            guest=guest,
+            room=room,
+            rating=Review.Rating.FIVE,
+            comment="Maintenance issue",
+        )
+
+        asset = Asset.objects.create(
+            code="ASSET-RECEPTION-002",
+            name="Room Television",
+            asset_type=Asset.AssetType.TV,
+        )
+
+        skill = MaintenanceSkill.objects.create(
+            name="Reception Test Skill 2",
+            description="Test maintenance skill",
+        )
+
+        task = Task.objects.create(
+            title="Visible review task",
+            created_by=self.reception,
+            assigned_to=self.maintenance,
+            review=review,
+            asset=asset,
+            skill=skill,
+            status=Task.Status.PENDING,
+        )
+
+        self.client.force_authenticate(user=self.reception)
+
+        # پذیرش نباید بتواند وضعیت وظیفه را تغییر دهد.
+        response = self.client.patch(
+            reverse("task-detail", kwargs={"pk": task.pk}),
+            {"status": Task.Status.IN_PROGRESS},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.PENDING)
+
+        # شبیه‌سازی وظیفه‌ای که قبلاً توسط مسئول آن شروع شده است.
+        task.status = Task.Status.IN_PROGRESS
+        task.save(update_fields=["status"])
+
+        # پذیرش نباید بتواند وظیفه را تکمیل کند.
+        response = self.client.post(
+            reverse("task-complete", kwargs={"pk": task.pk})
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.IN_PROGRESS)
+
 
     # بررسی محدود بودن فهرست خانه‌داری به وظایف تخصیص‌یافته به خودش
     def test_housekeeping_sees_only_assigned_tasks(self):
@@ -598,7 +732,7 @@ class TaskAPITests(TestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_403_FORBIDDEN,
+            status.HTTP_404_NOT_FOUND,
         )
 
         task.refresh_from_db()
@@ -621,7 +755,7 @@ class TaskAPITests(TestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_403_FORBIDDEN,
+            status.HTTP_404_NOT_FOUND,
         )
 
         task.refresh_from_db()
