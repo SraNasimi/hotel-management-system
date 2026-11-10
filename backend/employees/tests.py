@@ -681,7 +681,41 @@ class EmployeeAPITests(TestCase):
             status.HTTP_429_TOO_MANY_REQUESTS,
         )
 
-    
+    # بررسی اعمال محدودیت فعال‌سازی برای کاربر احراز هویت‌شده
+    def test_employee_activation_rate_limit_applies_to_authenticated_users(self):
+        self.client.force_authenticate(user=self.reception)
+
+        payload = {
+            "activation_code": "invalid-code",
+            "username": "authenticated_rate_limit_user",
+            "password": "StrongPass!983",
+            "confirm_password": "StrongPass!983",
+        }
+
+        for _ in range(5):
+            response = self.client.post(
+                self.activation_url,
+                payload,
+                format="json",
+            )
+
+            self.assertEqual(
+                response.status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
+
+        response = self.client.post(
+            self.activation_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+
     # بررسی rollback ایجاد کارمند در صورت شکست ثبت رویداد Timeline
     @patch(
         "employees.views.create_timeline_event",

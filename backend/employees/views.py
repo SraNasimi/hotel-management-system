@@ -5,7 +5,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.exceptions import MethodNotAllowed
 
 from .models import Employee
@@ -98,8 +98,14 @@ class EmployeeViewSet(viewsets.ModelViewSet):
             detail="Employee records cannot be deleted. Deactivate the employee instead."
         )
 
-class EmployeeActivationRateThrottle(AnonRateThrottle):
+class EmployeeActivationRateThrottle(SimpleRateThrottle):
     scope = "employee_activation"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": self.get_ident(request),
+        }
 
 
 class EmployeeActivationView(APIView):
