@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 from users.models import User, MaintenanceSkill
 from rest_framework_simplejwt.tokens import RefreshToken
 from employees.models import Employee
+from unittest.mock import patch
 
 
 # =========================================================
@@ -234,6 +235,37 @@ class UserAuthenticationTests(APITestCase):
         self.assertEqual(
             refresh_response.status_code,
             status.HTTP_401_UNAUTHORIZED,
+        )
+
+        # بررسی Rollback تغییر رمز در صورت شکست Blacklist توکن
+    def test_change_password_rolls_back_if_token_blacklisting_fails(self):
+        refresh = RefreshToken.for_user(self.reception)
+
+        self.client.force_authenticate(user=self.reception)
+
+        with patch(
+            "users.serializers.BlacklistedToken.objects.get_or_create",
+            side_effect=RuntimeError("Blacklist operation failed."),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                    "/api/users/change-password/",
+                    {
+                        "current_password": self.password,
+                        "new_password": "NewSecure!2026",
+                        "confirm_password": "NewSecure!2026",
+                    },
+                    format="json",
+                )
+
+        self.reception.refresh_from_db()
+
+        self.assertTrue(
+            self.reception.check_password(self.password)
+        )
+
+        self.assertFalse(
+            self.reception.check_password("NewSecure!2026")
         )
 
     # تست: Access Token قبلی پس از تغییر رمز نباید معتبر بماند

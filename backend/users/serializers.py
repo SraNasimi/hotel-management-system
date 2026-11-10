@@ -8,6 +8,7 @@ from rest_framework_simplejwt.token_blacklist.models import (
     OutstandingToken,
     BlacklistedToken,
 )
+from django.db import transaction
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -132,6 +133,7 @@ class ChangePasswordSerializer(serializers.Serializer):
 
         return attrs
 
+    @transaction.atomic
     def save(self, **kwargs):
         user = self.context["request"].user
 
@@ -144,7 +146,6 @@ class ChangePasswordSerializer(serializers.Serializer):
             BlacklistedToken.objects.get_or_create(token=token)
 
         return user
-
 
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
     @classmethod
