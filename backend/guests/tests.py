@@ -1,11 +1,13 @@
 from django.test import TestCase
-from rest_framework.test import APITestCase
-from rest_framework import status
 from django.urls import reverse
 
-from users.models import User
-from guests.models import Guest
+from rest_framework import status
+from rest_framework.test import APITestCase
 
+from guest_requests.models import GuestRequest
+from guests.models import Guest
+from rooms.models import Room
+from users.models import User
 
 class GuestAPITests(APITestCase):
 
@@ -114,21 +116,35 @@ class GuestAPITests(APITestCase):
         self.guest.refresh_from_db()
         self.assertEqual(self.guest.phone, "09333333333")
 
-    # بررسی اینکه حذف مهمان توسط مدیر مجاز نیست
-    def test_manager_cannot_delete_guest(self):
+    # بررسی امکان حذف مهمانی که هیچ سابقه عملیاتی ندارد
+    def test_manager_can_delete_guest_without_history(self):
         self.client.force_authenticate(user=self.manager)
 
         response = self.client.delete(self.detail_url)
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_405_METHOD_NOT_ALLOWED,
+            status.HTTP_204_NO_CONTENT,
         )
 
-        self.assertTrue(
+        self.assertFalse(
             Guest.objects.filter(id=self.guest.id).exists()
         )
 
+    # بررسی امکان حذف مهمان توسط پذیرش، در صورت نداشتن سابقه
+    def test_reception_can_delete_guest_without_history(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+        self.assertFalse(
+            Guest.objects.filter(id=self.guest.id).exists()
+        )
 
     # بررسی مرتب‌سازی مهمان‌ها بر اساس زمان ایجاد و شناسه
     def test_guests_are_ordered_by_newest_first(self):
@@ -383,3 +399,33 @@ class GuestAPITests(APITestCase):
         guest.refresh_from_db()
 
         self.assertEqual(guest.created_at, original_created_at)
+
+    # بررسی جلوگیری از حذف مهمان دارای درخواست ثبت‌شده از طریق API
+    def test_manager_cannot_delete_guest_with_history(self):
+        room = Room.objects.create(
+            number="801",
+            floor=8,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=500000,
+        )
+
+        GuestRequest.objects.create(
+            guest=self.guest,
+            room=room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Clean room",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        self.assertTrue(
+            Guest.objects.filter(pk=self.guest.pk).exists()
+        )

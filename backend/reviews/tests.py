@@ -1,10 +1,16 @@
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from threading import Barrier
 from unittest.mock import patch
+from uuid import uuid4
 
-from django.test import TestCase
+from django.db import close_old_connections
+from django.db.models.deletion import ProtectedError
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
+
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -14,16 +20,9 @@ from hotel_timeline.models import TimelineEvent
 from reservations.models import Reservation
 from reviews.models import Review
 from rooms.models import Room
+from rooms.qr import create_room_qr_token
 from tasks.models import Task
 from users.models import MaintenanceSkill, User
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
-
-from django.db import close_old_connections
-from django.test import TransactionTestCase
-from rooms.qr import create_room_qr_token
-from uuid import uuid4
-
 
 class ReviewModelTests(TestCase):
     def setUp(self):
@@ -109,35 +108,85 @@ class ReviewModelTests(TestCase):
 
         self.assertEqual(TimelineEvent.objects.count(), before_count)
 
-    # بررسی حذف نظر هنگام حذف مهمان مرتبط
-    def test_review_is_deleted_when_guest_is_deleted(self):
+    # بررسی جلوگیری از حذف مهمان و حفظ نظر ثبت‌شده مرتبط با او
+    def test_guest_with_review_cannot_be_deleted(self):
         review = Review.objects.create(
             guest=self.guest,
             room=self.room,
             rating=5,
         )
         review_id = review.id
+        guest_id = self.guest.id
 
-        self.guest.delete()
+        with self.assertRaises(ProtectedError):
+            self.guest.delete()
 
-        self.assertFalse(Review.objects.filter(id=review_id).exists())
+        self.assertTrue(
+            Guest.objects.filter(id=guest_id).exists()
+        )
+        self.assertTrue(
+            Review.objects.filter(id=review_id).exists()
+        )
 
-    # بررسی حفظ نظر و حذف ارتباط اتاق پس از حذف اتاق
-    def test_review_room_becomes_null_when_room_is_deleted(self):
+    # بررسی جلوگیری از حذف گروهی مهمان‌ها در صورت وجود سابقه عملیاتی
+    def test_bulk_delete_guests_is_blocked_when_history_exists(self):
+        guest_without_history = Guest.objects.create(
+            first_name="Reza",
+            last_name="Ahmadi",
+            phone="09129999999",
+        )
+
         review = Review.objects.create(
             guest=self.guest,
             room=self.room,
             rating=5,
         )
+
+        guest_ids = [
+            self.guest.id,
+            guest_without_history.id,
+        ]
+
+        with self.assertRaises(ProtectedError):
+            Guest.objects.filter(id__in=guest_ids).delete()
+
+        self.assertTrue(
+            Guest.objects.filter(id=self.guest.id).exists()
+        )
+        self.assertTrue(
+            Guest.objects.filter(
+                id=guest_without_history.id
+            ).exists()
+        )
+        self.assertTrue(
+            Review.objects.filter(id=review.id).exists()
+        )
+
+    # بررسی جلوگیری از حذف اتاق دارای نظر و حفظ سوابق آن
+    def test_room_with_review_cannot_be_deleted(self):
+        review = Review.objects.create(
+            guest=self.guest,
+            room=self.room,
+            rating=5,
+        )
+
+        room_id = self.room.id
         review_id = review.id
 
-        self.room.delete()
+        with self.assertRaises(ProtectedError):
+            self.room.delete()
+
+        self.assertTrue(
+            Room.objects.filter(id=room_id).exists()
+        )
+        self.assertTrue(
+            Review.objects.filter(id=review_id).exists()
+        )
 
         review.refresh_from_db()
-        self.assertEqual(review.id, review_id)
-        self.assertIsNone(review.room)
+        self.assertEqual(review.room_id, room_id)
 
-        # بررسی بازگشت ذخیره Review در صورت شکست ایجاد رویداد Timeline
+    # بررسی بازگشت ذخیره Review در صورت شکست ایجاد رویداد Timeline
     @patch("reviews.models.create_timeline_event")
     def test_review_creation_rolls_back_if_timeline_event_fails(
         self,

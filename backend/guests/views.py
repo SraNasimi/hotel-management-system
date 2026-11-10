@@ -1,3 +1,5 @@
+from django.db.models.deletion import ProtectedError
+
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 
@@ -12,12 +14,20 @@ class GuestViewSet(viewsets.ModelViewSet):
     permission_classes = [IsManagerOrReception]
 
     def destroy(self, request, *args, **kwargs):
-        return Response(
-            {
-                "detail": (
-                    "Guest records cannot be deleted because "
-                    "they may contain reservation history."
-                )
-            },
-            status=status.HTTP_405_METHOD_NOT_ALLOWED,
-        )
+        guest = self.get_object()
+
+        try:
+            self.perform_destroy(guest)
+
+        except ProtectedError:
+            return Response(
+                {
+                    "detail": (
+                        "This guest cannot be deleted because "
+                        "related historical records exist."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)

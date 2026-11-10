@@ -17,7 +17,7 @@ class Review(models.Model):
 
     guest = models.ForeignKey(
         Guest,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="reviews",
     )
 

@@ -1,28 +1,33 @@
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from threading import Barrier
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase, override_settings
+from django.db import close_old_connections, connections
+from django.db.models.deletion import ProtectedError
+from django.test import (
+    TestCase,
+    TransactionTestCase,
+    override_settings,
+)
 from django.urls import reverse
+
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
-
-from users.models import User
-from guests.models import Guest
-from rooms.models import Room
-from reservations.models import Reservation
-from notifications.models import Notification
-from hotel_timeline.models import TimelineEvent
-from .models import GuestRequest
-from uuid import uuid4
-from rooms.qr import create_room_qr_token
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
-from django.test import TransactionTestCase
-from django.db import close_old_connections, connections
 from rest_framework.throttling import AnonRateThrottle
 
+from guests.models import Guest
+from hotel_timeline.models import TimelineEvent
+from notifications.models import Notification
+from reservations.models import Reservation
+from rooms.models import Room
+from rooms.qr import create_room_qr_token
+from users.models import User
+
+from .models import GuestRequest
 
 class GuestRequestModelTests(TestCase):
     def setUp(self):
@@ -87,6 +92,28 @@ class GuestRequestModelTests(TestCase):
         )
 
         self.assertEqual(str(request), "Ali Ahmadi - CLEANING")
+
+    # بررسی جلوگیری از حذف مهمان و حفظ درخواست ثبت‌شده مرتبط با او
+    def test_guest_with_request_cannot_be_deleted(self):
+        guest_request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Clean room",
+        )
+
+        guest_id = self.guest.id
+        request_id = guest_request.id
+
+        with self.assertRaises(ProtectedError):
+            self.guest.delete()
+
+        self.assertTrue(
+            Guest.objects.filter(id=guest_id).exists()
+        )
+        self.assertTrue(
+            GuestRequest.objects.filter(id=request_id).exists()
+        )
 
     # تست اعلان برای درخواست با اولویت بالا
     @patch("guest_requests.models.notify_managers_and_reception")
