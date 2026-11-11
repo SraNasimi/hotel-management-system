@@ -213,6 +213,17 @@ class MaintenanceTicketAPITests(TestCase):
             password="TestPass123!",
             role=User.Role.RECEPTION,
         )
+        self.inventory = User.objects.create_user(
+            username="inventory",
+            password="TestPass123!",
+            role=User.Role.INVENTORY,
+        )
+
+        self.housekeeping = User.objects.create_user(
+            username="housekeeping",
+            password="TestPass123!",
+            role=User.Role.HOUSEKEEPING,
+        )
         self.tech = User.objects.create_user(
             username="tech",
             password="TestPass123!",
@@ -287,6 +298,64 @@ class MaintenanceTicketAPITests(TestCase):
         self.client.force_authenticate(user=self.reception)
         response = self.client.get(self.list_url)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    # بررسی جلوگیری از مشاهده تیکت‌های تعمیرات توسط انباردار
+    def test_inventory_cannot_list_tickets(self):
+        self.client.force_authenticate(user=self.inventory)
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    # بررسی جلوگیری از مشاهده تیکت‌های تعمیرات توسط خانه‌داری
+    def test_housekeeping_cannot_list_tickets(self):
+        self.client.force_authenticate(user=self.housekeeping)
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    # بررسی جلوگیری از بستن تیکت توسط نیروی تعمیرات
+    def test_maintenance_employee_cannot_close_ticket(self):
+        self.client.force_authenticate(user=self.tech)
+        response = self.client.post(
+            reverse("maintenance-close", args=[self.ticket.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    # بررسی جلوگیری از شروع تیکت اختصاص‌یافته به نیروی تعمیرات دیگر
+    def test_maintenance_employee_cannot_start_other_employee_ticket(self):
+        self.other_tech.maintenance_skills.add(self.skill)
+        other_ticket = MaintenanceTicket.objects.create(
+            room=self.other_room,
+            title="Other employee ticket",
+            description="Assigned to another employee.",
+            assigned_to=self.other_tech,
+            skill=self.skill,
+        )
+        self.client.force_authenticate(user=self.tech)
+        response = self.client.post(
+            reverse("maintenance-start", args=[other_ticket.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    # بررسی جلوگیری از حل تیکت اختصاص‌یافته به نیروی تعمیرات دیگر
+    def test_maintenance_employee_cannot_resolve_other_employee_ticket(self):
+        self.other_tech.maintenance_skills.add(self.skill)
+        other_ticket = MaintenanceTicket.objects.create(
+            room=self.other_room,
+            title="Other employee ticket",
+            description="Assigned to another employee.",
+            status=MaintenanceTicket.Status.IN_PROGRESS,
+            assigned_to=self.other_tech,
+            skill=self.skill,
+        )
+        self.client.force_authenticate(user=self.tech)
+        response = self.client.post(
+            reverse("maintenance-resolve", args=[other_ticket.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     # بررسی ایجاد تیکت تعمیرات توسط مدیر
     def test_manager_can_create_ticket(self):
