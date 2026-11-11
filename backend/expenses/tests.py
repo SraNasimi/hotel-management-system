@@ -166,6 +166,12 @@ class ExpenseAPITests(TestCase):
             role=User.Role.HOUSEKEEPING,
         )
 
+        self.maintenance = User.objects.create_user(
+            username="api_expense_maintenance",
+            password="StrongPass123!",
+            role=User.Role.MAINTENANCE,
+        )
+
         self.url = reverse("expense-list")
         self.expense = Expense.objects.create(
             title="Existing Expense",
@@ -297,6 +303,38 @@ class ExpenseAPITests(TestCase):
         self.client.force_authenticate(user=self.housekeeping)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    # بررسی جلوگیری از مشاهده هزینه‌ها توسط نیروی تعمیرات
+    def test_maintenance_user_cannot_list_expenses(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی جلوگیری از ویرایش هزینه توسط نیروی تعمیرات
+    def test_maintenance_user_cannot_update_expense(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.patch(
+            reverse("expense-detail", args=[self.expense.id]),
+            {"title": "Unauthorized Maintenance Update"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.expense.refresh_from_db()
+        self.assertEqual(
+            self.expense.title,
+            "Existing Expense",
+        )
 
     # بررسی جلوگیری از مشاهده جزئیات هزینه توسط کاربر غیرمدیر
     def test_non_manager_cannot_retrieve_expense(self):
