@@ -215,6 +215,11 @@ class PurchaseRequestAPITests(TestCase):
             password="TestPass123!",
             role=User.Role.RECEPTION,
         )
+        self.maintenance = User.objects.create_user(
+            username="maintenance",
+            password="TestPass123!",
+            role=User.Role.MAINTENANCE,
+        )
 
         self.item = InventoryItem.objects.create(
             name="Shampoo",
@@ -292,6 +297,116 @@ class PurchaseRequestAPITests(TestCase):
         self.client.force_authenticate(user=self.housekeeping)
 
         response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی جلوگیری از مشاهده فهرست درخواست‌های خرید توسط نیروی تعمیرات
+    def test_maintenance_cannot_list_purchases(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی جلوگیری از مشاهده جزئیات درخواست خرید توسط نیروی تعمیرات
+    def test_maintenance_cannot_retrieve_purchase(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی جلوگیری از ایجاد درخواست خرید توسط نیروی تعمیرات
+    def test_maintenance_cannot_create_purchase(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.post(
+            self.list_url,
+            {
+                "item": self.item.id,
+                "quantity": "3.00",
+                "reason": "Unauthorized request",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی جلوگیری از ویرایش درخواست خرید توسط نیروی تعمیرات
+    def test_maintenance_cannot_edit_purchase(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"quantity": "8.00"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.purchase.refresh_from_db()
+        self.assertEqual(
+            self.purchase.quantity,
+            Decimal("5.00"),
+        )
+
+    # بررسی جلوگیری از حذف درخواست خرید توسط نیروی تعمیرات
+    def test_maintenance_cannot_delete_purchase(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertTrue(
+            PurchaseRequest.objects.filter(pk=self.purchase.pk).exists()
+        )
+
+    # بررسی جلوگیری از تأیید درخواست خرید توسط نیروی تعمیرات
+    def test_maintenance_cannot_approve_purchase(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.post(self.approve_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی جلوگیری از رد درخواست خرید توسط نیروی تعمیرات
+    def test_maintenance_cannot_reject_purchase(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.post(self.reject_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی جلوگیری از تکمیل درخواست خرید توسط نیروی تعمیرات
+    def test_maintenance_cannot_complete_purchase(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.post(self.complete_url)
 
         self.assertEqual(
             response.status_code,
