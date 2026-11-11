@@ -2503,6 +2503,141 @@ class ReservationAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
+    # بررسی ممنوعیت مشاهده جزئیات رزرو توسط کاربر احراز هویت‌نشده
+    def test_unauthenticated_user_cannot_retrieve_reservation(self):
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # بررسی ممنوعیت مشاهده جزئیات رزرو توسط نقش‌های غیرمجاز
+    def test_non_authorized_roles_cannot_retrieve_reservation(self):
+        for user in [
+            self.housekeeping,
+            self.maintenance,
+            self.inventory,
+        ]:
+            with self.subTest(role=user.role):
+                self.authenticate_as(user)
+
+                response = self.client.get(self.detail_url)
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+    # بررسی ممنوعیت ویرایش رزرو توسط نقش‌های غیرمجاز
+    def test_non_authorized_roles_cannot_update_reservation(self):
+        for user in [
+            self.housekeeping,
+            self.maintenance,
+            self.inventory,
+        ]:
+            with self.subTest(role=user.role):
+                self.authenticate_as(user)
+
+                response = self.client.patch(
+                    self.detail_url,
+                    {"notes": "Unauthorized update"},
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+    # بررسی ممنوعیت عملیات تأیید رزرو برای نقش‌های غیرمجاز
+    def test_non_authorized_roles_cannot_confirm_reservation(self):
+        for user in [
+            self.housekeeping,
+            self.maintenance,
+            self.inventory,
+        ]:
+            with self.subTest(role=user.role):
+                self.authenticate_as(user)
+
+                response = self.client.post(
+                    reverse(
+                        "reservation-confirm",
+                        args=[self.reservation.id],
+                    )
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+    # بررسی ممنوعیت عملیات لغو رزرو برای نقش‌های غیرمجاز
+    def test_non_authorized_roles_cannot_cancel_reservation(self):
+        for user in [
+            self.housekeeping,
+            self.maintenance,
+            self.inventory,
+        ]:
+            with self.subTest(role=user.role):
+                self.authenticate_as(user)
+
+                response = self.client.post(
+                    reverse(
+                        "reservation-cancel",
+                        args=[self.reservation.id],
+                    )
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+    # بررسی ممنوعیت Check-in برای نقش‌های غیرمجاز
+    def test_non_authorized_roles_cannot_check_in_guest(self):
+        for user in [
+            self.housekeeping,
+            self.maintenance,
+            self.inventory,
+        ]:
+            with self.subTest(role=user.role):
+                self.authenticate_as(user)
+
+                response = self.client.post(
+                    reverse(
+                        "reservation-check-in",
+                        args=[self.reservation.id],
+                    )
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+    # بررسی ممنوعیت Check-out برای نقش‌های غیرمجاز
+    def test_non_authorized_roles_cannot_check_out_guest(self):
+        for user in [
+            self.housekeeping,
+            self.maintenance,
+            self.inventory,
+        ]:
+            with self.subTest(role=user.role):
+                self.authenticate_as(user)
+
+                response = self.client.post(
+                    reverse(
+                        "reservation-check-out",
+                        args=[self.reservation.id],
+                    )
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
 class ReservationConcurrencyTests(TransactionTestCase):
     """
     بررسی هم‌زمانی عملیات رزرو و درخواست عمومی مهمان.
