@@ -470,6 +470,48 @@ class AssetAPITests(TestCase):
         response = self.client.get(self.history_url)
         self.assertEqual(response.status_code, 200)
 
+    # بررسی دسترسی فقط خواندنی تعمیرات به تاریخچه دارایی
+    def test_maintenance_can_read_but_not_modify_asset_history(self):
+        history = AssetHistory.objects.create(
+            asset=self.asset,
+            action="CREATED",
+            to_room=self.room,
+            performed_by=self.manager,
+        )
+
+        self.client.force_authenticate(self.maintenance)
+
+        read_response = self.client.get(self.history_url)
+
+        detail_response = self.client.get(
+            reverse("asset-history-detail", args=[history.pk])
+        )
+
+        create_response = self.client.post(
+            self.history_url,
+            {
+                "asset": self.asset.pk,
+                "action": "MANUAL",
+            },
+            format="json",
+        )
+
+        update_response = self.client.patch(
+            reverse("asset-history-detail", args=[history.pk]),
+            {"action": "MANUAL"},
+            format="json",
+        )
+
+        delete_response = self.client.delete(
+            reverse("asset-history-detail", args=[history.pk])
+        )
+
+        self.assertEqual(read_response.status_code, 200)
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertEqual(create_response.status_code, 403)
+        self.assertEqual(update_response.status_code, 403)
+        self.assertEqual(delete_response.status_code, 403)
+
     # بررسی عدم امکان ایجاد تاریخچه از API فقط خواندنی
     def test_asset_history_is_read_only(self):
         self.client.force_authenticate(self.manager)
@@ -930,6 +972,34 @@ class PreventiveMaintenanceAPITests(TestCase):
         response = self.client.get(self.plans_url)
         self.assertEqual(response.status_code, 403)
 
+    # بررسی عدم دسترسی خانه‌داری به برنامه‌های سرویس دوره‌ای
+    def test_housekeeping_cannot_access_plans(self):
+        housekeeping = User.objects.create_user(
+            username="plan_housekeeping",
+            password="TestPass123!",
+            role=User.Role.HOUSEKEEPING,
+        )
+
+        self.client.force_authenticate(housekeeping)
+
+        response = self.client.get(self.plans_url)
+
+        self.assertEqual(response.status_code, 403)
+
+    # بررسی عدم دسترسی انبار به برنامه‌های سرویس دوره‌ای
+    def test_inventory_cannot_access_plans(self):
+        inventory = User.objects.create_user(
+            username="plan_inventory",
+            password="TestPass123!",
+            role=User.Role.INVENTORY,
+        )
+
+        self.client.force_authenticate(inventory)
+
+        response = self.client.get(self.plans_url)
+
+        self.assertEqual(response.status_code, 403)
+
     # بررسی فهرست برنامه‌های نزدیک به سررسید
     def test_upcoming_plans_endpoint(self):
         self.client.force_authenticate(self.manager)
@@ -1281,6 +1351,41 @@ class PreventiveMaintenanceAPITests(TestCase):
 
         self.assertEqual(read_response.status_code, 200)
         self.assertEqual(create_response.status_code, 403)
+
+    # بررسی محدود بودن سوابق سرویس تعمیرات به برنامه‌های تخصیص‌یافته
+    def test_maintenance_sees_only_records_of_assigned_plans(self):
+        other_plan = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Other employee plan",
+            interval_days=14,
+            next_due_date=timezone.localdate() + timedelta(days=14),
+            assigned_to=self.other_maintenance,
+        )
+
+        own_record = PreventiveMaintenanceRecord.objects.create(
+            asset=self.asset,
+            plan=self.plan,
+            serviced_on=timezone.localdate(),
+            performed_by=self.maintenance,
+        )
+
+        other_record = PreventiveMaintenanceRecord.objects.create(
+            asset=self.asset,
+            plan=other_plan,
+            serviced_on=timezone.localdate(),
+            performed_by=self.other_maintenance,
+        )
+
+        self.client.force_authenticate(self.maintenance)
+
+        response = self.client.get(self.records_url)
+
+        self.assertEqual(response.status_code, 200)
+
+        record_ids = [item["id"] for item in response.data]
+
+        self.assertIn(own_record.pk, record_ids)
+        self.assertNotIn(other_record.pk, record_ids)
 
     # بررسی عدم دسترسی پذیرش به سوابق سرویس
     def test_reception_cannot_access_records(self):
