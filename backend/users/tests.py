@@ -113,6 +113,65 @@ class UserAuthenticationTests(APITestCase):
             status.HTTP_403_FORBIDDEN,
         )
 
+    # بررسی جلوگیری از ایجاد حساب کاربری توسط کاربر غیرمدیر
+    def test_non_manager_cannot_create_user(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.post(
+            "/api/users/",
+            {
+                "username": "unauthorized_user",
+                "password": "TestPass123!",
+                "role": User.Role.HOUSEKEEPING,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertFalse(
+            User.objects.filter(username="unauthorized_user").exists()
+        )
+
+    # بررسی جلوگیری از ویرایش و حذف حساب کاربران دیگر توسط کاربر غیرمدیر
+    def test_non_manager_cannot_update_or_delete_other_user(self):
+        self.client.force_authenticate(user=self.reception)
+
+        detail_url = f"/api/users/{self.manager.id}/"
+
+        update_response = self.client.patch(
+            detail_url,
+            {"first_name": "Unauthorized"},
+            format="json",
+        )
+
+        self.assertEqual(
+            update_response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.manager.refresh_from_db()
+
+        self.assertNotEqual(
+            self.manager.first_name,
+            "Unauthorized",
+        )
+
+        delete_response = self.client.delete(detail_url)
+
+        self.assertEqual(
+            delete_response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertTrue(
+            User.objects.filter(pk=self.manager.pk).exists()
+        )
+
+
     # تست ۴: مدیر باید بتواند فهرست کاربران را مشاهده کند
     def test_manager_can_list_users(self):
         self.client.force_authenticate(user=self.manager)
