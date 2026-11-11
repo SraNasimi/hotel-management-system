@@ -235,6 +235,13 @@ class ReviewAPITests(TestCase):
             role=User.Role.MAINTENANCE,
         )
 
+        # ساخت کاربر انبار برای بررسی محدودیت دسترسی به نظرات داخلی
+        self.inventory = User.objects.create_user(
+            username="review_inventory",
+            password="StrongPass123!",
+            role=User.Role.INVENTORY,
+        )
+
         self.guest = Guest.objects.create(
             first_name="Sara",
             last_name="Karimi",
@@ -295,6 +302,26 @@ class ReviewAPITests(TestCase):
         self.client.force_authenticate(user=self.maintenance)
         response = self.client.get(self.review_url)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    # بررسی ممنوع بودن دسترسی انبار به فهرست نظرات داخلی
+    def test_inventory_cannot_list_internal_reviews(self):
+        self.client.force_authenticate(user=self.inventory)
+        response = self.client.get(self.review_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی ممنوع بودن دسترسی انبار به جزئیات نظر داخلی
+    def test_inventory_cannot_view_internal_review_detail(self):
+        self.client.force_authenticate(user=self.inventory)
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
 
     # بررسی نمایش اطلاعات تکمیلی نظر در پاسخ API
     def test_review_detail_contains_guest_and_room_information(self):
