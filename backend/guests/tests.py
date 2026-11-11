@@ -429,3 +429,67 @@ class GuestAPITests(APITestCase):
         self.assertTrue(
             Guest.objects.filter(pk=self.guest.pk).exists()
         )
+
+        # بررسی ممنوعیت مشاهده جزئیات مهمان توسط کاربر احراز هویت‌نشده
+    def test_unauthenticated_user_cannot_retrieve_guest(self):
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # بررسی ممنوعیت مشاهده جزئیات مهمان توسط نقش‌های غیرمجاز
+    def test_unauthorized_roles_cannot_retrieve_guest(self):
+        unauthorized_roles = [
+            "HOUSEKEEPING",
+            "MAINTENANCE",
+            "INVENTORY",
+        ]
+
+        for role in unauthorized_roles:
+            with self.subTest(role=role):
+                user = User.objects.create_user(
+                    username=f"guest_{role.lower()}_retrieve",
+                    password="TestPass123!",
+                    role=role,
+                )
+
+                self.client.force_authenticate(user=user)
+
+                response = self.client.get(self.detail_url)
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+    # بررسی جلوگیری از حذف مهمان دارای سابقه توسط کارمند پذیرش
+    def test_reception_cannot_delete_guest_with_history(self):
+        room = Room.objects.create(
+            number="802",
+            floor=8,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=500000,
+        )
+
+        GuestRequest.objects.create(
+            guest=self.guest,
+            room=room,
+            request_type=GuestRequest.RequestType.CLEANING,
+            description="Clean room",
+        )
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        self.assertTrue(
+            Guest.objects.filter(pk=self.guest.pk).exists()
+        )
