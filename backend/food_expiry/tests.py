@@ -469,6 +469,52 @@ class FoodExpiryAPITests(TestCase):
         response = self.client.get(self.stock_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    # بررسی دسترسی انباردار به فهرست آیتم‌های غذا
+    def test_inventory_can_list_food_items(self):
+        self.client.force_authenticate(user=self.inventory)
+
+        response = self.client.get(self.food_item_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # بررسی جلوگیری از ویرایش محموله موجودی توسط انباردار
+    def test_inventory_cannot_update_food_stock(self):
+        self.client.force_authenticate(user=self.inventory)
+
+        response = self.client.patch(
+            reverse("food-stock-detail", args=[self.stock.id]),
+            {"description": "Unauthorized update"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.stock.refresh_from_db()
+        self.assertNotEqual(
+            self.stock.description,
+            "Unauthorized update",
+        )
+
+    # بررسی جلوگیری از حذف محموله موجودی توسط انباردار
+    def test_inventory_cannot_delete_food_stock(self):
+        self.client.force_authenticate(user=self.inventory)
+
+        response = self.client.delete(
+            reverse("food-stock-detail", args=[self.stock.id])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertTrue(
+            FoodStock.objects.filter(id=self.stock.id).exists()
+        )
+
     # بررسی عدم دسترسی پذیرش به محموله‌های موجودی
     def test_reception_cannot_list_food_stocks(self):
         self.client.force_authenticate(user=self.reception)
