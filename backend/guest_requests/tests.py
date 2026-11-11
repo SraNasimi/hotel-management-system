@@ -409,7 +409,7 @@ class GuestRequestAPITests(APITestCase):
             )
         )
 
-        # تست جلوگیری از مشاهده درخواست نظافت توسط کارکنان تعمیرات
+    # تست جلوگیری از مشاهده درخواست نظافت توسط کارکنان تعمیرات
     def test_maintenance_cannot_retrieve_cleaning_request(self):
         self.client.force_authenticate(user=self.maintenance)
 
@@ -420,7 +420,72 @@ class GuestRequestAPITests(APITestCase):
             status.HTTP_404_NOT_FOUND,
         )
 
-      # بررسی اینکه کارمند نتواند درخواست واگذارشده به کارمند دیگر را شروع کند
+    # بررسی اینکه خانه‌داری نمی‌تواند درخواست تعمیرات را مشاهده کند
+    def test_housekeeping_cannot_retrieve_maintenance_request(self):
+        maintenance_request = GuestRequest.objects.create(
+            guest=self.guest,
+            room=self.room,
+            request_type=GuestRequest.RequestType.MAINTENANCE,
+            description="Repair air conditioner",
+        )
+
+        self.client.force_authenticate(user=self.housekeeping)
+
+        response = self.client.get(
+            reverse(
+                "guest-request-detail",
+                args=[maintenance_request.pk],
+            )
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    # بررسی اینکه تعمیرات نمی‌تواند درخواست نظافت را شروع کند
+    def test_maintenance_cannot_start_cleaning_request(self):
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.post(
+            f"{self.detail_url}start/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.PENDING,
+        )
+
+    # بررسی اینکه تعمیرات نمی‌تواند درخواست تخصیص‌یافته به خانه‌داری را تکمیل کند
+    def test_maintenance_cannot_complete_housekeeping_request(self):
+        self.request.status = GuestRequest.Status.IN_PROGRESS
+        self.request.assigned_to = self.housekeeping
+        self.request.save(update_fields=["status", "assigned_to"])
+
+        self.client.force_authenticate(user=self.maintenance)
+
+        response = self.client.post(
+            f"{self.detail_url}complete/",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        self.request.refresh_from_db()
+        self.assertEqual(
+            self.request.status,
+            GuestRequest.Status.IN_PROGRESS,
+        )
+
+    # بررسی اینکه کارمند نتواند درخواست واگذارشده به کارمند دیگر را شروع کند
     def test_employee_cannot_start_another_employees_request(self):
         other_housekeeping = User.objects.create_user(
             username="other_housekeeping_start",
