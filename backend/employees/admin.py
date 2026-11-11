@@ -29,3 +29,7 @@ class EmployeeAdmin(admin.ModelAdmin):
         "phone",
         "national_id",
     )
+
+    # حذف دائمی سوابق کارمندان از پنل مدیریت ممنوع است.
+    def has_delete_permission(self, request, obj=None):
+        return False

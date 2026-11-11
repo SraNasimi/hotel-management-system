@@ -8,6 +8,10 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from employees.models import Employee
 from unittest.mock import patch
 
+from django.contrib.admin.sites import AdminSite
+from django.test import RequestFactory
+from users.admin import CustomUserAdmin
+
 
 # =========================================================
 # تست‌های احراز هویت و مدیریت کاربران (Users)
@@ -979,3 +983,62 @@ class MaintenanceSkillAndAssigneeTests(APITestCase):
         )
 
         self.assertEqual(len(users), 0)
+
+class UserAdminDeletionTests(APITestCase):
+
+    def setUp(self):
+        # ساخت مدیر برای شبیه‌سازی درخواست‌های پنل مدیریت
+        self.admin_user = User.objects.create_superuser(
+            username="user_admin",
+            password="TestPass123!",
+            email="user_admin@example.com",
+        )
+
+        self.request = RequestFactory().get("/admin/users/user/")
+        self.request.user = self.admin_user
+
+        self.user_admin = CustomUserAdmin(User, AdminSite())
+
+        # ساخت حساب کاربری مستقل
+        self.independent_user = User.objects.create_user(
+            username="independent_user",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+        )
+
+        # ساخت حساب کاربری متصل به پروفایل کارمند
+        self.employee_user = User.objects.create_user(
+            username="employee_user",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+        )
+
+        Employee.objects.create(
+            user=self.employee_user,
+            phone="09121111111",
+            position="Receptionist",
+        )
+
+    def test_linked_employee_user_cannot_be_deleted(self):
+        # بررسی ممنوع بودن حذف حساب متصل به پروفایل کارمند
+        self.assertFalse(
+            self.user_admin.has_delete_permission(
+                self.request,
+                self.employee_user,
+            )
+        )
+
+    def test_independent_user_can_be_deleted(self):
+        # بررسی حفظ امکان حذف حساب کاربری مستقل
+        self.assertTrue(
+            self.user_admin.has_delete_permission(
+                self.request,
+                self.independent_user,
+            )
+        )
+
+    def test_bulk_user_deletion_action_is_unavailable(self):
+        # بررسی غیرفعال بودن حذف گروهی کاربران
+        actions = self.user_admin.get_actions(self.request)
+
+        self.assertNotIn("delete_selected", actions)

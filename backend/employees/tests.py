@@ -17,6 +17,10 @@ from django.db import close_old_connections
 from rest_framework.test import APIClient
 from django.db.models.deletion import ProtectedError
 
+from django.contrib.admin.sites import AdminSite
+from django.test import RequestFactory
+from employees.admin import EmployeeAdmin
+
 class EmployeeModelTests(TestCase):
 
     def setUp(self):
@@ -935,4 +939,39 @@ class EmployeeActivationConcurrencyTests(TransactionTestCase):
         self.assertIsNotNone(self.employee.user)
         self.assertIsNone(self.employee.activation_code)
 
+class EmployeeAdminDeletionTests(TestCase):
 
+    def setUp(self):
+        # ساخت مدیر برای شبیه‌سازی درخواست پنل مدیریت
+        self.admin_user = User.objects.create_superuser(
+            username="employee_admin",
+            password="TestPass123!",
+            email="employee_admin@example.com",
+        )
+
+        self.request = RequestFactory().get("/admin/employees/employee/")
+        self.request.user = self.admin_user
+
+        self.employee_admin = EmployeeAdmin(Employee, AdminSite())
+
+        self.employee = Employee.objects.create(
+            first_name="Ali",
+            last_name="Ahmadi",
+            phone="09120000000",
+            position="Receptionist",
+        )
+
+    def test_employee_deletion_is_disabled(self):
+        # بررسی ممنوع بودن حذف دائمی کارمند در پنل مدیریت
+        self.assertFalse(
+            self.employee_admin.has_delete_permission(
+                self.request,
+                self.employee,
+            )
+        )
+
+    def test_bulk_employee_deletion_action_is_unavailable(self):
+        # بررسی غیرفعال بودن عملیات حذف گروهی کارمندان
+        actions = self.employee_admin.get_actions(self.request)
+
+        self.assertNotIn("delete_selected", actions)
