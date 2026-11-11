@@ -180,6 +180,19 @@ class HousekeepingAPITests(APITestCase):
             password="TestPass123!",
             role="RECEPTION",
         )
+        # ساخت کاربر تعمیرات برای بررسی محدودیت دسترسی به وظایف نظافت
+        self.maintenance = User.objects.create_user(
+            username="housekeeping_maintenance",
+            password="TestPass123!",
+            role="MAINTENANCE",
+        )
+
+        # ساخت کاربر انبار برای بررسی محدودیت دسترسی به وظایف نظافت
+        self.inventory = User.objects.create_user(
+            username="housekeeping_inventory",
+            password="TestPass123!",
+            role="INVENTORY",
+        )
 
         # ساخت اتاق و وظیفه نظافت نمونه
         self.room = Room.objects.create(
@@ -242,6 +255,74 @@ class HousekeepingAPITests(APITestCase):
             response.status_code,
             status.HTTP_403_FORBIDDEN,
         )
+
+    # بررسی اینکه کارمند تعمیرات اجازه مشاهده فهرست وظایف نظافت را ندارد
+    def test_maintenance_cannot_list_tasks(self):
+        self.client.force_authenticate(user=self.maintenance)
+        response = self.client.get(self.list_url)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی اینکه کارمند انبار اجازه مشاهده فهرست وظایف نظافت را ندارد
+    def test_inventory_cannot_list_tasks(self):
+        self.client.force_authenticate(user=self.inventory)
+        response = self.client.get(self.list_url)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی اینکه کارمند نظافت نمی‌تواند جزئیات وظیفه تخصیص‌یافته به همکار را ببیند
+    def test_housekeeping_employee_cannot_retrieve_other_employee_task(self):
+        self.client.force_authenticate(user=self.other_employee)
+        response = self.client.get(self.detail_url)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    # بررسی اینکه کارمند نظافت نمی‌تواند وظیفه تخصیص‌یافته به همکار را شروع کند
+    def test_housekeeping_employee_cannot_start_other_employee_task(self):
+        self.client.force_authenticate(user=self.other_employee)
+        response = self.client.post(
+            reverse("housekeeping-start", args=[self.task.id])
+        )
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    # بررسی اینکه کارمند نظافت نمی‌تواند وظیفه در حال اجرای همکار را تکمیل کند
+    def test_housekeeping_employee_cannot_complete_other_employee_task(self):
+        self.task.status = HousekeepingTask.Status.IN_PROGRESS
+        self.task.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.other_employee)
+        response = self.client.post(
+            reverse("housekeeping-complete", args=[self.task.id])
+        )
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    # بررسی اینکه کارمند نظافت اجازه ویرایش وظایف را ندارد
+    def test_housekeeping_employee_cannot_update_task(self):
+        self.client.force_authenticate(user=self.employee)
+        response = self.client.patch(
+            self.detail_url,
+            {"notes": "Unauthorized change"},
+            format="json",
+        )
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.task.refresh_from_db()
+        self.assertNotEqual(self.task.notes, "Unauthorized change")
 
     # بررسی ایجاد وظیفه نظافت توسط مدیر
     def test_manager_can_create_task(self):
