@@ -692,3 +692,54 @@ class NotificationAPITests(TestCase):
 
         self.notification.refresh_from_db()
         self.assertFalse(self.notification.is_read)
+
+    # بررسی اینکه کارکنان خانه‌داری می‌توانند فقط اعلان‌های خودشان را مشاهده کنند
+    def test_housekeeping_can_only_view_own_notifications(self):
+        housekeeping = User.objects.create_user(
+            username="housekeeping",
+            password="TestPass123!",
+            role=User.Role.HOUSEKEEPING,
+        )
+
+        self.client.force_authenticate(user=housekeeping)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 0)
+
+    # بررسی اینکه عملیات گروهی اعلان‌های خوانده‌نشده سایر کاربران را تغییر نمی‌دهد
+    def test_mark_all_read_does_not_affect_other_users_unread_notifications(self):
+        other_notification = Notification.objects.create(
+            recipient=self.other_user,
+            title="Other unread notification",
+            message="Must remain unread",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(self.mark_all_read_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        other_notification.refresh_from_db()
+        self.assertFalse(other_notification.is_read)
+
+    # بررسی اینکه کارکنان تعمیرات نمی‌توانند اعلان متعلق به مدیر را علامت‌گذاری کنند
+    def test_maintenance_cannot_mark_manager_notification_as_read(self):
+        maintenance = User.objects.create_user(
+            username="maintenance",
+            password="TestPass123!",
+            role=User.Role.MAINTENANCE,
+        )
+
+        self.client.force_authenticate(user=maintenance)
+
+        response = self.client.post(self.mark_read_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        self.notification.refresh_from_db()
+        self.assertFalse(self.notification.is_read)
