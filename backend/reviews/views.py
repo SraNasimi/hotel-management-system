@@ -60,12 +60,20 @@ class PublicReviewSubmissionView(APIView):
         today = timezone.localdate()
 
         with transaction.atomic():
-            room = Room.objects.filter(pk=room_id).first()
+            room = Room.objects.select_for_update().filter(
+                pk=room_id
+            ).first()
 
             if room is None:
                 return Response(
                     {"detail": "Room not found."},
                     status=status.HTTP_404_NOT_FOUND,
+                )
+
+            if not room.is_active:
+                return Response(
+                    {"detail": "This room is inactive."},
+                    status=status.HTTP_403_FORBIDDEN,
                 )
 
             # اعتبارسنجی توکن اختصاصی QR اتاق

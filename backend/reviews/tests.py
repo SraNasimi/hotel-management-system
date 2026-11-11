@@ -1218,6 +1218,29 @@ class PublicReviewAPITests(TestCase):
             status.HTTP_403_FORBIDDEN,
         )
 
+    # بررسی اینکه برای اتاق غیرفعال، حتی با توکن QR قبلی، ثبت نظر انجام نمی‌شود.
+    def test_review_submission_rejected_for_inactive_room(self):
+        reservation = self.create_active_reservation()
+
+        self.room.is_active = False
+        self.room.save()
+
+        response = self.client.post(
+            reverse("public-review-submit"),
+            {
+                "room_id": self.room.id,
+                "qr_token": self.qr_token,
+                "rating": 5,
+                "comment": "Great stay",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(
+            Review.objects.filter(reservation=reservation).exists()
+        )
+
 class ConcurrentPublicReviewSubmissionTests(TransactionTestCase):
 
     def setUp(self):
