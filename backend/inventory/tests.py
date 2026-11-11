@@ -537,6 +537,46 @@ class StockMovementAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    # بررسی دسترسی کارمند انبار به جزئیات گردش موجودی
+    def test_inventory_employee_can_retrieve_stock_movement(self):
+        movement = StockMovement.objects.create(
+            item=self.item,
+            movement_type=StockMovement.MovementType.IN,
+            quantity=Decimal("5.00"),
+        )
+
+        self.client.force_authenticate(user=self.inventory_employee)
+
+        response = self.client.get(
+            reverse("stock-movement-detail", args=[movement.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["id"], movement.id)
+
+    # بررسی جلوگیری از ثبت گردش موجودی توسط کاربر ناشناس
+    def test_unauthenticated_user_cannot_create_stock_movement(self):
+        response = self.client.post(
+            self.list_url,
+            {
+                "item": self.item.id,
+                "movement_type": "IN",
+                "quantity": "5.00",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quantity, Decimal("30.00"))
+        self.assertFalse(
+            StockMovement.objects.filter(item=self.item).exists()
+        )
+
     # بررسی جلوگیری از دسترسی کارمند پذیرش به حرکات انبار
     def test_reception_cannot_list_stock_movements(self):
         self.client.force_authenticate(user=self.reception)
