@@ -1,3 +1,6 @@
+
+from django.db import transaction
+
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -6,7 +9,6 @@ from rest_framework.permissions import BasePermission
 
 from .models import Task
 from .serializers import TaskSerializer
-from django.db import transaction
 
 class TaskPermission(BasePermission):
     """
@@ -46,6 +48,7 @@ class TaskPermission(BasePermission):
 
         return obj.assigned_to_id == user.id
 
+
 class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskSerializer
     permission_classes = [TaskPermission]
@@ -83,8 +86,32 @@ class TaskViewSet(viewsets.ModelViewSet):
         serializer.save(created_by=self.request.user)
 
     @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+
+        # قفل وظیفه پیش از اعتبارسنجی اطلاعات درخواست
+        instance = self.get_object()
+        instance = Task.objects.select_for_update().get(
+            pk=instance.pk
+        )
+        self.check_object_permissions(request, instance)
+
+        serializer = self.get_serializer(
+            instance,
+            data=request.data,
+            partial=partial,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        self.perform_update(serializer)
+
+        if getattr(instance, "_prefetched_objects_cache", None):
+            instance._prefetched_objects_cache = {}
+
+        return Response(serializer.data)
+
     def perform_update(self, serializer):
-        task = self.get_object()
+        task = serializer.instance
         user = self.request.user
 
         # جلوگیری از ویرایش وظایف تکمیل‌شده یا لغوشده
@@ -96,7 +123,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                 "Completed or cancelled tasks cannot be edited."
             )
 
-        # جلوگیری از ویرایش وظایف توسط کارمند پذیرش
+        # جلوگیری از ویرایش وظایف توسط کارکنان پذیرش
         if user.role == "RECEPTION":
             raise PermissionDenied(
                 "Reception staff cannot update tasks."
@@ -106,7 +133,6 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         # بررسی تغییر وضعیت توسط مدیر
         if user.role == "MANAGER":
-
             if new_status is not None:
                 allowed_transitions = {
                     Task.Status.PENDING: [
@@ -150,19 +176,22 @@ class TaskViewSet(viewsets.ModelViewSet):
                     "You can only start pending tasks or complete in-progress tasks."
                 )
 
-        # ذخیره تغییرات وظیفه و ثبت تکمیل و رویداد تایم‌لاین
+        # ذخیره اطلاعات و تکمیل وظیفه بدون ذخیره دوباره وضعیت
         if new_status == Task.Status.COMPLETED:
+            serializer.validated_data.pop("status", None)
+
             task = serializer.save()
-            task.complete_task(actor=user)
+            completed_task = task.complete_task(actor=user)
+
+            serializer.instance = completed_task
         else:
             serializer.save()
 
-        # جلوگیری از حذف وظایف برای حفظ سوابق و تاریخچه سیستم
     def perform_destroy(self, instance):
         raise PermissionDenied(
             "Tasks cannot be deleted. Managers can cancel active tasks."
         )
-    
+
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def complete(self, request, pk=None):
@@ -189,6 +218,6 @@ class TaskViewSet(viewsets.ModelViewSet):
                 "Only in-progress tasks can be completed."
             )
 
-        task.complete_task(actor=request.user)
+        task = task.complete_task(actor=request.user)
 
         return Response(TaskSerializer(task).data)

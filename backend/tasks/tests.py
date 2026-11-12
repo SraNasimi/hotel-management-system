@@ -1,15 +1,18 @@
-
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from threading import Barrier
+from unittest.mock import patch
 
-from django.test import TestCase
+from django.db import close_old_connections, connections
+from django.test import TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.urls import reverse
 from django.utils import timezone
+
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from users.models import User
 from tasks.models import Task
-from unittest.mock import patch
+from users.models import User
 
 
 class TaskModelTests(TestCase):
@@ -1266,3 +1269,92 @@ class TaskAPITests(TestCase):
             Task.Status.IN_PROGRESS,
         )
         self.assertIsNone(self.housekeeping_task.completed_at)
+
+
+class TaskCompletionConcurrencyTests(TransactionTestCase):
+
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="task_concurrency_manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
+        self.task = Task.objects.create(
+            title="Concurrent completion task",
+            created_by=self.manager,
+            status=Task.Status.IN_PROGRESS,
+        )
+
+        self.complete_url = reverse(
+            "task-complete",
+            kwargs={"pk": self.task.pk},
+        )
+
+    def concurrent_complete_request(self, barrier):
+        # استفاده از اتصال مستقل دیتابیس برای هر درخواست هم‌زمان
+        close_old_connections()
+
+        try:
+            with connections["default"].cursor() as cursor:
+                cursor.execute("SET lock_timeout = '8s'")
+
+            client = APIClient()
+            manager = User.objects.get(pk=self.manager.pk)
+            client.force_authenticate(user=manager)
+
+            # شروع هم‌زمان دو درخواست تکمیل وظیفه
+            barrier.wait(timeout=15)
+
+            response = client.post(self.complete_url)
+
+            return response.status_code
+
+        finally:
+            close_old_connections()
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_concurrent_completion_creates_only_one_timeline_event(self):
+        from hotel_timeline.models import TimelineEvent
+
+        previous_count = TimelineEvent.objects.filter(
+            title="Task Completed",
+            event_type="TASK",
+        ).count()
+
+        barrier = Barrier(2)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first_future = executor.submit(
+                self.concurrent_complete_request,
+                barrier,
+            )
+            second_future = executor.submit(
+                self.concurrent_complete_request,
+                barrier,
+            )
+
+            first_status = first_future.result(timeout=20)
+            second_status = second_future.result(timeout=20)
+
+        # هر دو درخواست باید پاسخ موفق دریافت کنند
+        self.assertEqual(first_status, status.HTTP_200_OK)
+        self.assertEqual(second_status, status.HTTP_200_OK)
+
+        self.task.refresh_from_db()
+
+        # وظیفه باید فقط یک بار تکمیل شده باشد
+        self.assertEqual(
+            self.task.status,
+            Task.Status.COMPLETED,
+        )
+        self.assertIsNotNone(self.task.completed_at)
+
+        # فقط یک رویداد جدید باید در Timeline ثبت شده باشد
+        self.assertEqual(
+            TimelineEvent.objects.filter(
+                title="Task Completed",
+                event_type="TASK",
+            ).count(),
+            previous_count + 1,
+        )
