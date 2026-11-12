@@ -72,8 +72,31 @@ class AssetViewSet(viewsets.ModelViewSet):
         )
 
     @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+
+        # دریافت و قفل‌کردن دارایی پیش از اعتبارسنجی
+        instance = self.get_object()
+        instance = Asset.objects.select_for_update().get(pk=instance.pk)
+
+        self.check_object_permissions(request, instance)
+
+        serializer = self.get_serializer(
+            instance,
+            data=request.data,
+            partial=partial,
+        )
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+
+        if getattr(instance, "_prefetched_objects_cache", None):
+            instance._prefetched_objects_cache = {}
+
+        return Response(serializer.data)
+
+    @transaction.atomic
     def perform_update(self, serializer):
-        old_asset = self.get_object()
+        old_asset = serializer.instance
         old_room = old_asset.room
         old_status = old_asset.status
 
@@ -294,14 +317,22 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="record-service")
     @transaction.atomic
     def record_service(self, request, pk=None):
-        plan = self.get_object()
+        plan_id = self.get_object().pk
 
+        # قفل‌کردن برنامه نگهداری
         plan = (
             PreventiveMaintenancePlan.objects
             .select_for_update()
-            .select_related("asset")
-            .get(pk=plan.pk)
+            .get(pk=plan_id)
         )
+
+        # قفل‌کردن دارایی مرتبط با برنامه
+        asset = Asset.objects.select_for_update().get(
+            pk=plan.asset_id
+        )
+
+        # اتصال دارایی قفل‌شده به برنامه برای ادامه عملیات
+        plan.asset = asset
 
         if not plan.is_active:
             return Response(
@@ -310,7 +341,8 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
             )
 
         service_date = timezone.localdate()
-                # جلوگیری از ثبت چند سرویس برای یک برنامه در یک روز
+
+        # جلوگیری از ثبت چند سرویس برای یک برنامه در یک روز
         existing_record = PreventiveMaintenanceRecord.objects.filter(
             plan=plan,
             serviced_on=service_date,
@@ -326,12 +358,13 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
         description = request.data.get("description", "")
         cost = request.data.get("cost", 0)
 
         record_data = {
             "plan": plan.pk,
-            "asset": plan.asset_id,
+            "asset": asset.pk,
             "serviced_on": service_date,
             "description": description,
             "cost": cost,
@@ -352,7 +385,7 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
             category=Expense.Category.MAINTENANCE,
             amount=record.cost,
             description=(
-                f"Asset: {plan.asset.code} - {plan.asset.name}\n"
+                f"Asset: {asset.code} - {asset.name}\n"
                 f"Plan: {plan.title}\n"
                 f"Service description: {record.description}"
             ),
@@ -380,7 +413,7 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
         )
 
         AssetHistory.objects.create(
-            asset=plan.asset,
+            asset=asset,
             action="PREVENTIVE_SERVICE",
             description=(
                 f"Preventive service '{plan.title}' completed "

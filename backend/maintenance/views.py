@@ -155,6 +155,37 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK,
         )
 
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+
+        asset_id = request.data.get("asset")
+
+        if asset_id not in (None, ""):
+            # اعتبارسنجی شناسه دارایی با فیلد خود Serializer
+            asset_reference = serializer.fields["asset"].to_internal_value(
+                asset_id
+            )
+
+            from assets.models import Asset
+
+            # قفل‌کردن دارایی پیش از اعتبارسنجی نهایی و ایجاد تیکت
+            get_object_or_404(
+                Asset.objects.select_for_update(),
+                pk=asset_reference.pk,
+            )
+
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+
+        headers = self.get_success_headers(serializer.data)
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+            headers=headers,
+        )
+
     def perform_create(self, serializer):
         ticket = serializer.save(
             reported_by=self.request.user,

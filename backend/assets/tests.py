@@ -1,9 +1,19 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
+from threading import Barrier
+from unittest.mock import patch
 
-from django.test import TestCase
+from django.db import close_old_connections
+from django.test import (
+    TestCase,
+    TransactionTestCase,
+    skipUnlessDBFeature,
+)
 from django.urls import reverse
 from django.utils import timezone
+
+from rest_framework import status
 from rest_framework.test import APIClient
 
 from assets.models import (
@@ -17,8 +27,6 @@ from maintenance.models import MaintenanceTicket
 from notifications.models import Notification
 from rooms.models import Room
 from users.models import User, MaintenanceSkill
-from unittest.mock import patch
-
 
 class AssetModelTests(TestCase):
     def setUp(self):
@@ -1553,4 +1561,246 @@ class PreventiveMaintenanceAPITests(TestCase):
             PreventiveMaintenancePlan.objects.filter(
                 title="Inactive employee plan"
             ).exists()
+        )
+
+@skipUnlessDBFeature("has_select_for_update")
+class PreventiveMaintenanceConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="concurrent_plan_manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
+        self.maintenance = User.objects.create_user(
+            username="concurrent_maintenance",
+            password="TestPass123!",
+            role=User.Role.MAINTENANCE,
+        )
+
+        self.room = Room.objects.create(
+            number="901",
+            floor=9,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        self.asset = Asset.objects.create(
+            code="AC-901",
+            name="Concurrent Maintenance AC",
+            asset_type=Asset.AssetType.AIR_CONDITIONER,
+            room=self.room,
+        )
+
+        today = timezone.localdate()
+
+        self.plan = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Concurrent monthly service",
+            interval_days=30,
+            next_due_date=today + timedelta(days=30),
+            assigned_to=self.maintenance,
+            created_by=self.manager,
+        )
+
+        self.service_url = reverse(
+            "preventive-maintenance-plan-record-service",
+            kwargs={"pk": self.plan.pk},
+        )
+
+    def send_service_request(self, barrier):
+        close_old_connections()
+
+        try:
+            client = APIClient()
+
+            manager = User.objects.get(pk=self.manager.pk)
+            client.force_authenticate(user=manager)
+
+            # هم‌زمان‌سازی شروع دو درخواست مستقل
+            barrier.wait(timeout=15)
+
+            response = client.post(
+                self.service_url,
+                {
+                    "description": "Concurrent preventive service",
+                    "cost": "1500.00",
+                },
+                format="json",
+            )
+
+            return response.status_code
+
+        finally:
+            close_old_connections()
+
+    # بررسی جلوگیری از ثبت هم‌زمان سرویس تکراری برای یک برنامه
+    def test_concurrent_service_requests_create_only_one_record(self):
+        barrier = Barrier(2)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first_request = executor.submit(
+                self.send_service_request,
+                barrier,
+            )
+            second_request = executor.submit(
+                self.send_service_request,
+                barrier,
+            )
+
+            response_statuses = [
+                first_request.result(timeout=30),
+                second_request.result(timeout=30),
+            ]
+
+        self.assertCountEqual(
+            response_statuses,
+            [
+                status.HTTP_201_CREATED,
+                status.HTTP_400_BAD_REQUEST,
+            ],
+        )
+
+        # فقط یک رکورد سرویس باید ایجاد شده باشد
+        self.assertEqual(
+            PreventiveMaintenanceRecord.objects.filter(
+                plan=self.plan,
+            ).count(),
+            1,
+        )
+
+        # هزینه متناظر با سرویس نیز فقط یک بار ثبت شود
+        self.assertEqual(
+            Expense.objects.filter(
+                title=f"Preventive Maintenance: {self.plan.title}",
+            ).count(),
+            1,
+        )
+
+        # سابقه سرویس دارایی نباید تکراری باشد
+        self.assertEqual(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="PREVENTIVE_SERVICE",
+            ).count(),
+            1,
+        )
+
+@skipUnlessDBFeature("has_select_for_update")
+class AssetConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="concurrent_asset_manager",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
+        self.maintenance = User.objects.create_user(
+            username="concurrent_asset_maintenance",
+            password="TestPass123!",
+            role=User.Role.MAINTENANCE,
+        )
+
+        self.room = Room.objects.create(
+            number="902",
+            floor=9,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        self.skill = MaintenanceSkill.objects.create(
+            name="Concurrent Mechanical",
+        )
+        self.skill.employees.add(self.maintenance)
+
+        self.asset = Asset.objects.create(
+            code="AC-902",
+            name="Concurrent Room AC",
+            asset_type=Asset.AssetType.AIR_CONDITIONER,
+            room=self.room,
+            maintenance_skill=self.skill,
+        )
+
+        self.asset_url = reverse(
+            "asset-detail",
+            kwargs={"pk": self.asset.pk},
+        )
+
+    def update_asset_status(self, barrier):
+        close_old_connections()
+
+        try:
+            client = APIClient()
+            manager = User.objects.get(pk=self.manager.pk)
+            client.force_authenticate(user=manager)
+
+            # هم‌زمان‌سازی شروع دو درخواست مستقل
+            barrier.wait(timeout=15)
+
+            response = client.patch(
+                self.asset_url,
+                {"status": Asset.Status.UNDER_MAINTENANCE},
+                format="json",
+            )
+
+            return response.status_code
+
+        finally:
+            close_old_connections()
+
+    # بررسی جلوگیری از ایجاد تیکت تکراری در تغییر وضعیت هم‌زمان دارایی
+    def test_concurrent_status_updates_create_only_one_ticket(self):
+        barrier = Barrier(2)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first_request = executor.submit(
+                self.update_asset_status,
+                barrier,
+            )
+            second_request = executor.submit(
+                self.update_asset_status,
+                barrier,
+            )
+
+            response_statuses = [
+                first_request.result(timeout=30),
+                second_request.result(timeout=30),
+            ]
+
+        self.assertCountEqual(
+            response_statuses,
+            [
+                status.HTTP_200_OK,
+                status.HTTP_200_OK,
+            ],
+        )
+
+        self.asset.refresh_from_db()
+
+        self.assertEqual(
+            self.asset.status,
+            Asset.Status.UNDER_MAINTENANCE,
+        )
+
+        # فقط یک تیکت فعال برای دارایی ایجاد شده باشد
+        self.assertEqual(
+            MaintenanceTicket.objects.filter(
+                asset=self.asset,
+                status__in=[
+                    MaintenanceTicket.Status.OPEN,
+                    MaintenanceTicket.Status.IN_PROGRESS,
+                ],
+            ).count(),
+            1,
+        )
+
+        # تغییر وضعیت دارایی فقط یک بار در تاریخچه ثبت شده باشد
+        self.assertEqual(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="STATUS_CHANGED",
+            ).count(),
+            1,
         )
