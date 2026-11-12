@@ -501,3 +501,14 @@ class TimelineEventAPITests(APITestCase):
             response.status_code,
             status.HTTP_404_NOT_FOUND,
         )
+
+    # تست جلوگیری از مشاهده جزئیات رویداد توسط کاربر احراز هویت‌نشده
+    def test_unauthenticated_user_cannot_retrieve_timeline_event(self):
+        response = self.client.get(
+            f"{self.list_url}{self.event.id}/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )

@@ -18,6 +18,10 @@ class TimelineEventSerializer(serializers.ModelSerializer):
             "actor_name",
             "created_at",
         ]
+        read_only_fields = [
+            "id",
+            "created_at",
+        ]
 
     def get_actor_name(self, obj):
         if not obj.actor:
