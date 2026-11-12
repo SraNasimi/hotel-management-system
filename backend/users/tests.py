@@ -11,6 +11,13 @@ from unittest.mock import patch
 from django.contrib.admin.sites import AdminSite
 from django.test import RequestFactory
 from users.admin import CustomUserAdmin
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from django.db import close_old_connections
+from django.test import TransactionTestCase, skipUnlessDBFeature
+from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIRequestFactory
+from users.serializers import ChangePasswordSerializer
 
 
 # =========================================================
@@ -1101,3 +1108,95 @@ class UserAdminDeletionTests(APITestCase):
         actions = self.user_admin.get_actions(self.request)
 
         self.assertNotIn("delete_selected", actions)
+
+# =========================================================
+# تست هم‌زمانی تغییر رمز عبور کاربران
+# =========================================================
+@skipUnlessDBFeature("has_select_for_update")
+class ChangePasswordConcurrencyTests(TransactionTestCase):
+
+    def setUp(self):
+        # ساخت کاربر آزمایشی برای بررسی درخواست‌های هم‌زمان تغییر رمز
+        self.current_password = "TestPass!2026"
+
+        self.user = User.objects.create_user(
+            username="concurrent_password_user",
+            password=self.current_password,
+            role=User.Role.RECEPTION,
+        )
+
+        self.request_factory = APIRequestFactory()
+
+    def test_only_one_concurrent_password_change_succeeds(self):
+        # دو درخواست باید ابتدا اعتبارسنجی را انجام دهند و سپس هم‌زمان ذخیره کنند.
+        barrier = Barrier(2)
+
+        new_passwords = [
+            "FirstNewSecure!2026",
+            "SecondNewSecure!2026",
+        ]
+
+        def change_password(new_password):
+            # هر Thread باید اتصال مستقل به دیتابیس داشته باشد.
+            close_old_connections()
+
+            try:
+                user = User.objects.get(pk=self.user.pk)
+
+                request = self.request_factory.post(
+                    "/api/users/change-password/",
+                    {},
+                    format="json",
+                )
+                request.user = user
+
+                serializer = ChangePasswordSerializer(
+                    data={
+                        "current_password": self.current_password,
+                        "new_password": new_password,
+                        "confirm_password": new_password,
+                    },
+                    context={"request": request},
+                )
+
+                serializer.is_valid(raise_exception=True)
+
+                # هر دو درخواست پس از اعتبارسنجی اولیه به این نقطه می‌رسند.
+                barrier.wait(timeout=15)
+
+                try:
+                    serializer.save()
+                    return "success"
+
+                except ValidationError:
+                    # درخواست دوم باید پس از گرفتن قفل، رمز قدیمی را نامعتبر تشخیص دهد.
+                    return "rejected"
+
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(change_password, password)
+                for password in new_passwords
+            ]
+
+            results = [
+                future.result(timeout=30)
+                for future in futures
+            ]
+
+        # دقیقاً یکی از درخواست‌ها باید موفق شود.
+        self.assertEqual(results.count("success"), 1)
+        self.assertEqual(results.count("rejected"), 1)
+
+        # رمز نهایی باید فقط یکی از دو رمز جدید باشد.
+        self.user.refresh_from_db()
+
+        self.assertEqual(
+            sum(
+                self.user.check_password(password)
+                for password in new_passwords
+            ),
+            1,
+        )

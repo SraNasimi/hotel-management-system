@@ -94,33 +94,14 @@ class UserSerializer(serializers.ModelSerializer):
 
         return value
 
-
 class ChangePasswordSerializer(serializers.Serializer):
-    current_password = serializers.CharField(
-        write_only=True,
-        required=True,
-    )
-
+    current_password = serializers.CharField(write_only=True, required=True)
     new_password = serializers.CharField(
         write_only=True,
         required=True,
         min_length=8,
     )
-
-    confirm_password = serializers.CharField(
-        write_only=True,
-        required=True,
-    )
-
-    def validate_current_password(self, value):
-        user = self.context["request"].user
-
-        if not user.check_password(value):
-            raise serializers.ValidationError(
-                "Current password is incorrect."
-            )
-
-        return value
+    confirm_password = serializers.CharField(write_only=True, required=True)
 
     def validate(self, attrs):
         if attrs["new_password"] != attrs["confirm_password"]:
@@ -135,11 +116,21 @@ class ChangePasswordSerializer(serializers.Serializer):
 
     @transaction.atomic
     def save(self, **kwargs):
-        user = self.context["request"].user
+        request = self.context["request"]
+
+        # کاربر را قفل می‌کنیم تا درخواست‌های هم‌زمان تغییر رمز پشت سر هم اجرا شوند.
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+
+        # رمز فعلی را داخل تراکنش و بعد از گرفتن قفل دوباره بررسی می‌کنیم.
+        if not user.check_password(self.validated_data["current_password"]):
+            raise serializers.ValidationError(
+                {"current_password": "Current password is incorrect."}
+            )
 
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
 
+        # تمام Refresh Tokenهای ثبت‌شده قبلی کاربر را باطل می‌کنیم.
         outstanding_tokens = OutstandingToken.objects.filter(user=user)
 
         for token in outstanding_tokens:
