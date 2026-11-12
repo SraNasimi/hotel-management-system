@@ -3110,3 +3110,67 @@ class ReservationConcurrencyTests(TransactionTestCase):
             ).count(),
             1 if public_status == status.HTTP_201_CREATED else 0,
         )
+
+    # بررسی جلوگیری از ثبت دو رزرو هم‌پوشان از طریق درخواست‌های واقعی API
+    def test_concurrent_api_requests_cannot_create_overlapping_reservations(self):
+        self.require_row_lock_support()
+
+        # آماده‌سازی اطلاعات دو درخواست با تاریخ‌های هم‌پوشان
+        first_payload = {
+            "guest": self.guest.pk,
+            "room": self.room.pk,
+            "check_in": (self.today + timedelta(days=5)).isoformat(),
+            "check_out": (self.today + timedelta(days=8)).isoformat(),
+            "number_of_guests": 1,
+        }
+
+        second_payload = {
+            "guest": self.guest.pk,
+            "room": self.room.pk,
+            "check_in": (self.today + timedelta(days=6)).isoformat(),
+            "check_out": (self.today + timedelta(days=9)).isoformat(),
+            "number_of_guests": 1,
+        }
+
+        # ارسال هم‌زمان دو درخواست واقعی برای ایجاد رزرو
+        first_request = {
+            "url": reverse("reservation-list"),
+            "method": "post",
+            "user_id": self.manager.pk,
+            "data": first_payload,
+        }
+
+        second_request = {
+            "url": reverse("reservation-list"),
+            "method": "post",
+            "user_id": self.manager.pk,
+            "data": second_payload,
+        }
+
+        first_status, second_status = self.run_concurrent_requests(
+            first_request,
+            second_request,
+        )
+
+        # فقط یکی از درخواست‌ها باید موفق به ایجاد رزرو شود
+        self.assertCountEqual(
+            [first_status, second_status],
+            [
+                status.HTTP_201_CREATED,
+                status.HTTP_400_BAD_REQUEST,
+            ],
+        )
+
+        # بررسی اینکه فقط یک رزرو فعال در بازه هم‌پوشان ثبت شده است
+        overlapping_reservations = Reservation.objects.filter(
+            room=self.room,
+            check_in__lt=self.today + timedelta(days=9),
+            check_out__gt=self.today + timedelta(days=5),
+            status__in=[
+                Reservation.Status.PENDING,
+                Reservation.Status.CONFIRMED,
+                Reservation.Status.CHECKED_IN,
+            ],
+        )
+
+        self.assertEqual(overlapping_reservations.count(), 1)
