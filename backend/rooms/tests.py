@@ -1,16 +1,21 @@
-
-from django.urls import reverse
-from rest_framework import status
-from rest_framework.test import APITestCase
-
-from users.models import User
-from rooms.models import Room
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
-from guests.models import Guest
-from reservations.models import Reservation
-from maintenance.models import MaintenanceTicket
-from housekeeping.models import HousekeepingTask
+from threading import Barrier
+
+from django.db import close_old_connections
 from django.db.models.deletion import ProtectedError
+from django.test import TransactionTestCase, skipUnlessDBFeature
+from django.urls import reverse
+
+from rest_framework import status
+from rest_framework.test import APITestCase, APIClient
+
+from guests.models import Guest
+from housekeeping.models import HousekeepingTask
+from maintenance.models import MaintenanceTicket
+from reservations.models import Reservation
+from rooms.models import Room
+from users.models import User
 
 
 # =========================================================
@@ -1138,3 +1143,100 @@ class RoomDeletionProtectionTests(APITestCase):
         self.assertTrue(
             Room.objects.filter(pk=self.room.pk).exists()
         )
+
+# =========================================================
+# تست‌های هم‌زمانی توکن QR اتاق‌ها
+# =========================================================
+@skipUnlessDBFeature("has_select_for_update")
+class RoomQRConcurrencyTests(TransactionTestCase):
+
+    reset_sequences = True
+
+    def setUp(self):
+        # ساخت مدیر برای ارسال درخواست‌های هم‌زمان
+        self.manager = User.objects.create_user(
+            username="qr_concurrency_manager",
+            password="TestPass!2026",
+            role=User.Role.MANAGER,
+        )
+
+        # ساخت اتاق آزمایشی
+        self.room = Room.objects.create(
+            number="999",
+            floor=9,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        self.qr_url = reverse(
+            "room-qr-token",
+            args=[self.room.pk],
+        )
+
+    def rotate_qr_token(self, barrier):
+        # هر درخواست از اتصال مستقل دیتابیس استفاده می‌کند
+        close_old_connections()
+
+        try:
+            client = APIClient()
+            client.force_authenticate(user=self.manager)
+
+            # شروع هم‌زمان درخواست‌ها
+            barrier.wait(timeout=15)
+
+            response = client.post(self.qr_url)
+
+            return response.status_code, response.data
+
+        finally:
+            close_old_connections()
+
+    def test_concurrent_qr_rotations_keep_only_final_token_valid(self):
+        from rooms.qr import validate_room_qr_token
+
+        # ایجاد مانع برای شروع هم‌زمان دو درخواست
+        barrier = Barrier(2)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(self.rotate_qr_token, barrier)
+                for _ in range(2)
+            ]
+
+            results = [
+                future.result(timeout=30)
+                for future in futures
+            ]
+
+        # هر دو درخواست چرخش باید موفق باشند
+        for response_status, response_data in results:
+            self.assertEqual(
+                response_status,
+                status.HTTP_200_OK,
+            )
+            self.assertEqual(
+                response_data["room_id"],
+                self.room.pk,
+            )
+
+        # توکن‌های حاصل از دو چرخش باید متفاوت باشند
+        tokens = [
+            response_data["qr_token"]
+            for _, response_data in results
+        ]
+
+        self.assertEqual(len(set(tokens)), 2)
+
+        # بررسی اعتبار توکن‌ها در برابر nonce نهایی دیتابیس
+        self.room.refresh_from_db()
+
+        valid_tokens = [
+            token
+            for token in tokens
+            if validate_room_qr_token(self.room, token)
+        ]
+
+        # فقط توکن آخرین چرخش باید معتبر باقی مانده باشد
+        self.assertEqual(len(valid_tokens), 1)
+        
