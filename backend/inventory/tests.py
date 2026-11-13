@@ -111,6 +111,30 @@ class StockMovementModelTests(TestCase):
         self.item.refresh_from_db()
         self.assertEqual(self.item.quantity, Decimal("35.00"))
 
+    # بررسی جلوگیری از اعمال دوباره یک حرکت ورود کالا
+    def test_stock_movement_cannot_be_applied_twice(self):
+        movement = StockMovement.objects.create(
+            item=self.item,
+            movement_type=StockMovement.MovementType.IN,
+            quantity=Decimal("5.00"),
+        )
+
+        movement.apply_movement(actor=self.manager)
+        movement.apply_movement(actor=self.manager)
+
+        self.item.refresh_from_db()
+        movement.refresh_from_db()
+
+        self.assertEqual(self.item.quantity, Decimal("35.00"))
+        self.assertIsNotNone(movement.applied_at)
+
+        self.assertEqual(
+            TimelineEvent.objects.filter(
+                title="Inventory Movement",
+            ).count(),
+            1,
+        )
+
     # بررسی کاهش موجودی پس از اعمال خروج کالا
     def test_stock_out_decreases_item_quantity(self):
         movement = StockMovement.objects.create(
@@ -917,6 +941,57 @@ class StockMovementConcurrencyTests(TransactionTestCase):
             StockMovement.objects.filter(
                 item=self.item,
                 movement_type=StockMovement.MovementType.OUT,
+            ).count(),
+            1,
+        )
+
+    # بررسی جلوگیری از اعمال هم‌زمان و تکراری یک حرکت انبار
+    def test_concurrent_application_of_same_movement_updates_stock_once(self):
+        movement = StockMovement.objects.create(
+            item=self.item,
+            movement_type=StockMovement.MovementType.IN,
+            quantity=Decimal("5.00"),
+        )
+
+        barrier = Barrier(2)
+
+        def apply_movement():
+            close_old_connections()
+
+            try:
+                current_movement = StockMovement.objects.get(
+                    pk=movement.pk
+                )
+                actor = User.objects.get(pk=self.manager.pk)
+
+                barrier.wait(timeout=15)
+
+                current_movement.apply_movement(actor=actor)
+
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(apply_movement)
+                for _ in range(2)
+            ]
+
+            for future in futures:
+                future.result(timeout=30)
+
+        self.item.refresh_from_db()
+        movement.refresh_from_db()
+
+        self.assertEqual(
+            self.item.quantity,
+            Decimal("35.00"),
+        )
+        self.assertIsNotNone(movement.applied_at)
+
+        self.assertEqual(
+            TimelineEvent.objects.filter(
+                title="Inventory Movement",
             ).count(),
             1,
         )
