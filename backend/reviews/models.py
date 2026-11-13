@@ -1,5 +1,5 @@
 
-from django.db import models
+from django.db import models, transaction
 from guests.models import Guest
 from rooms.models import Room
 from reservations.models import Reservation
@@ -62,6 +62,7 @@ class Review(models.Model):
         auto_now_add=True,
     )
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         is_new = self.pk is None
 

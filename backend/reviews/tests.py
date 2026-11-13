@@ -209,6 +209,28 @@ class ReviewModelTests(TestCase):
 
         self.assertEqual(Review.objects.count(), initial_count)
 
+    # بررسی بازگشت ذخیره Review در صورت شکست ایجاد رویداد Timeline
+    @patch("reviews.models.create_timeline_event")
+    def test_review_creation_rolls_back_if_timeline_event_fails(
+        self,
+        mock_create_timeline_event,
+    ):
+        mock_create_timeline_event.side_effect = Exception(
+            "Timeline failure"
+        )
+
+        initial_count = Review.objects.count()
+
+        with self.assertRaises(Exception):
+            Review.objects.create(
+                guest=self.guest,
+                room=self.room,
+                rating=5,
+                comment="Excellent stay",
+            )
+
+        self.assertEqual(Review.objects.count(), initial_count)
+
 
 class ReviewAPITests(TestCase):
     def setUp(self):
