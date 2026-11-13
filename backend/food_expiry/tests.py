@@ -538,6 +538,36 @@ class FoodExpiryAPITests(TestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
+    # بررسی بازگشت ایجاد محموله در صورت شکست ارسال اعلان موجودی کم
+    @patch(
+        "food_expiry.views.notify_managers_and_inventory",
+        side_effect=RuntimeError("Notification failed."),
+    )
+    def test_food_stock_creation_rolls_back_if_notification_fails(self, notify):
+        self.client.force_authenticate(user=self.inventory)
+
+        self.item.minimum_quantity = Decimal("20.00")
+        self.item.save(update_fields=["minimum_quantity"])
+
+        previous_count = FoodStock.objects.count()
+
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                self.stock_url,
+                {
+                    "item": self.item.id,
+                    "quantity": "2.00",
+                    "expiration_date": (
+                        timezone.now().date() + timedelta(days=20)
+                    ).isoformat(),
+                    "description": "New batch",
+                },
+                format="json",
+            )
+
+        self.assertEqual(FoodStock.objects.count(), previous_count)
+        notify.assert_called_once()
+
     # بررسی ایجاد اعلان کمبود موجودی هنگام ثبت محموله کم
     def test_creating_low_stock_creates_low_stock_notifications(self):
         self.item.minimum_quantity = Decimal("20.00")

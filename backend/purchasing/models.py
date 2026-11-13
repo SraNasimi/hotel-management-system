@@ -71,6 +71,7 @@ class PurchaseRequest(models.Model):
     def __str__(self):
         return f"{self.item.name} - {self.quantity}"
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         is_new = self.pk is None
 

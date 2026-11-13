@@ -68,6 +68,7 @@ class FoodStockViewSet(viewsets.ModelViewSet):
     serializer_class = FoodStockSerializer
     permission_classes = [ManagerOrInventoryStockPermission]
 
+    @transaction.atomic
     def perform_create(self, serializer):
         stock = serializer.save()
 

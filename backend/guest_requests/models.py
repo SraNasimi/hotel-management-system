@@ -98,6 +98,7 @@ class GuestRequest(models.Model):
     def __str__(self):
         return f"{self.guest} - {self.request_type}"
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         is_new = self.pk is None
 

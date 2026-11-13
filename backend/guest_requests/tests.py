@@ -128,6 +128,24 @@ class GuestRequestModelTests(TestCase):
 
         notify.assert_called_once()
 
+    # بررسی بازگشت ایجاد درخواست در صورت شکست ارسال اعلان
+    @patch(
+        "guest_requests.models.notify_managers_and_reception",
+        side_effect=RuntimeError("Notification failed."),
+    )
+    def test_high_priority_request_rolls_back_if_notification_fails(self, notify):
+        with self.assertRaises(RuntimeError):
+            GuestRequest.objects.create(
+                guest=self.guest,
+                room=self.room,
+                request_type=GuestRequest.RequestType.MAINTENANCE,
+                description="Broken air conditioner",
+                priority=GuestRequest.Priority.HIGH,
+            )
+
+        self.assertEqual(GuestRequest.objects.count(), 0)
+        notify.assert_called_once()
+
     # تست اعلان برای درخواست فوری
     @patch("guest_requests.models.notify_managers_and_reception")
     def test_urgent_request_sends_notification(self, notify):

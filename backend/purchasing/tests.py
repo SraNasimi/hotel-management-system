@@ -102,6 +102,22 @@ class PurchaseRequestModelTests(TestCase):
             ).exists()
         )
 
+    # بررسی بازگشت ایجاد درخواست خرید در صورت شکست ارسال اعلان
+    @patch(
+        "purchasing.models.notify_managers",
+        side_effect=RuntimeError("Notification failed."),
+    )
+    def test_pending_request_rolls_back_if_notification_fails(self, notify):
+        with self.assertRaises(RuntimeError):
+            PurchaseRequest.objects.create(
+                item=self.item,
+                quantity=Decimal("5.00"),
+                requested_by=self.inventory_user,
+            )
+
+        self.assertEqual(PurchaseRequest.objects.count(), 0)
+        notify.assert_called_once()
+
     # بررسی ثبت زمان تأیید درخواست خرید
     def test_approve_request_sets_status_and_timestamp(self):
         purchase = PurchaseRequest.objects.create(

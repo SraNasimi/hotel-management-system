@@ -1,5 +1,6 @@
 
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
@@ -129,6 +130,33 @@ class NotificationServiceTests(TestCase):
             set(notifications.values_list("recipient_id", flat=True)),
             {self.manager.id, second_manager.id},
         )
+
+    # بررسی بازگشت تمام اعلان‌ها در صورت بروز خطا هنگام ثبت گروهی
+    def test_notify_managers_rolls_back_if_bulk_creation_fails(self):
+        User.objects.create_user(
+            username="manager2",
+            password="TestPass123!",
+            role=User.Role.MANAGER,
+        )
+
+        original_bulk_create = Notification.objects.bulk_create
+
+        def bulk_create_then_fail(notifications, *args, **kwargs):
+            original_bulk_create(notifications, *args, **kwargs)
+            raise RuntimeError("Notification creation failed.")
+
+        with patch(
+            "notifications.services.Notification.objects.bulk_create",
+            side_effect=bulk_create_then_fail,
+        ):
+            with self.assertRaises(RuntimeError):
+                notify_managers(
+                    "Alert",
+                    "Manager alert",
+                    Notification.NotificationType.GENERAL,
+                )
+
+        self.assertEqual(Notification.objects.count(), 0)
 
     # بررسی ارسال نوتیفیکیشن فقط به کارکنان خانه‌داری
     def test_notify_housekeeping(self):
