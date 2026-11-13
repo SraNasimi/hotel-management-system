@@ -148,6 +148,33 @@ class AssetModelTests(TestCase):
             "AC-101 - Monthly AC service",
         )
 
+    # بررسی رد تاریخ آخرین سرویس در آینده در سطح مدل
+    def test_preventive_plan_rejects_future_last_service_date(self):
+        from django.core.exceptions import ValidationError
+
+        plan = PreventiveMaintenancePlan(
+            asset=self.asset,
+            title="Future service date",
+            interval_days=30,
+            last_service_date=timezone.localdate() + timedelta(days=1),
+            next_due_date=timezone.localdate() + timedelta(days=30),
+        )
+
+        with self.assertRaises(ValidationError):
+            plan.full_clean()
+
+    # بررسی پذیرش تاریخ امروز برای آخرین سرویس در سطح مدل
+    def test_preventive_plan_accepts_today_as_last_service_date(self):
+        plan = PreventiveMaintenancePlan(
+            asset=self.asset,
+            title="Today's service date",
+            interval_days=30,
+            last_service_date=timezone.localdate(),
+            next_due_date=timezone.localdate() + timedelta(days=30),
+        )
+
+        plan.full_clean()
+
     # بررسی نمایش سابقه سرویس
     def test_preventive_record_string_representation(self):
         record = PreventiveMaintenanceRecord.objects.create(
@@ -160,7 +187,28 @@ class AssetModelTests(TestCase):
             f"AC-101 - Service on {record.serviced_on}",
         )
 
-        # بررسی جلوگیری از ثبت هزینه منفی در سطح مدل
+    # بررسی رد تاریخ سرویس در آینده در سطح مدل
+    def test_preventive_record_rejects_future_service_date(self):
+        from django.core.exceptions import ValidationError
+
+        record = PreventiveMaintenanceRecord(
+            asset=self.asset,
+            serviced_on=timezone.localdate() + timedelta(days=1),
+        )
+
+        with self.assertRaises(ValidationError):
+            record.full_clean()
+
+    # بررسی پذیرش تاریخ امروز برای انجام سرویس در سطح مدل
+    def test_preventive_record_accepts_today_as_service_date(self):
+        record = PreventiveMaintenanceRecord(
+            asset=self.asset,
+            serviced_on=timezone.localdate(),
+        )
+
+        record.full_clean()
+
+    # بررسی جلوگیری از ثبت هزینه منفی در سطح مدل
     def test_preventive_record_rejects_negative_cost(self):
         from django.core.exceptions import ValidationError
 
@@ -871,6 +919,89 @@ class PreventiveMaintenanceAPITests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    # بررسی رد تاریخ آخرین سرویس در آینده در سریالایزر برنامه
+    def test_plan_serializer_rejects_future_last_service_date(self):
+        from assets.serializers import PreventiveMaintenancePlanSerializer
+
+        serializer = PreventiveMaintenancePlanSerializer(
+            data={
+                "asset": self.asset.pk,
+                "title": "Future last service",
+                "interval_days": 30,
+                "last_service_date": (
+                    timezone.localdate() + timedelta(days=1)
+                ).isoformat(),
+                "next_due_date": (
+                    timezone.localdate() + timedelta(days=30)
+                ).isoformat(),
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("last_service_date", serializer.errors)
+
+    # بررسی مجاز بودن تاریخ سررسید آینده در سریالایزر برنامه
+    def test_plan_serializer_accepts_future_next_due_date(self):
+        from assets.serializers import PreventiveMaintenancePlanSerializer
+
+        serializer = PreventiveMaintenancePlanSerializer(
+            data={
+                "asset": self.asset.pk,
+                "title": "Future due date",
+                "interval_days": 30,
+                "next_due_date": (
+                    timezone.localdate() + timedelta(days=30)
+                ).isoformat(),
+            }
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    # بررسی نمایش هشدار هنگام نداشتن مهارت موردنیاز توسط کارمند
+    def test_plan_serializer_warns_when_assignee_lacks_required_skill(self):
+        from assets.serializers import PreventiveMaintenancePlanSerializer
+
+        required_skill = MaintenanceSkill.objects.create(
+            name="Required Electrical Skill"
+        )
+        self.asset.maintenance_skill = required_skill
+        self.asset.save(update_fields=["maintenance_skill"])
+
+        serializer = PreventiveMaintenancePlanSerializer(self.plan)
+
+        self.assertIsNotNone(serializer.data["skill_warning"])
+        self.assertIn(
+            required_skill.name,
+            serializer.data["skill_warning"],
+        )
+
+    # بررسی عدم نمایش هشدار هنگام داشتن مهارت موردنیاز توسط کارمند
+    def test_plan_serializer_has_no_warning_when_assignee_has_required_skill(self):
+        from assets.serializers import PreventiveMaintenancePlanSerializer
+
+        required_skill = MaintenanceSkill.objects.create(
+            name="Required Mechanical Skill"
+        )
+        required_skill.employees.add(self.maintenance)
+
+        self.asset.maintenance_skill = required_skill
+        self.asset.save(update_fields=["maintenance_skill"])
+
+        serializer = PreventiveMaintenancePlanSerializer(self.plan)
+
+        self.assertIsNone(serializer.data["skill_warning"])
+
+    # بررسی عدم نمایش هشدار برای دارایی بدون مهارت تعمیراتی مشخص
+    def test_plan_serializer_has_no_warning_without_required_skill(self):
+        from assets.serializers import PreventiveMaintenancePlanSerializer
+
+        self.asset.maintenance_skill = None
+        self.asset.save(update_fields=["maintenance_skill"])
+
+        serializer = PreventiveMaintenancePlanSerializer(self.plan)
+
+        self.assertIsNone(serializer.data["skill_warning"])
+
     # بررسی جلوگیری از برنامه‌ریزی برای دارایی بازنشسته
     def test_plan_rejects_retired_asset(self):
         self.asset.status = Asset.Status.RETIRED
@@ -1320,6 +1451,24 @@ class PreventiveMaintenanceAPITests(TestCase):
 
         self.assertFalse(serializer.is_valid())
         self.assertIn("cost", serializer.errors)
+
+    # بررسی رد تاریخ سرویس در آینده در سریالایزر سابقه سرویس
+    def test_record_serializer_rejects_future_service_date(self):
+        from assets.serializers import PreventiveMaintenanceRecordSerializer
+
+        serializer = PreventiveMaintenanceRecordSerializer(
+            data={
+                "plan": self.plan.pk,
+                "asset": self.asset.pk,
+                "serviced_on": (
+                    timezone.localdate() + timedelta(days=1)
+                ).isoformat(),
+                "cost": "100",
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("serviced_on", serializer.errors)
 
     # بررسی رد سابقه سرویس با دارایی ناسازگار با برنامه
     def test_record_serializer_rejects_mismatched_plan_asset(self):

@@ -141,6 +141,32 @@ class ExpenseModelTests(TestCase):
         expense.refresh_from_db()
         self.assertIsNone(expense.recorded_by)
 
+    # بررسی رد شدن تاریخ آینده در اعتبارسنجی مدل Expense
+    def test_expense_model_rejects_future_date(self):
+        from django.core.exceptions import ValidationError
+
+        expense = Expense(
+            title="Future Expense",
+            category=Expense.Category.OTHER,
+            amount=Decimal("100.00"),
+            expense_date=date.today() + timedelta(days=1),
+            recorded_by=self.manager,
+        )
+
+        with self.assertRaises(ValidationError):
+            expense.full_clean()
+
+    # بررسی مجاز بودن تاریخ امروز در اعتبارسنجی مدل Expense
+    def test_expense_model_accepts_today_date(self):
+        expense = Expense(
+            title="Today's Expense",
+            category=Expense.Category.OTHER,
+            amount=Decimal("100.00"),
+            expense_date=date.today(),
+            recorded_by=self.manager,
+        )
+
+        expense.full_clean()
 
 class ExpenseAPITests(TestCase):
     def setUp(self):
@@ -473,6 +499,49 @@ class ExpenseAPITests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    # بررسی رد شدن تاریخ آینده هنگام ثبت Expense از طریق API
+    def test_future_expense_date_is_rejected(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.url,
+            {
+                "title": "Future Expense",
+                "category": "FOOD",
+                "amount": "100.00",
+                "expense_date": str(date.today() + timedelta(days=1)),
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertFalse(
+            Expense.objects.filter(title="Future Expense").exists()
+        )
+
+    # بررسی رد شدن تاریخ آینده هنگام ویرایش Expense از طریق API
+    def test_future_expense_date_is_rejected_on_update(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            reverse("expense-detail", args=[self.expense.id]),
+            {
+                "expense_date": str(date.today() + timedelta(days=1)),
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.expense.refresh_from_db()
+        self.assertEqual(self.expense.expense_date, date.today())
 
     # بررسی رد مبلغ بیش از ظرفیت فیلد
     def test_amount_exceeding_max_digits_is_rejected(self):

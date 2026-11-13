@@ -22,6 +22,7 @@ interface Asset {
   name: string;
   room: number | null;
   room_number: string | null;
+  maintenance_skill: number | null;
 }
 
 interface Skill {
@@ -36,6 +37,7 @@ interface Employee {
   last_name: string;
   role: string;
   is_active: boolean;
+  maintenance_skill_ids: number[];
 }
 
 interface MaintenanceTicket {
@@ -103,6 +105,7 @@ interface PreventivePlan {
   is_overdue: boolean;
   created_by: number | null;
   created_by_name: string | null;
+  skill_warning: string | null;
 }
 
 interface PreventiveRecord {
@@ -274,6 +277,31 @@ export default function MaintenancePage() {
   const [planLastService, setPlanLastService] = useState("");
   const [planNextDue, setPlanNextDue] = useState("");
   const [planAssignedTo, setPlanAssignedTo] = useState("");
+  const selectedPlanAsset = assets.find(
+    (item) => item.id === Number(planAsset),
+  );
+
+  const selectedPlanEmployee = employees.find(
+    (employee) => employee.id === Number(planAssignedTo),
+  );
+
+  const requiredSkill = skills.find(
+    (item) => item.id === selectedPlanAsset?.maintenance_skill,
+  );
+
+  const hasRequiredSkill =
+    !selectedPlanAsset?.maintenance_skill ||
+    !selectedPlanEmployee ||
+    selectedPlanEmployee.maintenance_skill_ids.includes(
+      selectedPlanAsset.maintenance_skill,
+    );
+
+  const planSkillWarning =
+    selectedPlanAsset?.maintenance_skill &&
+    selectedPlanEmployee &&
+    !hasRequiredSkill
+      ? `Warning: This employee does not have the required skill (${requiredSkill?.name || "Unknown skill"}).`
+      : null;
   const [serviceDate, setServiceDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
@@ -1872,7 +1900,14 @@ export default function MaintenancePage() {
                       </span>
                     </td>
                     <td className="px-4 py-4 text-sm text-slate-600">
-                      {plan.assigned_to_name || "Not assigned"}
+                      <div>
+                        {plan.assigned_to_name || "Not assigned"}
+                        {plan.skill_warning && (
+                          <p className="mt-1 text-xs text-amber-700">
+                            {plan.skill_warning}
+                          </p>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-4">
                       <span
@@ -2075,6 +2110,11 @@ export default function MaintenancePage() {
                       </option>
                     ))}
                   </select>
+                  {planSkillWarning && (
+                    <p className="mt-2 text-sm text-amber-700">
+                      {planSkillWarning}
+                    </p>
+                  )}
                 </label>
                 <label className="text-sm font-medium text-slate-700">
                   Last service date

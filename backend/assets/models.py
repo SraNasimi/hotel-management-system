@@ -2,6 +2,9 @@ from django.db import models
 from rooms.models import Room
 from users.models import User, MaintenanceSkill
 from django.core.validators import MinValueValidator
+from datetime import date
+
+from django.core.exceptions import ValidationError
 
 class Asset(models.Model):
     class AssetType(models.TextChoices):
@@ -167,6 +170,20 @@ class PreventiveMaintenancePlan(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # جلوگیری از ثبت تاریخ آخرین سرویس در آینده
+    def clean(self):
+        super().clean()
+
+        if (
+            self.last_service_date is not None
+            and self.last_service_date > date.today()
+        ):
+            raise ValidationError({
+                "last_service_date": (
+                    "Last service date cannot be in the future."
+                )
+            })
+
     class Meta:
         ordering = ["next_due_date", "id"]
 
@@ -215,6 +232,17 @@ class PreventiveMaintenanceRecord(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
+
+    # جلوگیری از ثبت سرویس با تاریخ آینده
+    def clean(self):
+        super().clean()
+
+        if self.serviced_on and self.serviced_on > date.today():
+            raise ValidationError({
+                "serviced_on": (
+                    "Service date cannot be in the future."
+                )
+            })
 
     class Meta:
         ordering = ["-serviced_on", "-id"]

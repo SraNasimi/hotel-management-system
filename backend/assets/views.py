@@ -269,11 +269,19 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
     permission_classes = [PreventiveMaintenancePlanPermission]
 
     def get_queryset(self):
-        queryset = PreventiveMaintenancePlan.objects.select_related(
-            "asset",
-            "assigned_to",
-            "created_by",
-        ).order_by("next_due_date", "id")
+        queryset = (
+            PreventiveMaintenancePlan.objects
+            .select_related(
+                "asset",
+                "asset__maintenance_skill",
+                "assigned_to",
+                "created_by",
+            )
+            .prefetch_related(
+                "assigned_to__maintenance_skills"
+            )
+            .order_by("next_due_date", "id")
+        )
 
         user = self.request.user
 
@@ -281,7 +289,6 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(assigned_to=user)
 
         return queryset
-
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 

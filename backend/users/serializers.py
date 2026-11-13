@@ -12,6 +12,13 @@ from django.db import transaction
 
 
 class UserSerializer(serializers.ModelSerializer):
+    maintenance_skill_ids = serializers.SerializerMethodField()
+
+    def get_maintenance_skill_ids(self, obj):
+        return list(
+            obj.maintenance_skills.values_list("id", flat=True)
+        )
+
     class Meta:
         model = User
         fields = [
@@ -22,8 +29,9 @@ class UserSerializer(serializers.ModelSerializer):
             "email",
             "role",
             "is_active",
+            "maintenance_skill_ids",
         ]
-        read_only_fields = ["id"]
+        read_only_fields = ["id", "maintenance_skill_ids"]
 
     def validate_username(self, value):
         request = self.context.get("request")

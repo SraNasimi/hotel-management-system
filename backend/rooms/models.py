@@ -1,6 +1,9 @@
+
 import uuid
 
+from django.core.validators import MinValueValidator
 from django.db import models, transaction
+from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 
 
@@ -49,8 +52,12 @@ class Room(models.Model):
         max_length=20,
         choices=RoomType.choices
     )
-    capacity = models.PositiveIntegerField()
-    price_per_night = models.PositiveIntegerField()
+    capacity = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)]
+    )
+    price_per_night = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)]
+    )
     status = models.CharField(
         max_length=20,
         choices=RoomStatus.choices,
@@ -64,7 +71,19 @@ class Room(models.Model):
         editable=False,
     )
 
-    # هنگام غیرفعال‌سازی اتاق، QR قبلی را باطل می‌کند
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(capacity__gte=1),
+                name="room_capacity_gte_1",
+            ),
+            models.CheckConstraint(
+                condition=Q(price_per_night__gte=1),
+                name="room_price_per_night_gte_1",
+            ),
+        ]
+
+    # هنگام غیرفعال‌سازی اتاق، QR قبلی را باطل می‌کند.
     def save(self, *args, **kwargs):
         with transaction.atomic():
             if self.pk:
@@ -92,7 +111,6 @@ class Room(models.Model):
                         }
 
             return super().save(*args, **kwargs)
-
 
     def get_operational_history(self):
         related_objects = [

@@ -356,7 +356,105 @@ class RoomAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-        # بررسی می‌کند که کارکنان خانه‌داری، تعمیرات و انبار اجازه ویرایش یا حذف اتاق‌ها را ندارند.
+    # بررسی رد شدن ظرفیت صفر از طریق API
+    def test_zero_capacity_is_rejected(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.rooms_url,
+            {
+                "number": "110",
+                "floor": 1,
+                "room_type": Room.RoomType.SINGLE,
+                "capacity": 0,
+                "price_per_night": 100,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertFalse(Room.objects.filter(number="110").exists())
+
+    # بررسی رد شدن قیمت صفر از طریق API
+    def test_zero_room_price_is_rejected(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.rooms_url,
+            {
+                "number": "111",
+                "floor": 1,
+                "room_type": Room.RoomType.SINGLE,
+                "capacity": 1,
+                "price_per_night": 0,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertFalse(Room.objects.filter(number="111").exists())
+
+    # بررسی رد شدن قیمت منفی از طریق API
+    def test_negative_room_price_is_rejected(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.rooms_url,
+            {
+                "number": "112",
+                "floor": 1,
+                "room_type": Room.RoomType.SINGLE,
+                "capacity": 1,
+                "price_per_night": -100,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertFalse(Room.objects.filter(number="112").exists())
+
+    # بررسی محدودیت دیتابیس برای جلوگیری از ذخیره ظرفیت و قیمت صفر
+    def test_database_rejects_zero_capacity_and_price(self):
+        from django.db import IntegrityError, transaction
+
+        invalid_room_data = [
+            {
+                "number": "113",
+                "capacity": 0,
+                "price_per_night": 100,
+            },
+            {
+                "number": "114",
+                "capacity": 1,
+                "price_per_night": 0,
+            },
+        ]
+
+        for room_data in invalid_room_data:
+            with self.subTest(room_data=room_data):
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        Room.objects.create(
+                            number=room_data["number"],
+                            floor=1,
+                            room_type=Room.RoomType.SINGLE,
+                            capacity=room_data["capacity"],
+                            price_per_night=room_data[
+                                "price_per_night"
+                            ],
+                        )
+
+
+    # بررسی می‌کند که کارکنان خانه‌داری، تعمیرات و انبار اجازه ویرایش یا حذف اتاق‌ها را ندارند.
     def test_restricted_roles_cannot_update_or_delete_rooms(self):
         restricted_users = [
             self.housekeeping,
@@ -1239,4 +1337,3 @@ class RoomQRConcurrencyTests(TransactionTestCase):
 
         # فقط توکن آخرین چرخش باید معتبر باقی مانده باشد
         self.assertEqual(len(valid_tokens), 1)
-        

@@ -1,5 +1,6 @@
 
 from rest_framework import serializers
+from django.utils import timezone
 
 from users.models import User
 from .models import (
@@ -82,10 +83,12 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
     assigned_to_name = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
     is_overdue = serializers.SerializerMethodField()
+    skill_warning = serializers.SerializerMethodField()
 
     def get_assigned_to_name(self, obj):
         if not obj.assigned_to:
             return None
+
         return (
             obj.assigned_to.get_full_name()
             or obj.assigned_to.username
@@ -94,21 +97,38 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
     def get_created_by_name(self, obj):
         if not obj.created_by:
             return None
+
         return (
             obj.created_by.get_full_name()
             or obj.created_by.username
         )
 
     def get_is_overdue(self, obj):
-        from django.utils import timezone
-
         return obj.is_active and obj.next_due_date < timezone.localdate()
+
+    def get_skill_warning(self, obj):
+        if not obj.assigned_to_id or not obj.asset.maintenance_skill_id:
+            return None
+
+        required_skill_id = obj.asset.maintenance_skill_id
+
+        if any(
+            skill.id == required_skill_id
+            for skill in obj.assigned_to.maintenance_skills.all()
+        ):
+            return None
+
+        return (
+            "Assigned employee does not have the required skill: "
+            f"{obj.asset.maintenance_skill.name}."
+        )
 
     def validate_interval_days(self, value):
         if value < 1:
             raise serializers.ValidationError(
                 "Service interval must be at least one day."
             )
+
         return value
 
     def validate_assigned_to(self, user):
@@ -152,6 +172,17 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
                 )
             })
 
+        # تاریخ آخرین سرویس نباید در آینده باشد
+        if (
+            last_service_date is not None
+            and last_service_date > timezone.localdate()
+        ):
+            raise serializers.ValidationError({
+                "last_service_date": (
+                    "Last service date cannot be in the future."
+                )
+            })
+
         if (
             last_service_date is not None
             and next_due_date is not None
@@ -179,6 +210,7 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
             "next_due_date",
             "assigned_to",
             "assigned_to_name",
+            "skill_warning",
             "is_active",
             "is_overdue",
             "created_by",
@@ -188,12 +220,12 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = [
+            "skill_warning",
             "created_by",
             "last_generated_due_date",
             "created_at",
             "updated_at",
         ]
-
 
 class PreventiveMaintenanceRecordSerializer(serializers.ModelSerializer):
     asset_code = serializers.CharField(source="asset.code", read_only=True)
@@ -221,7 +253,7 @@ class PreventiveMaintenanceRecordSerializer(serializers.ModelSerializer):
             )
         return value
 
-    # بررسی تطابق دارایی و برنامه نگهداری در ایجاد و ویرایش رکورد
+    # بررسی تاریخ سرویس و تطابق دارایی با برنامه نگهداری
     def validate(self, attrs):
         instance = getattr(self, "instance", None)
 
@@ -234,6 +266,22 @@ class PreventiveMaintenanceRecordSerializer(serializers.ModelSerializer):
             "asset",
             instance.asset if instance else None,
         )
+
+        serviced_on = attrs.get(
+            "serviced_on",
+            instance.serviced_on if instance else None,
+        )
+
+        # تاریخ انجام سرویس نباید در آینده باشد
+        if (
+            serviced_on is not None
+            and serviced_on > timezone.localdate()
+        ):
+            raise serializers.ValidationError({
+                "serviced_on": (
+                    "Service date cannot be in the future."
+                )
+            })
 
         if plan is not None and asset is not None:
             if plan.asset_id != asset.id:

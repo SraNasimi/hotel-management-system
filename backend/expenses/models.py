@@ -1,6 +1,9 @@
+from datetime import date
 
-from django.db import models, transaction
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
+from django.db import models, transaction
+
 from users.models import User
 from hotel_timeline.utils import create_timeline_event
 
@@ -58,6 +61,14 @@ class Expense(models.Model):
     created_at = models.DateTimeField(
         auto_now_add=True
     )
+
+    def clean(self):
+        super().clean()
+
+        if self.expense_date and self.expense_date > date.today():
+            raise ValidationError({
+                "expense_date": "Expense date cannot be in the future."
+            })
 
     def __str__(self):
         return f"{self.title} - {self.amount}"
