@@ -844,8 +844,8 @@ class FoodStockMovementConcurrencyTests(TransactionTestCase):
         self.stock_id = self.stock.id
         self.barrier = Barrier(2)
 
-    # بررسی جلوگیری از خروج هم‌زمان بیش از موجودی محموله
-    def perform_stock_out(self):
+    # اجرای درخواست خروج موجودی در یک اتصال مستقل
+    def perform_stock_out(self, stock_id, quantity="7.00"):
         close_old_connections()
 
         try:
@@ -868,9 +868,9 @@ class FoodStockMovementConcurrencyTests(TransactionTestCase):
             response = client.post(
                 reverse("food-stock-movement-list"),
                 {
-                    "stock": self.stock_id,
+                    "stock": stock_id,
                     "movement_type": "OUT",
-                    "quantity": "7.00",
+                    "quantity": quantity,
                     "description": "Concurrent stock out",
                 },
                 format="json",
@@ -881,11 +881,14 @@ class FoodStockMovementConcurrencyTests(TransactionTestCase):
         finally:
             close_old_connections()
 
-    # بررسی ثبت تنها یک گردش خروج موفق در درخواست‌های هم‌زمان
+    # بررسی جلوگیری از خروج هم‌زمان بیش از موجودی یک محموله
     def test_concurrent_stock_out_does_not_exceed_available_quantity(self):
         with ThreadPoolExecutor(max_workers=2) as executor:
             futures = [
-                executor.submit(self.perform_stock_out)
+                executor.submit(
+                    self.perform_stock_out,
+                    self.stock_id,
+                )
                 for _ in range(2)
             ]
 
@@ -917,4 +920,63 @@ class FoodStockMovementConcurrencyTests(TransactionTestCase):
                 movement_type=FoodStockMovement.MovementType.OUT,
             ).count(),
             1,
+        )
+
+    # بررسی هماهنگی موجودی کل و اعلان کمبود در خروج هم‌زمان از دو محموله
+    def test_concurrent_stock_out_from_different_stocks_checks_total_quantity(self):
+        self.item.minimum_quantity = Decimal("10.00")
+        self.item.save()
+
+        second_stock = FoodStock.objects.create(
+            item=self.item,
+            quantity=Decimal("10.00"),
+            expiration_date=timezone.now().date() + timedelta(days=20),
+        )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(
+                    self.perform_stock_out,
+                    self.stock.id,
+                    "6.00",
+                ),
+                executor.submit(
+                    self.perform_stock_out,
+                    second_stock.id,
+                    "6.00",
+                ),
+            ]
+
+            results = [
+                future.result(timeout=30)
+                for future in futures
+            ]
+
+        self.stock.refresh_from_db()
+        second_stock.refresh_from_db()
+
+        self.assertEqual(
+            results.count(status.HTTP_201_CREATED),
+            2,
+        )
+
+        self.assertEqual(
+            self.stock.quantity + second_stock.quantity,
+            Decimal("8.00"),
+        )
+
+        self.assertEqual(
+            FoodStockMovement.objects.filter(
+                stock__item=self.item,
+                movement_type=FoodStockMovement.MovementType.OUT,
+            ).count(),
+            2,
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(
+                title="Low Food Stock Alert",
+                notification_type=Notification.NotificationType.LOW_STOCK,
+            ).count(),
+            2,
         )

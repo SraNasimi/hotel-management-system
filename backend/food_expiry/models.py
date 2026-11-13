@@ -182,25 +182,38 @@ class FoodStockMovement(models.Model):
 
     @transaction.atomic
     def apply_movement(self, actor=None):
+        # قفل‌کردن رکورد حرکت برای جلوگیری از اعمال تکراری
         movement = FoodStockMovement.objects.select_for_update().get(
             pk=self.pk
         )
 
         if movement.is_applied:
+            self.is_applied = True
             return
 
+        # قفل‌کردن محموله
         stock = FoodStock.objects.select_for_update().get(
             pk=movement.stock_id
         )
+
+        # قفل‌کردن آیتم غذا برای هماهنگی تغییرات همه محموله‌های آن
+        item = FoodItem.objects.select_for_update().get(
+            pk=stock.item_id
+        )
+
+        # بررسی وضعیت موجودی کل پیش از اعمال حرکت
+        was_low_stock = item.is_low_stock()
 
         if movement.movement_type == self.MovementType.IN:
             stock.quantity += movement.quantity
 
         elif movement.movement_type == self.MovementType.OUT:
+            # بررسی مجدد موجودی پس از قفل‌گذاری
             if movement.quantity > stock.quantity:
                 raise ValidationError(
                     "Stock Out quantity cannot be greater than available stock."
                 )
+
             stock.quantity -= movement.quantity
 
         else:
@@ -208,35 +221,41 @@ class FoodStockMovement(models.Model):
 
         stock.save(update_fields=["quantity", "updated_at"])
 
+        # ثبت رویداد تایم‌لاین در همان تراکنش
         create_timeline_event(
             title="Food Inventory Movement",
             description=(
                 f"{movement.movement_type}: "
                 f"{movement.quantity} "
-                f"{stock.item.food.unit} "
-                f"of {stock.item.food.name}."
+                f"{item.food.unit} "
+                f"of {item.food.name}."
             ),
             event_type="INVENTORY",
             actor=actor,
         )
 
+        # ثبت حرکت به‌عنوان اعمال‌شده
         movement.is_applied = True
         movement.save(update_fields=["is_applied"])
 
-        if stock.item.is_low_stock():
+        # ارسال اعلان فقط هنگام عبور از حداقل موجودی
+        is_low_stock = item.is_low_stock()
+
+        if not was_low_stock and is_low_stock:
             from notifications.models import Notification
             from notifications.services import notify_managers_and_inventory
 
             notify_managers_and_inventory(
                 title="Low Food Stock Alert",
                 message=(
-                    f"{stock.item.food.name} food stock is low. "
+                    f"{item.food.name} food stock is low. "
                     f"Current quantity: "
-                    f"{stock.item.total_quantity()}, "
+                    f"{item.total_quantity()}, "
                     f"minimum required: "
-                    f"{stock.item.minimum_quantity}."
+                    f"{item.minimum_quantity}."
                 ),
                 notification_type=Notification.NotificationType.LOW_STOCK,
             )
 
+        # به‌روزرسانی نمونه فعلی
         self.is_applied = True
