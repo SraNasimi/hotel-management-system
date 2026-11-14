@@ -97,6 +97,12 @@ class PublicGuestRequestView(APIView):
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
+            if not room.is_active:
+                return Response(
+                    {"detail": "This room is not active."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
             if not validate_room_qr_token(room, qr_token):
                 return Response(
                     {

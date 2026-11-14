@@ -399,6 +399,27 @@ class EmployeeAPITests(TestCase):
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.user, first_user)
 
+    # بررسی جلوگیری از تغییر مستقیم کد فعال‌سازی از طریق API
+    def test_manager_cannot_change_activation_code(self):
+        original_code = self.employee.activation_code
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"activation_code": "forged-activation-code"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.employee.refresh_from_db()
+
+        self.assertEqual(
+            self.employee.activation_code,
+            original_code,
+        )
+
     # بررسی جلوگیری از حذف دائمی پروفایل کارمند توسط مدیر
     def test_manager_cannot_delete_employee(self):
         user = User.objects.create_user(
@@ -455,6 +476,32 @@ class EmployeeAPITests(TestCase):
 
         self.employee.refresh_from_db()
         self.assertTrue(self.employee.is_active)
+        self.assertTrue(response.data["is_active"])
+
+        # بررسی فعال شدن هم‌زمان پروفایل و حساب کاربری کارمند
+    def test_manager_can_reactivate_linked_employee_account(self):
+        user = User.objects.create_user(
+            username="reactivated_employee",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+            is_active=False,
+        )
+
+        self.employee.user = user
+        self.employee.is_active = False
+        self.employee.save(update_fields=["user", "is_active"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(self.toggle_status_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.employee.refresh_from_db()
+        user.refresh_from_db()
+
+        self.assertTrue(self.employee.is_active)
+        self.assertTrue(user.is_active)
         self.assertTrue(response.data["is_active"])
 
     # بررسی همگام شدن وضعیت حساب کاربری با وضعیت پروفایل کارمند

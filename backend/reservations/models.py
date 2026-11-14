@@ -52,7 +52,24 @@ class Reservation(models.Model):
         return f"{self.guest} - Room {self.room.number}"
 
     def save(self, *args, **kwargs):
-        if self.check_in and self.check_out and self.room:
+        booking_changed = self.pk is None
+
+        if self.pk:
+            original = (
+                Reservation.objects
+                .filter(pk=self.pk)
+                .values("room_id", "check_in", "check_out")
+                .first()
+            )
+
+            if original:
+                booking_changed = (
+                    original["room_id"] != self.room_id
+                    or original["check_in"] != self.check_in
+                    or original["check_out"] != self.check_out
+                )
+
+        if booking_changed and self.check_in and self.check_out and self.room:
             nights = (self.check_out - self.check_in).days
             self.total_amount = nights * self.room.price_per_night
 

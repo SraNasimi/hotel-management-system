@@ -171,6 +171,19 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
                     "for a retired asset."
                 )
             })
+        # جلوگیری از ایجاد برنامه نگهداری جدید برای دارایی اتاق غیرفعال
+        if (
+            instance is None
+            and asset
+            and asset.room_id
+            and not asset.room.is_active
+        ):
+            raise serializers.ValidationError({
+                "asset": (
+                    "Preventive maintenance cannot be planned "
+                    "for an asset in an inactive room."
+                )
+            })
 
         # تاریخ آخرین سرویس نباید در آینده باشد
         if (

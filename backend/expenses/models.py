@@ -1,4 +1,6 @@
+
 from datetime import date
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -35,7 +37,7 @@ class Expense(models.Model):
     amount = models.DecimalField(
         max_digits=12,
         decimal_places=2,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(Decimal("0.01"))],
     )
 
     description = models.TextField(
@@ -61,6 +63,14 @@ class Expense(models.Model):
     created_at = models.DateTimeField(
         auto_now_add=True
     )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name="expense_amount_gt_zero",
+            ),
+        ]
 
     def clean(self):
         super().clean()

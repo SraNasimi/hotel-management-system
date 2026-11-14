@@ -771,3 +771,106 @@ class NotificationAPITests(TestCase):
 
         self.notification.refresh_from_db()
         self.assertFalse(self.notification.is_read)
+
+    # بررسی اینکه اعلان در زمان یکسان، بر اساس شناسه از جدیدترین به قدیمی‌ترین مرتب می‌شود
+    def test_notifications_with_same_created_at_are_ordered_by_id_descending(self):
+        first = Notification.objects.create(
+            recipient=self.manager,
+            title="First notification",
+            message="First message",
+        )
+        second = Notification.objects.create(
+            recipient=self.manager,
+            title="Second notification",
+            message="Second message",
+        )
+
+        same_time = timezone.now()
+
+        Notification.objects.filter(
+            pk__in=[first.pk, second.pk, self.notification.pk]
+        ).update(created_at=same_time)
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        ids = [item["id"] for item in response.data["results"]]
+
+        self.assertEqual(
+            ids[:3],
+            sorted(
+                [first.id, second.id, self.notification.id],
+                reverse=True,
+            ),
+        )
+
+    # بررسی اینکه کاربر نمی‌تواند اندازه صفحه‌بندی را از طریق پارامتر درخواست تغییر دهد
+    def test_notification_page_size_cannot_be_changed_by_query_parameter(self):
+        for index in range(12):
+            Notification.objects.create(
+                recipient=self.manager,
+                title=f"Notification {index}",
+                message="Test message",
+            )
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.get(
+            self.list_url,
+            {"page_size": 2},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 10)
+
+    # بررسی ارسال نشدن اعلان به کاربران غیرفعال پذیرش و انبار
+    def test_group_services_exclude_inactive_reception_and_inventory_users(self):
+        inactive_reception = User.objects.create_user(
+            username="inactive_reception",
+            password="TestPass123!",
+            role=User.Role.RECEPTION,
+            is_active=False,
+        )
+        inactive_inventory = User.objects.create_user(
+            username="inactive_inventory",
+            password="TestPass123!",
+            role=User.Role.INVENTORY,
+            is_active=False,
+        )
+
+        notify_managers_and_reception(
+            "Reception alert",
+            "Test message",
+            Notification.NotificationType.GENERAL,
+        )
+
+        notify_managers_and_inventory(
+            "Inventory alert",
+            "Test message",
+            Notification.NotificationType.LOW_STOCK,
+        )
+
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=inactive_reception,
+            ).exists()
+        )
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=inactive_inventory,
+            ).exists()
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.manager,
+                title="Reception alert",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.manager,
+                title="Inventory alert",
+            ).exists()
+        )

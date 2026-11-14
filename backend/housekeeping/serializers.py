@@ -1,3 +1,4 @@
+
 from rest_framework import serializers
 
 from .models import HousekeepingTask, HousekeepingChecklistItem
@@ -26,6 +27,7 @@ class HousekeepingChecklistItemSerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
+
 class HousekeepingTaskSerializer(serializers.ModelSerializer):
     room_number = serializers.SerializerMethodField()
     assigned_to_name = serializers.SerializerMethodField()
@@ -50,6 +52,15 @@ class HousekeepingTaskSerializer(serializers.ModelSerializer):
         ).strip()
 
         return full_name or obj.assigned_to.username
+
+    def validate_room(self, room):
+        # برای اتاق غیرفعال، وظیفه خانه‌داری جدید ایجاد نمی‌شود.
+        if not room.is_active:
+            raise serializers.ValidationError(
+                "Inactive rooms cannot receive new housekeeping tasks."
+            )
+
+        return room
 
     def validate_assigned_to(self, user):
         if user is None:

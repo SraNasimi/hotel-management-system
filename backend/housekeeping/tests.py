@@ -338,6 +338,83 @@ class HousekeepingAPITests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
+    # بررسی جلوگیری از ایجاد وظیفه جدید برای اتاق غیرفعال
+    def test_manager_cannot_create_task_for_inactive_room(self):
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(
+            self.list_url,
+            {
+                "room": self.room.id,
+                "assigned_to": self.employee.id,
+                "notes": "Clean the room",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertFalse(
+            HousekeepingTask.objects.filter(
+                room=self.room,
+                notes="Clean the room",
+            ).exists()
+        )
+
+    # بررسی امکان ادامه شروع و تکمیل وظیفه قبلی پس از غیرفعال‌شدن اتاق
+    def test_existing_task_can_be_started_and_completed_after_room_deactivation(self):
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        self.client.force_authenticate(user=self.employee)
+
+        start_response = self.client.post(
+            reverse("housekeeping-start", args=[self.task.id])
+        )
+        self.assertEqual(
+            start_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        complete_response = self.client.post(
+            reverse("housekeeping-complete", args=[self.task.id])
+        )
+        self.assertEqual(
+            complete_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.task.refresh_from_db()
+        self.assertEqual(
+            self.task.status,
+            HousekeepingTask.Status.COMPLETED,
+        )
+
+    # بررسی حفظ وظیفه و چک‌لیست قبلی پس از غیرفعال‌سازی اتاق
+    def test_room_deactivation_preserves_existing_task_and_checklist(self):
+        item = HousekeepingChecklistItem.objects.create(
+            task=self.task,
+            title="Clean bathroom",
+        )
+
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        self.task.refresh_from_db()
+        item.refresh_from_db()
+
+        self.assertTrue(
+            HousekeepingTask.objects.filter(pk=self.task.pk).exists()
+        )
+        self.assertTrue(
+            HousekeepingChecklistItem.objects.filter(pk=item.pk).exists()
+        )
+        self.assertEqual(item.task_id, self.task.id)
+
     # بررسی جلوگیری از ایجاد وظیفه نظافت توسط کارمند نظافت
     def test_housekeeping_employee_cannot_create_task(self):
         self.client.force_authenticate(user=self.employee)

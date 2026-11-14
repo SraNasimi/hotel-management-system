@@ -88,6 +88,19 @@ class ReservationModelTests(TestCase):
 
         self.assertEqual(reservation.total_amount, 4000000)
 
+    # بررسی حفظ مبلغ تاریخی رزرو پس از تغییر قیمت اتاق و ویرایش یادداشت
+    def test_total_amount_does_not_change_after_room_price_change(self):
+        reservation = self.create_reservation()
+
+        self.room.price_per_night = 2000000
+        self.room.save()
+
+        reservation.notes = "Updated reservation notes"
+        reservation.save()
+        reservation.refresh_from_db()
+
+        self.assertEqual(reservation.total_amount, 2000000)
+
     # بررسی اینکه تاریخ خروج باید بعد از تاریخ ورود باشد
     def test_check_out_must_be_after_check_in(self):
         reservation = Reservation(

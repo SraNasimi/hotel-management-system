@@ -968,6 +968,59 @@ class PurchaseRequestAPITests(TestCase):
 
         mock_notify.assert_called_once()
 
+    # بررسی جلوگیری از حذف درخواست خرید ردشده و حفظ سابقه آن
+    def test_rejected_purchase_cannot_be_deleted(self):
+        self.purchase.status = PurchaseRequest.Status.REJECTED
+        self.purchase.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertTrue(
+            PurchaseRequest.objects.filter(pk=self.purchase.pk).exists()
+        )
+
+    # بررسی جلوگیری از تکمیل مجدد درخواست خرید تکمیل‌شده و افزایش دوباره موجودی
+    def test_completed_purchase_cannot_be_completed_again(self):
+        self.purchase.status = PurchaseRequest.Status.APPROVED
+        self.purchase.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.manager)
+
+        first_response = self.client.post(self.complete_url)
+
+        self.assertEqual(
+            first_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.item.refresh_from_db()
+        quantity_after_first_completion = self.item.quantity
+
+        second_response = self.client.post(self.complete_url)
+
+        self.assertEqual(
+            second_response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.item.refresh_from_db()
+        self.purchase.refresh_from_db()
+
+        self.assertEqual(
+            self.item.quantity,
+            quantity_after_first_completion,
+        )
+        self.assertEqual(
+            self.purchase.status,
+            PurchaseRequest.Status.COMPLETED,
+        )
+
 class PurchaseCompletionConcurrencyTests(TransactionTestCase):
 
     def setUp(self):

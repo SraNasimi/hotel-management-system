@@ -277,6 +277,57 @@ class UserAuthenticationTests(APITestCase):
             self.reception.check_password("NewSecure!2026")
         )
 
+    # بررسی امکان ورود با رمز جدید و رد شدن رمز قبلی پس از تغییر رمز عبور
+    def test_login_works_with_new_password_after_password_change(self):
+        self.client.force_authenticate(user=self.reception)
+
+        change_response = self.client.post(
+            "/api/users/change-password/",
+            {
+                "current_password": self.password,
+                "new_password": "NewSecure!2026",
+                "confirm_password": "NewSecure!2026",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            change_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.client.force_authenticate(user=None)
+
+        old_password_response = self.client.post(
+            "/api/token/",
+            {
+                "username": self.reception.username,
+                "password": self.password,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            old_password_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        new_password_response = self.client.post(
+            "/api/token/",
+            {
+                "username": self.reception.username,
+                "password": "NewSecure!2026",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            new_password_response.status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertIn("access", new_password_response.data)
+        self.assertIn("refresh", new_password_response.data)
+
     # تست: پس از تغییر رمز، Refresh Token قبلی باید باطل شود
     def test_change_password_blacklists_existing_refresh_tokens(self):
         refresh = RefreshToken.for_user(self.reception)

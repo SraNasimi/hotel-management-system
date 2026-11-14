@@ -884,6 +884,65 @@ class PreventiveMaintenanceAPITests(TestCase):
             self.manager,
         )
 
+    # جلوگیری از ایجاد برنامه نگهداری برای دارایی اتاق غیرفعال
+    def test_manager_cannot_create_plan_for_asset_in_inactive_room(self):
+        self.room.is_active = False
+        self.room.save()
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.post(
+            self.plans_url,
+            {
+                "asset": self.asset.pk,
+                "title": "Inactive room service",
+                "interval_days": 30,
+                "next_due_date": (
+                    timezone.localdate() + timedelta(days=30)
+                ).isoformat(),
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(
+            PreventiveMaintenancePlan.objects.filter(
+                title="Inactive room service"
+            ).exists()
+        )
+
+    # امکان ثبت سرویس برای برنامه موجود پس از غیرفعال شدن اتاق
+    def test_existing_plan_can_record_service_after_room_deactivation(self):
+        self.room.is_active = False
+        self.room.save()
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.post(
+            reverse(
+                "preventive-maintenance-plan-record-service",
+                args=[self.plan.pk],
+            ),
+            {
+                "description": "Service after room deactivation",
+                "cost": "500",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        record = PreventiveMaintenanceRecord.objects.get(
+            plan=self.plan
+        )
+
+        self.assertEqual(record.asset, self.asset)
+        self.assertEqual(
+            record.description,
+            "Service after room deactivation",
+        )
+        self.assertEqual(record.performed_by, self.manager)
+
     # بررسی رد فاصله سرویس کمتر از یک روز
     def test_plan_rejects_invalid_interval(self):
         self.client.force_authenticate(self.manager)

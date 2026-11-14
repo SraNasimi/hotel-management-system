@@ -15,6 +15,7 @@ from housekeeping.models import HousekeepingTask
 from maintenance.models import MaintenanceTicket
 from reservations.models import Reservation
 from rooms.models import Room
+from rooms.services import refresh_room_status
 from users.models import User
 
 
@@ -880,6 +881,34 @@ class RoomStatusServiceTests(APITestCase):
             Room.RoomStatus.OCCUPIED,
         )
 
+    # بررسی محاسبه وضعیت عملیاتی اتاق حتی پس از غیرفعال‌سازی
+    def test_inactive_room_status_is_refreshed(self):
+        self.room.is_active = False
+        self.room.save()
+
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456789",
+        )
+
+        Reservation.objects.create(
+            room=self.room,
+            guest=guest,
+            check_in=date(2026, 11, 12),
+            check_out=date(2026, 11, 16),
+            number_of_guests=1,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        refreshed_room = refresh_room_status(self.room)
+
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.OCCUPIED,
+        )
+        self.assertFalse(refreshed_room.is_active)
+
 
 # =========================================================
 # تست‌های امنیت و مدیریت QR اتاق‌ها
@@ -1176,6 +1205,36 @@ class RoomQRTokenAPITests(APITestCase):
 
         return str(AccessToken.for_user(self.manager))
 
+    # بررسی امکان دریافت QR جدید پس از فعال‌سازی مجدد اتاق
+    def test_reactivated_room_can_receive_new_qr_token(self):
+        self.client.force_authenticate(user=self.manager)
+
+        # دریافت توکن اولیه
+        first_response = self.client.get(self.qr_url)
+        self.assertEqual(first_response.status_code, status.HTTP_200_OK)
+        old_token = first_response.data["qr_token"]
+
+        # غیرفعال‌سازی اتاق و ابطال توکن قبلی
+        self.room.is_active = False
+        self.room.save()
+
+        # فعال‌سازی مجدد اتاق
+        self.room.is_active = True
+        self.room.save()
+
+        # دریافت توکن جدید
+        response = self.client.get(self.qr_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        new_token = response.data["qr_token"]
+
+        # توکن جدید باید با توکن قبلی متفاوت باشد
+        self.assertNotEqual(new_token, old_token)
+
+        self.room.refresh_from_db()
+        self.assertTrue(self.room.is_active)
+
 class RoomDeletionProtectionTests(APITestCase):
 
     def setUp(self):
@@ -1240,6 +1299,42 @@ class RoomDeletionProtectionTests(APITestCase):
 
         self.assertTrue(
             Room.objects.filter(pk=self.room.pk).exists()
+        )
+
+        # بررسی حفظ سوابق رزرو پس از غیرفعال‌سازی اتاق
+    def test_deactivating_room_preserves_operational_history(self):
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09120000001",
+        )
+
+        reservation = Reservation.objects.create(
+            guest=guest,
+            room=self.room,
+            check_in=date(2026, 11, 12),
+            check_out=date(2026, 11, 14),
+            number_of_guests=1,
+        )
+
+        room_id = self.room.pk
+        reservation_id = reservation.pk
+
+        self.room.is_active = False
+        self.room.save()
+
+        self.room.refresh_from_db()
+
+        self.assertFalse(self.room.is_active)
+        self.assertTrue(
+            Room.objects.filter(pk=room_id).exists()
+        )
+        self.assertTrue(
+            Reservation.objects.filter(pk=reservation_id).exists()
+        )
+        self.assertEqual(
+            reservation.room_id,
+            room_id,
         )
 
 # =========================================================

@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 from expenses.models import Expense
 from users.models import User
 from unittest.mock import patch
+from django.core.exceptions import ValidationError
 
 
 class ExpenseModelTests(TestCase):
@@ -167,6 +168,19 @@ class ExpenseModelTests(TestCase):
         )
 
         expense.full_clean()
+
+    # بررسی رد شدن مبلغ صفر در اعتبارسنجی مدل Expense
+    def test_expense_model_rejects_zero_amount(self):
+        expense = Expense(
+            title="Zero Expense",
+            category=Expense.Category.OTHER,
+            amount=Decimal("0.00"),
+            expense_date=date.today(),
+            recorded_by=self.manager,
+        )
+
+        with self.assertRaises(ValidationError):
+            expense.full_clean()
 
 class ExpenseAPITests(TestCase):
     def setUp(self):
@@ -471,6 +485,51 @@ class ExpenseAPITests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    # بررسی رد شدن مبلغ صفر هنگام ثبت هزینه از طریق API
+    def test_zero_amount_is_rejected(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.url,
+            {
+                "title": "Zero Expense",
+                "category": "FOOD",
+                "amount": "0.00",
+                "expense_date": str(date.today()),
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertFalse(
+            Expense.objects.filter(title="Zero Expense").exists()
+        )
+
+    # بررسی رد شدن مبلغ صفر هنگام ویرایش هزینه از طریق API
+    def test_zero_amount_is_rejected_on_update(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.patch(
+            reverse("expense-detail", args=[self.expense.id]),
+            {"amount": "0.00"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.expense.refresh_from_db()
+
+        self.assertEqual(
+            self.expense.amount,
+            Decimal("2500000.00"),
+        )
 
     # بررسی الزامی بودن عنوان هزینه
     def test_title_is_required(self):

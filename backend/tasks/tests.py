@@ -97,6 +97,48 @@ class TaskModelTests(TestCase):
             ).exists()
         )
 
+    # بررسی حفظ وظیفه پس از حذف کاربر مسئول آن
+    def test_task_is_preserved_when_assignee_is_deleted(self):
+        assignee = User.objects.create_user(
+            username="task_assignee",
+            password="TestPass123!",
+            role=User.Role.HOUSEKEEPING,
+        )
+
+        task = Task.objects.create(
+            title="Preserved task",
+            created_by=self.manager,
+            assigned_to=assignee,
+        )
+
+        task_id = task.pk
+        assignee.delete()
+
+        task.refresh_from_db()
+
+        self.assertTrue(
+            Task.objects.filter(pk=task_id).exists()
+        )
+        self.assertIsNone(task.assigned_to_id)
+        self.assertEqual(task.title, "Preserved task")
+
+    # بررسی حفظ وظیفه پس از حذف کاربری که آن را ایجاد کرده است
+    def test_task_is_preserved_when_creator_is_deleted(self):
+        task = Task.objects.create(
+            title="Creator deleted task",
+            created_by=self.manager,
+        )
+
+        task_id = task.pk
+        self.manager.delete()
+
+        task.refresh_from_db()
+
+        self.assertTrue(
+            Task.objects.filter(pk=task_id).exists()
+        )
+        self.assertIsNone(task.created_by_id)
+        self.assertEqual(task.title, "Creator deleted task")
 
 class TaskAPITests(TestCase):
 

@@ -23,6 +23,8 @@ from rooms.models import Room
 from rooms.qr import create_room_qr_token
 from tasks.models import Task
 from users.models import MaintenanceSkill, User
+from datetime import date, timedelta
+from reservations.models import Reservation
 
 class ReviewModelTests(TestCase):
     def setUp(self):
@@ -186,28 +188,35 @@ class ReviewModelTests(TestCase):
         review.refresh_from_db()
         self.assertEqual(review.room_id, room_id)
 
-    # بررسی بازگشت ذخیره Review در صورت شکست ایجاد رویداد Timeline
-    @patch("reviews.models.create_timeline_event")
-    def test_review_creation_rolls_back_if_timeline_event_fails(
-        self,
-        mock_create_timeline_event,
-    ):
-        mock_create_timeline_event.side_effect = Exception(
-            "Timeline failure"
+    # بررسی حفظ نظر مهمان پس از حذف رزرو و قطع ارتباط آن با رزرو
+    def test_review_is_preserved_when_reservation_is_deleted(self):
+        reservation = Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=date.today(),
+            check_out=date.today() + timedelta(days=2),
+            number_of_guests=1,
         )
 
-        initial_count = Review.objects.count()
+        review = Review.objects.create(
+            guest=self.guest,
+            reservation=reservation,
+            room=self.room,
+            rating=5,
+            comment="Excellent stay",
+        )
 
-        with self.assertRaises(Exception):
-            Review.objects.create(
-                guest=self.guest,
-                reservation=self.reservation,
-                room=self.room,
-                rating=5,
-                comment="Excellent stay",
-            )
+        review_id = review.id
+        reservation.delete()
 
-        self.assertEqual(Review.objects.count(), initial_count)
+        review.refresh_from_db()
+
+        self.assertTrue(
+            Review.objects.filter(id=review_id).exists()
+        )
+        self.assertIsNone(review.reservation_id)
+        self.assertEqual(review.guest_id, self.guest.id)
+        self.assertEqual(review.room_id, self.room.id)
 
     # بررسی بازگشت ذخیره Review در صورت شکست ایجاد رویداد Timeline
     @patch("reviews.models.create_timeline_event")

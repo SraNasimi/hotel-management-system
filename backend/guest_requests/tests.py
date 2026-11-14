@@ -1171,6 +1171,49 @@ class PublicGuestRequestAPITests(APITestCase):
             status.HTTP_403_FORBIDDEN,
         )
 
+    # تست رد ثبت درخواست عمومی با QR قبلی پس از غیرفعال‌سازی اتاق
+    def test_request_with_old_qr_token_for_inactive_room_is_rejected(self):
+        self.room.is_active = False
+        self.room.save()
+
+        response = self.client.post(
+            self.submit_url,
+            self.payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertFalse(
+            GuestRequest.objects.filter(room=self.room).exists()
+        )
+
+    # تست رد ثبت درخواست عمومی حتی با توکن جدید برای اتاق غیرفعال
+    def test_request_with_new_qr_token_for_inactive_room_is_rejected(self):
+        self.room.is_active = False
+        self.room.save()
+
+        payload = {
+            **self.payload,
+            "qr_token": create_room_qr_token(self.room),
+        }
+
+        response = self.client.post(
+            self.submit_url,
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertFalse(
+            GuestRequest.objects.filter(room=self.room).exists()
+        )
+
     # تست رد درخواست برای اتاق ناموجود
     def test_request_for_nonexistent_room_is_rejected(self):
         payload = {

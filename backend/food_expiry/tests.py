@@ -683,7 +683,7 @@ class FoodExpiryAPITests(TestCase):
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal("8.00"))
 
-        # بررسی ارسال اعلان کمبود موجودی پس از گردش خروج
+    # بررسی ارسال اعلان کمبود موجودی پس از گردش خروج
     def test_stock_out_creates_low_stock_notifications(self):
         self.client.force_authenticate(user=self.manager)
 
@@ -710,6 +710,67 @@ class FoodExpiryAPITests(TestCase):
                     title="Low Food Stock Alert",
                     notification_type=Notification.NotificationType.LOW_STOCK,
                 ).exists()
+            )
+
+    # بررسی جلوگیری از ایجاد اعلان تکراری وقتی موجودی از قبل کم است
+    def test_stock_out_does_not_duplicate_low_stock_notifications(self):
+        self.client.force_authenticate(user=self.manager)
+
+        for quantity in ["8.00", "1.00"]:
+            response = self.client.post(
+                self.movement_url,
+                {
+                    "stock": self.stock.id,
+                    "movement_type": "OUT",
+                    "quantity": quantity,
+                },
+                format="json",
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        for user in [self.manager, self.inventory]:
+            self.assertEqual(
+                Notification.objects.filter(
+                    recipient=user,
+                    title="Low Food Stock Alert",
+                    notification_type=Notification.NotificationType.LOW_STOCK,
+                ).count(),
+                1,
+            )
+
+    # بررسی ایجاد اعلان جدید پس از افزایش موجودی و عبور دوباره به وضعیت کمبود
+    def test_low_stock_notification_is_created_after_replenishment_and_new_stock_out(self):
+        self.client.force_authenticate(user=self.manager)
+
+        movements = [
+            ("OUT", "8.00"),
+            ("IN", "10.00"),
+            ("OUT", "10.00"),
+        ]
+
+        for movement_type, quantity in movements:
+            response = self.client.post(
+                self.movement_url,
+                {
+                    "stock": self.stock.id,
+                    "movement_type": movement_type,
+                    "quantity": quantity,
+                },
+                format="json",
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, Decimal("2.00"))
+
+        for user in [self.manager, self.inventory]:
+            self.assertEqual(
+                Notification.objects.filter(
+                    recipient=user,
+                    title="Low Food Stock Alert",
+                    notification_type=Notification.NotificationType.LOW_STOCK,
+                ).count(),
+                2,
             )
 
     # بررسی رد خروج بیشتر از موجودی از طریق API
@@ -824,7 +885,7 @@ class FoodExpiryAPITests(TestCase):
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal("10.00"))
 
-        # بررسی حفظ سوابق گردش انبار هنگام حذف محموله دارای گردش
+    # بررسی حفظ سوابق گردش انبار هنگام حذف محموله دارای گردش
     def test_food_stock_with_movements_cannot_be_deleted(self):
         FoodStockMovement.objects.create(
             stock=self.stock,
@@ -849,6 +910,24 @@ class FoodExpiryAPITests(TestCase):
         self.assertEqual(
             FoodStockMovement.objects.filter(stock=self.stock).count(),
             1,
+        )
+
+    # بررسی امکان حذف محموله‌ای که هیچ سابقه گردش انبار ندارد
+    def test_food_stock_without_movements_can_be_deleted(self):
+        self.client.force_authenticate(user=self.manager)
+
+        stock_id = self.stock.id
+
+        response = self.client.delete(
+            reverse("food-stock-detail", args=[stock_id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(
+            FoodStock.objects.filter(id=stock_id).exists()
+        )
+        self.assertFalse(
+            FoodStockMovement.objects.filter(stock_id=stock_id).exists()
         )
 
 class FoodStockMovementConcurrencyTests(TransactionTestCase):

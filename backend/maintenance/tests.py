@@ -734,3 +734,43 @@ class MaintenanceTicketAPITests(TestCase):
             title="Reporter Test"
         )
         self.assertEqual(ticket.reported_by, self.manager)
+
+    # بررسی امکان شروع تیکت موجود پس از غیرفعال‌شدن اتاق
+    def test_assigned_employee_can_start_ticket_for_inactive_room(self):
+        self.room.is_active = False
+        self.room.save()
+
+        self.client.force_authenticate(user=self.tech)
+        response = self.client.post(
+            reverse("maintenance-start", args=[self.ticket.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.ticket.refresh_from_db()
+        self.assertEqual(
+            self.ticket.status,
+            MaintenanceTicket.Status.IN_PROGRESS,
+        )
+
+    # بررسی امکان حل تیکت موجود پس از غیرفعال‌شدن اتاق
+    def test_assigned_employee_can_resolve_ticket_for_inactive_room(self):
+        self.ticket.status = MaintenanceTicket.Status.IN_PROGRESS
+        self.ticket.save()
+
+        self.room.is_active = False
+        self.room.save()
+
+        self.client.force_authenticate(user=self.tech)
+        response = self.client.post(
+            reverse("maintenance-resolve", args=[self.ticket.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.ticket.refresh_from_db()
+        self.assertEqual(
+            self.ticket.status,
+            MaintenanceTicket.Status.RESOLVED,
+        )
+        self.assertIsNotNone(self.ticket.resolved_at)

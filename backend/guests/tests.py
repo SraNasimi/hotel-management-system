@@ -8,6 +8,10 @@ from guest_requests.models import GuestRequest
 from guests.models import Guest
 from rooms.models import Room
 from users.models import User
+from datetime import date, timedelta
+
+from reservations.models import Reservation
+from reviews.models import Review
 
 class GuestAPITests(APITestCase):
 
@@ -430,7 +434,70 @@ class GuestAPITests(APITestCase):
             Guest.objects.filter(pk=self.guest.pk).exists()
         )
 
-        # بررسی ممنوعیت مشاهده جزئیات مهمان توسط کاربر احراز هویت‌نشده
+    # بررسی جلوگیری از حذف مهمان دارای رزرو از طریق API
+    def test_manager_cannot_delete_guest_with_reservation(self):
+        room = Room.objects.create(
+            number="803",
+            floor=8,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=500000,
+        )
+
+        today = date.today()
+
+        Reservation.objects.create(
+            guest=self.guest,
+            room=room,
+            check_in=today + timedelta(days=1),
+            check_out=today + timedelta(days=3),
+            number_of_guests=1,
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        self.assertTrue(
+            Guest.objects.filter(pk=self.guest.pk).exists()
+        )
+
+    # بررسی جلوگیری از حذف مهمان دارای نظر ثبت‌شده از طریق API
+    def test_manager_cannot_delete_guest_with_review(self):
+        room = Room.objects.create(
+            number="804",
+            floor=8,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=500000,
+        )
+
+        Review.objects.create(
+            guest=self.guest,
+            room=room,
+            rating=5,
+            comment="Great stay",
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        self.assertTrue(
+            Guest.objects.filter(pk=self.guest.pk).exists()
+        )
+
+    # بررسی ممنوعیت مشاهده جزئیات مهمان توسط کاربر احراز هویت‌نشده
     def test_unauthenticated_user_cannot_retrieve_guest(self):
         response = self.client.get(self.detail_url)
 
