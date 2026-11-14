@@ -232,6 +232,31 @@ class AssetModelTests(TestCase):
         with self.assertRaises(ProtectedError):
             self.asset.delete()
 
+    # بررسی حفظ سوابق سرویس پس از حذف برنامه نگهداری پیشگیرانه
+    def test_service_record_is_preserved_when_plan_is_deleted(self):
+        plan = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Monthly maintenance",
+            interval_days=30,
+            next_due_date=timezone.localdate() + timedelta(days=30),
+        )
+
+        record = PreventiveMaintenanceRecord.objects.create(
+            plan=plan,
+            asset=self.asset,
+            serviced_on=timezone.localdate(),
+        )
+
+        record_id = record.id
+        plan.delete()
+
+        record.refresh_from_db()
+
+        self.assertTrue(
+            PreventiveMaintenanceRecord.objects.filter(id=record_id).exists()
+        )
+        self.assertIsNone(record.plan_id)
+        self.assertEqual(record.asset_id, self.asset.id)
 
 class AssetAPITests(TestCase):
     def setUp(self):
