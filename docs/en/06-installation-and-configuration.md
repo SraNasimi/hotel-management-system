@@ -18,7 +18,7 @@ The following tools are required to run the project:
 | psycopg | 3.3.6 |
 | Git | 2.51.2.windows.1 in the reported development environment |
 
-Exact Python dependency versions are specified in `requirements.txt`. Main JavaScript dependency versions are specified in `package.json` and `package-lock.json`.
+Exact Python dependency versions are specified in `requirements.txt`. JavaScript dependency versions are specified in `package.json` and `package-lock.json`.
 
 ### Required Tools
 
@@ -108,10 +108,12 @@ Variable descriptions:
 | Variable | Description |
 |---|---|
 | `SECRET_KEY` | Django secret key; it must be a confidential, randomly generated value. |
+| `DB_PASSWORD` | PostgreSQL user password; required by the current backend configuration. |
 | `DEBUG` | Enables or disables Debug mode. The application's default setting is `False`; the development sample file sets it to `True`. |
-| `DB_PASSWORD` | PostgreSQL user password |
 | `ALLOWED_HOSTS` | List of permitted Django hosts |
 | `CORS_ALLOWED_ORIGINS` | List of permitted Cross-Origin request origins |
+
+Both `SECRET_KEY` and `DB_PASSWORD` must be configured. If either variable is missing, Django raises an error while loading its settings.
 
 Replace `SECRET_KEY` with a secure, randomly generated value. Do not use the sample value in a real environment.
 
@@ -124,7 +126,9 @@ SESSION_COOKIE_SECURE=False
 CSRF_COOKIE_SECURE=False
 ```
 
-These values are intended for local development. Production values must be configured according to the HTTPS setup, deployment architecture, and server security policy.
+These variables are not included in the current `.env.example` file, but the Django settings can read them from the environment. The values shown above are examples for local development and can be added to `.env` when needed.
+
+In production mode (`DEBUG=False`), the current backend configuration requires `ALLOWED_HOSTS` to be configured. It also requires `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, and `CSRF_COOKIE_SECURE` to be enabled. `SECURE_HSTS_SECONDS` is configurable, but it is not currently enforced as a mandatory production setting.
 
 **Security note:** The `.env` file contains environment-specific and potentially confidential values and must not be committed to the Git repository. The `.env.example` file is intended only to provide the configuration structure and sample values; it must not contain real passwords or secrets.
 
@@ -167,7 +171,7 @@ If successful, the required database tables are created or updated.
 
 ### Step 7: Create an Administrator Account
 
-To create the initial administrator account, run:
+To create the initial Django administrator account, run:
 
 ```powershell
 python manage.py createsuperuser
@@ -235,9 +239,11 @@ NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api
 
 This variable specifies the backend API base URL used by the frontend.
 
-If this variable is not configured, the `getApiBaseUrl()` function uses the current browser protocol and hostname and assigns port 8000 to the backend URL.
+The current implementation of `getApiBaseUrl()` behaves as follows:
 
-In a Server-Side environment, the function throws an error if `NEXT_PUBLIC_API_URL` is not configured.
+- If `NEXT_PUBLIC_API_URL` is configured, its value is used after removing trailing slashes.
+- If the variable is not configured and the function runs in the browser, the current page protocol and hostname are used with port `8000` to construct the backend API URL.
+- If the variable is not configured and the function runs in a Server-Side environment, an error is thrown instructing the developer to configure `NEXT_PUBLIC_API_URL` in `frontend/.env.local`.
 
 **Security note:** Variables prefixed with `NEXT_PUBLIC_` may be visible in browser-side code. Therefore, passwords, private keys, and other confidential information must never be stored in them.
 
@@ -317,6 +323,8 @@ After both applications start successfully:
 
 For communication between the two applications to work correctly, the backend CORS configuration must allow the frontend origin.
 
+In development mode, if `CORS_ALLOWED_ORIGINS` is not configured, the two local origins `http://localhost:3000` and `http://127.0.0.1:3000` are allowed by default. In production mode, the default origin list is empty, so trusted frontend origins must be explicitly configured.
+
 ## 6.5. Important Production Environment Settings
 
 The current sample project settings are suitable for local development and must be reviewed before public deployment.
@@ -326,9 +334,9 @@ The main configurable environment variables include:
 | Variable | Purpose |
 |---|---|
 | `SECRET_KEY` | Django secret key |
+| `DB_PASSWORD` | Database password |
 | `DEBUG` | Debug mode |
 | `ALLOWED_HOSTS` | Permitted domains and hosts |
-| `DB_PASSWORD` | Database password |
 | `CORS_ALLOWED_ORIGINS` | Permitted frontend origins |
 | `SECURE_SSL_REDIRECT` | Redirect HTTP requests to HTTPS |
 | `SECURE_HSTS_SECONDS` | Configure HSTS duration |
@@ -342,6 +350,8 @@ The following items must be reviewed before public deployment:
 - Generate and securely store `SECRET_KEY`.
 - Configure `ALLOWED_HOSTS` according to the actual deployment domain.
 - Restrict `CORS_ALLOWED_ORIGINS` to trusted origins.
+- Enable `SECURE_SSL_REDIRECT`.
+- Enable `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE`.
 - Configure HTTPS and related security settings.
 - Store the database password securely.
 - Back up the PostgreSQL database.
@@ -349,7 +359,7 @@ The following items must be reviewed before public deployment:
 - Review database and temporary files before distribution.
 - Review secure cookie and HTTPS redirect settings according to the deployment architecture.
 
-**Important note about HTTPS and HSTS:** Enable `SECURE_SSL_REDIRECT`, configure `SECURE_HSTS_SECONDS`, and enable secure cookies only after confirming that HTTPS and the server configuration work correctly. Enabling HSTS without a reliable HTTPS setup may affect browser access to the domain.
+**Important note about HTTPS and HSTS:** Enable `SECURE_SSL_REDIRECT` and secure cookies only after confirming that HTTPS and the server configuration work correctly. Configure HSTS according to the reliability of the HTTPS setup and the domain policy. Browsers may restrict subsequent HTTP access to a domain based on its HSTS policy.
 
 ## 6.6. Installation and Configuration Verification
 
@@ -385,9 +395,9 @@ To ensure that the installation procedure is reproducible, the following tasks m
 
 ---
 
-**Document version:** 1.3
+**Document version:** 1.4
 
-**Last updated:** 2026-11-06
+**Last updated:** 2026-11-15
 
 **Document type:** Installation and Configuration
 

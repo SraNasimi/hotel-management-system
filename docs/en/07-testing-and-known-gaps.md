@@ -8,22 +8,68 @@ It distinguishes between implemented features, tested behavior, resolved defects
 
 ## 7.2. Current Testing Status
 
-Based on the recorded project test results and the reviewed source-code version, the current status is as follows:
+Based on the final project validation performed on 2026-11-15, the status is as follows:
 
 | ID | Area | Result | Description |
 |---|---|---|---|
-| QA-01 | Backend automated tests | Passed | The backend automated test suite completed successfully with 774 passing tests (OK). |
+| QA-01 | Backend automated tests | Passed | The complete backend test suite, containing 949 tests, ran successfully. |
 | QA-02 | Django system check | Passed | `python manage.py check` completed without reporting issues. |
-| QA-03 | Frontend production build | Passed | `npm run build` completed successfully. |
+| QA-03 | Frontend production build | Passed | `npm run build` completed successfully and generated all 23 application routes. |
 | QA-04 | Manual authentication testing | Passed | Invalid login, token refresh, logout, token removal, and post-logout navigation scenarios were tested successfully. |
 | QA-05 | Frontend automated tests | Not confirmed | A separate frontend automated-test script was not confirmed in the reviewed version. |
-| QA-06 | Backend security and role-permission review | Performed | A security audit covering 17 backend modules was completed. Deployment-specific security settings still require review for the target server. |
+| QA-06 | Backend security and role-permission review | Performed | A security and permission review covering 17 backend modules was completed. Deployment-specific security settings still require review for the target server. |
+| QA-07 | Database migration checks | Passed | Model changes and unapplied migrations were checked without errors. |
+| QA-08 | Deployment security configuration | Requires completion | `python manage.py check --deploy` reported five warnings related to production settings. |
+
+### Backend Automated Test Execution Details
+
+Command:
+
+`python manage.py test`
+
+Result:
+
+- Number of tests: 949
+- Execution time: 1355.209 seconds
+- Final result: `OK`
+- The test database was successfully destroyed after execution.
+
+This result refers to the backend automated test suite only. It must not be presented as the total number of tests for the entire project or as the number of frontend tests.
+
+### Database Migration Check Details
+
+The following commands were executed:
+
+`python manage.py makemigrations --check --dry-run`
+
+Result:
+
+`No changes detected`
+
+`python manage.py migrate --check`
+
+The command completed without reporting an error or unapplied migration.
+
+These results indicate that, at the time of validation, no model changes requiring a new migration were detected and no unapplied migrations were reported.
+
+### Frontend Production Build Details
+
+Command:
+
+`npm run build`
+
+Results:
+
+- Project compilation completed successfully.
+- TypeScript checks passed.
+- All 23 application routes were generated successfully.
+- Dynamic routes such as `/guest/room/[roomId]` and `/rooms/[id]` were also recognized.
+
+A successful build confirms that the frontend can be compiled for production. It does not independently verify the correct behavior of every page or user workflow.
 
 ### Interpretation of Testing Results
 
 Successful automated tests indicate that the covered scenarios passed at the time of execution. However, they do not guarantee that every possible defect has been identified or that the system has been fully validated for production use.
-
-A successful production build confirms that the frontend can be compiled for production. It does not independently verify the correct behavior of every page or user workflow.
 
 Manual authentication tests cover only the specific scenarios listed in Section 7.3.1 and should not be interpreted as confirmation that every system workflow has been tested.
 
@@ -47,7 +93,7 @@ Items in this section are divided into three categories.
 | AUTH-04 | Remove tokens during logout | Passed; both `access_token` and `refresh_token` were removed. |
 | AUTH-05 | Access the Dashboard URL directly after logout | Passed; the user was redirected to the Login page. |
 
-These results confirm that the authentication and post-logout navigation flows behaved as expected in the tested scenarios.
+These results indicate that the authentication and post-logout navigation flows behaved as expected in the tested scenarios.
 
 ### 7.3.2. Implemented Features Requiring Additional Test Evidence
 
@@ -80,7 +126,7 @@ The purchasing interface groups requests according to their status:
 | Active | `PENDING` and `APPROVED` |
 | History | `COMPLETED` and `REJECTED` |
 
-Moving a request to the History section does not mean deleting its database record. Request information must remain available for historical review and tracking.
+Moving a request to the History section does not mean deleting its database record. Request information remains available for historical review and tracking.
 
 This grouping was identified in the reviewed frontend implementation. Practical test results and evidence of historical record retention should still be documented as part of quality assurance.
 
@@ -88,9 +134,15 @@ This grouping was identified in the reviewed frontend implementation. Practical 
 
 | ID | Feature | Status | Description |
 |---|---|---|---|
-| DEF-01 | Reactivation of deactivated employee accounts | Deferred | Reactivating a deactivated employee account and issuing a new activation code are outside the current development scope. |
+| DEF-01 | Reissuing employee account activation codes | Deferred | Reissuing an activation code for employees who have not yet activated their accounts is outside the current development scope. Initial account activation and activation or deactivation of employees who already have accounts are implemented. |
 
 This item is not classified as a critical defect. It has intentionally been postponed to a later development stage.
+
+### Employee Status Management
+
+A manager can change an employee's active or inactive status. If the employee has an associated user account, the account status is updated at the same time as the employee profile status.
+
+Initial account activation is performed through an activation code. However, reissuing an activation code for accounts that have not yet been activated is not implemented within the current project scope.
 
 ## 7.4. System Test Scenarios
 
@@ -154,6 +206,8 @@ The following scenarios are intended to evaluate the main functional areas of th
 - Start and complete tasks using authorized roles.
 - Verify that employees can access tasks related to their responsibilities.
 - Verify that completed task records are retained.
+- Verify employee status changes and synchronization with associated user accounts.
+- Verify the restriction on reissuing activation codes.
 
 ### G. Guest Requests and QR Code
 
@@ -203,37 +257,63 @@ Use one of the following statuses:
 
 ## 7.6. Remaining Checks Before Final Delivery
 
-Before final project delivery and defense, the following activities should be completed:
+The final backend automated tests, Django system check, migration checks, and frontend production build were successfully completed on 2026-11-15.
 
-1. Perform end-to-end testing of the guest QR Code workflow.
+However, the following activities remain before final project delivery and defense:
+
+1. Perform end-to-end testing of the guest QR Code workflow and record the actual results.
 2. Record practical test evidence for Active and History grouping in the purchasing module.
 3. Complete the documentation of role-based access test evidence.
 4. Execute additional tests for the main system workflows and record actual results.
-5. Review security settings for the target deployment environment.
+5. Review and complete security settings for the target deployment environment.
 6. Clean up unnecessary code and review the final project structure.
 7. Complete the README, technical documentation, and user guide.
 8. Prepare screenshots and test evidence required for the final report and project defense.
 
-**Deployment configuration note:** Some warnings from `python manage.py check --deploy` in the local development environment are expected because `DEBUG` is enabled and HTTPS-specific settings and secure-cookie options are not configured for local development. These settings must be configured for the actual deployment environment after HTTPS has been validated. A successful local check does not constitute production security approval.
+### Deployment Security Check Status
+
+The following command was executed:
+
+`python manage.py check --deploy`
+
+It reported five warnings:
+
+| Warning ID | Issue | Required Action |
+|---|---|---|
+| security.W004 | `SECURE_HSTS_SECONDS` is not configured | Configure HSTS after confirming that HTTPS is fully operational. |
+| security.W008 | `SECURE_SSL_REDIRECT` is not enabled | Enforce HTTPS through Django or the reverse-proxy infrastructure. |
+| security.W012 | `SESSION_COOKIE_SECURE` is not enabled | Configure session cookies to be sent only over HTTPS. |
+| security.W016 | `CSRF_COOKIE_SECURE` is not enabled | Configure CSRF cookies to be sent only over HTTPS. |
+| security.W018 | `DEBUG` is enabled | Set `DEBUG=False` in the production environment. |
+
+These warnings indicate that production-specific security settings have not yet been completed. In a local development environment, enabling HTTPS-related settings without preparing the corresponding infrastructure may interrupt access to the application.
+
+Therefore, these settings must be applied when preparing the actual deployment environment, after validating the SSL certificate and server configuration, and then checked again.
+
+A successful `python manage.py check` in the development environment does not constitute production security approval.
 
 ## 7.7. Conclusion
 
-The current system includes a backend automated test suite that completed successfully with 774 passing tests. The Django system check and frontend production build were also completed successfully.
+During the final technical validation performed on 2026-11-15, the complete backend automated test suite, containing 949 tests, ran successfully. The full test execution took 1355.209 seconds and ended with the result `OK`.
+
+The `python manage.py check` command completed without reporting issues. Migration checks were also successful, with no unrecorded model changes or unapplied migrations reported.
+
+The frontend production build completed successfully using `npm run build`, and all 23 application routes were generated.
 
 The previous logout and browser navigation issue has been resolved, and five manual authentication scenarios have passed.
 
 The guest QR Code workflow and purchasing status grouping have also been implemented in the current version. However, additional test evidence for these workflows is still required.
 
-The backend module security audit has been completed, while deployment-specific security settings must still be reviewed according to the target infrastructure.
+The backend module security and permission review has been completed, but `check --deploy` reported five warnings related to production deployment settings. These items must be addressed and checked again before deploying the application to a production environment.
 
-Reactivation of deactivated employee accounts has intentionally been postponed to a later development stage.
+Initial employee account activation and active/inactive status management for employees with existing accounts have been implemented. Reissuing activation codes remains deferred to a later development stage.
 
-Therefore, compared with the previous documentation version, the project has progressed considerably. The remaining work primarily involves completing test evidence, reviewing the deployment environment, and preparing the final documentation.
+Therefore, the main automated project validation checks have been completed successfully. The remaining work primarily involves completing manual tests and their evidence, preparing the deployment environment, and finalizing the documentation.
 
-**Document status:** Updated testing and remaining-work report
+**Document status:** Updated based on final validation results
 
-**Version:** 1.3
+**Version:** 1.5
 
-**Last updated:** 2026-11-05
+**Last updated:** 2026-11-15
 
 **Note:** This document must be updated after each testing cycle or software correction to reflect actual results.

@@ -86,10 +86,10 @@ The main areas available to this role include:
 3. **Guests:** View and manage guest records.
 4. **Reservations:** Create, view, and manage reservations.
 5. **Housekeeping:** Supervise housekeeping activities.
-6. **Maintenance:** View and manage maintenance activities and tickets.
-7. **Assets:** Manage hotel assets.
-8. **Inventory:** Manage inventory items and stock quantities.
-9. **Food Inventory:** Manage food stock and expiry information.
+6. **Guest Requests:** View and handle guest requests.
+7. **Maintenance:** View and manage maintenance activities and tickets.
+8. **Assets:** Manage hotel assets.
+9. **Inventory:** Manage inventory items, stock quantities, food inventory, and expiry information.
 10. **Purchasing:** Review and manage purchase requests.
 11. **Expenses:** Record and review expenses.
 12. **Employees:** Manage employee information.
@@ -326,15 +326,14 @@ The following screenshots should be captured from the running application to tur
 | IMG-05 | Reservations Page | Reservation list and form |
 | IMG-06 | Housekeeping Page | Assigned tasks and related requests |
 | IMG-07 | Maintenance Page | Ticket list and permitted actions |
-| IMG-08 | Inventory Page | Inventory items and stock |
-| IMG-09 | Food Inventory Page | Food stock and expiry information |
-| IMG-10 | Purchasing Page | Active and History sections |
-| IMG-11 | Notifications Page | Notification list |
-| IMG-12 | Error Modal | Example of a global error message |
-| IMG-13 | Room QR Code | Example room-specific QR Code using test data |
-| IMG-14 | Guest Interface | Service request submission page |
-| IMG-15 | Request Tracking | Tracking code and request status |
-| IMG-16 | Guest Review | Review submission form in the guest interface |
+| IMG-08 | Inventory Page | Inventory items, stock, and food expiry information |
+| IMG-09 | Purchasing Page | Active and History sections |
+| IMG-10 | Notifications Page | Notification list |
+| IMG-11 | Error Modal | Example of a global error message |
+| IMG-12 | Room QR Code | Example room-specific QR Code using test data |
+| IMG-13 | Guest Interface | Service request submission page |
+| IMG-14 | Request Tracking | Tracking code and request status |
+| IMG-15 | Guest Review | Review submission form in the guest interface |
 
 Screenshots must be captured from the actual application. Use test data and do not expose real personal or confidential information.
 
@@ -361,6 +360,6 @@ After adding actual screenshots, documenting exact operational steps, and comple
 
 **Document status:** User guide draft; screenshots and manual test evidence remain outstanding.
 
-**Version:** 1.1
+**Version:** 1.2
 
-**Last updated:** 2026-11-06
+**Last updated:** 2026-11-15

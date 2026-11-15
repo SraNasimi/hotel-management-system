@@ -24,7 +24,7 @@ This document presents the proposed structure of the final bachelor’s project 
 6. Project methodology
 7. Organization of the report
 
-This chapter should explain the problem addressed by the system, the project objectives, and the scope of the current version.
+This chapter should explain the problem addressed by the system, the project objectives, and the scope of the implemented version.
 
 ## 9.3 Chapter 2: Theoretical Background and Technologies
 
@@ -115,14 +115,20 @@ All descriptions must reflect the actual source code and verified application be
 8. Testing limitations and unverified areas
 9. Chapter summary
 
-The currently documented testing evidence includes:
+### Available Testing Evidence
 
-- Backend automated test suite: **774 tests passed**
-- Django system check using `python manage.py check`: no issues reported
-- Frontend production build using `npm run build`: successful
-- Authentication and session-management manual tests: the documented scenarios passed
-- Backend security review: 17 modules reviewed
-- Deployment configuration: must be reviewed against the target server, HTTPS, and production environment settings
+Based on the final test execution and reviews performed in the development environment, the confirmed project evidence includes:
+
+- **Backend automated tests:** The latest complete backend test run passed all 949 tests. The recorded execution time was 1355.209 seconds, and the final result was `OK`.
+- **Django system check:** `python manage.py check` completed without reporting any issues.
+- **Migration change check:** `python manage.py makemigrations --check --dry-run` returned `No changes detected`.
+- **Unapplied migration check:** `python manage.py migrate --check` completed without errors.
+- **Frontend production build:** `npm run build` completed successfully. Compilation and TypeScript checks passed, and 23 application routes were generated.
+- **Authentication and session-management manual tests:** The previously documented scenarios passed.
+- **Backend security review:** A review of permissions and security-related implementation across 17 backend modules was completed.
+- **Deployment configuration review:** `python manage.py check --deploy` reported five warnings related to production environment settings. These must be reviewed and configured appropriately before actual deployment.
+
+### Manual Authentication Test Scenarios
 
 The documented manual authentication tests include:
 
@@ -132,9 +138,33 @@ The documented manual authentication tests include:
 - Removal of both access and refresh tokens after logout
 - Redirection to the login page when directly accessing the dashboard after logout
 
+### Deployment Configuration Warnings
+
+The `python manage.py check --deploy` command reported the following five warnings:
+
+| Warning code | Description |
+|---|---|
+| `security.W004` | `SECURE_HSTS_SECONDS` is not configured |
+| `security.W008` | `SECURE_SSL_REDIRECT` is not enabled |
+| `security.W012` | `SESSION_COOKIE_SECURE` is not enabled |
+| `security.W016` | `CSRF_COOKIE_SECURE` is not enabled |
+| `security.W018` | `DEBUG=True` |
+
+These warnings concern production security settings. Before actual deployment, HTTPS and the target server and proxy configuration must be established. HSTS, HTTPS redirection, secure cookies, and disabling DEBUG must then be configured appropriately for the final environment. Local development settings should not be changed without first considering the deployment requirements.
+
+### Remaining Testing Activities
+
 The guest QR Code workflow and the Active/History categorization in the Purchasing module have been implemented. However, end-to-end manual test evidence for these workflows must still be recorded before final delivery.
 
-**Testing limitation:** Successful automated tests and completed reviews do not, by themselves, verify every manual workflow, every security requirement, or system behavior in the actual deployment environment. Deployment-related security settings must be reviewed according to the target environment. Local development warnings should not be silenced through unnecessary configuration changes without considering the production server requirements.
+The following activities also remain necessary to complete the evaluation and prepare the final delivery:
+
+- Recording end-to-end manual test evidence for the guest QR Code workflow, including service requests and review submission
+- Recording test evidence for the Active and History sections in Purchasing
+- Completing the review and recording evidence of role-based access behavior in important workflows
+- Reviewing and completing security settings for the final deployment environment
+- Preparing the final architecture, database, and UML diagrams and adding actual application screenshots to the report
+
+**Testing limitations:** Passing the 949 backend automated tests and completing the documented reviews do not, by themselves, verify every manual workflow, every security requirement, or system behavior in the actual deployment environment. An independent frontend automated test suite has not been confirmed in the available evidence. Deployment-related security warnings must also be reviewed according to the target environment.
 
 Testing results must be presented with their environment, methodology, and supporting evidence. Tests that have not been executed must not be reported as successful.
 
@@ -151,9 +181,11 @@ Depending on the final project status, the following items may be discussed:
 
 - Completing end-to-end testing of the room-specific guest QR Code workflow for service requests and reviews, and recording the supporting evidence
 - Completing the review and recording test evidence for the Active and History categorization in the Purchasing module
-- Reviewing and implementing employee account reactivation, if approved for a future version
+- Reviewing and implementing a process for reissuing activation codes to employees who have not yet activated their accounts
 - Completing security configuration for the final deployment environment
 - Extending reporting, data analysis, and user-experience capabilities, if required and within the project scope
+
+Initial employee account activation through an activation code, as well as activation and deactivation of employees who already have linked accounts, are implemented. Reissuing activation codes for employees who have not yet activated their accounts is not currently supported.
 
 Features implemented in the current version must not be described as unimplemented. Conversely, features whose development or testing is not complete must not be reported as verified functionality.
 
@@ -188,10 +220,10 @@ Features implemented in the current version must not be described as unimplement
 - Use consistent formatting for numbers, dates, measurement units, and monetary values.
 - Use consistent names for technologies, modules, and user roles across all chapters.
 - Do not include passwords, secret keys, confidential information, or real personal data in the report or screenshots.
-- Prepare the final report after testing, documentation review, and completion of the final diagrams.
+- Prepare the final report after the remaining manual tests, documentation review, and final diagrams are completed.
 
 **Document status:** Proposed structure of the final bachelor’s project report. Detailed chapter content, diagrams, references, and appendices will be completed in later stages.
 
-**Document version:** 1.1
+**Document version:** 1.3
 
-**Last updated:** 2026-11-05
+**Last updated:** 2026-11-15

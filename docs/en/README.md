@@ -27,11 +27,33 @@ To become familiar with the project, the following reading order is recommended:
 5. Read the testing status and known gaps.
 6. Finally, refer to the user guide outline and final report outline.
 
-## Documentation Status
+## Documentation Status and Validation
 
-The documentation has been prepared based on the project's structure and implemented features and updated using the results of technical reviews and completed tests.
+The Persian and English project documentation has been reviewed and aligned with the current source-code structure, implemented features, business rules, and technical verification results.
 
-Before final submission, the documents should still be checked against the latest source code and actual application behavior. Manual test evidence for some workflows also needs to be completed and recorded.
+The final technical validation in the development environment produced the following results:
+
+- **Backend tests:** All 949 tests passed in 1355.209 seconds.
+- **Django system check:** `python manage.py check` completed with no issues.
+- **Migration consistency:** `python manage.py makemigrations --check --dry-run` reported `No changes detected`.
+- **Unapplied migrations:** `python manage.py migrate --check` completed without errors.
+- **Frontend production build:** Completed successfully; TypeScript checks passed and 23 routes were generated.
+- **Security and permissions review:** All 17 backend modules were reviewed.
+- **Manual authentication tests:** The main login, logout, and session-management scenarios were tested successfully.
+
+Despite the successful automated checks, end-to-end manual test evidence for some workflows still needs to be completed and recorded. These include the guest QR Code workflow, the Active and History sections of the Purchasing module, and role-based access scenarios.
+
+### Deployment Configuration Status
+
+Running `python manage.py check --deploy` reported five warnings related to the current development configuration:
+
+- `security.W004`: `SECURE_HSTS_SECONDS` is not configured.
+- `security.W008`: `SECURE_SSL_REDIRECT` is not enabled.
+- `security.W012`: `SESSION_COOKIE_SECURE` is not enabled.
+- `security.W016`: `CSRF_COOKIE_SECURE` is not enabled.
+- `security.W018`: `DEBUG` is enabled.
+
+These settings must be configured appropriately for the target production environment, considering the domain, HTTPS setup, server, and deployment infrastructure. Therefore, successful tests and a production frontend build alone do not mean that the application is ready for public deployment.
 
 ## Planned Diagrams and Screenshots
 
@@ -44,7 +66,7 @@ The following materials are planned to complete the documentation and final repo
 - Activity Diagrams
 - Screenshots of the actual application interfaces
 
-All diagrams and screenshots should accurately reflect the implemented system.
+All diagrams and screenshots must be prepared based on the source code, database structure, and actual system behavior.
 
 ## Persian Documentation
 

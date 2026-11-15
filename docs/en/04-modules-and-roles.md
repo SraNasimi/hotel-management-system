@@ -17,7 +17,7 @@ The main backend applications and their responsibilities are listed below:
 | Django Application | Main Responsibility |
 |---|---|
 | `users` | User management, roles, authentication, and maintenance skills |
-| `rooms` | Room information and room status management |
+| `rooms` | Room information, active status, and operational status management |
 | `guests` | Guest information records |
 | `reservations` | Reservation management and related guest check-in/check-out workflows |
 | `housekeeping` | Housekeeping operations and activities |
@@ -77,6 +77,8 @@ The main frontend pages identified in the project are:
 
 Dashboard content also varies according to the user's role. For example, the housekeeping dashboard focuses on housekeeping-related tasks, while the maintenance dashboard displays information about the user's assigned maintenance tickets.
 
+The existence of a page in the frontend does not necessarily mean that it is displayed in every role's menu or that every operation on that page is authorized.
+
 ## 4.5 Access Control Principles
 
 Access control is based on the user's role and the permissions defined in the backend.
@@ -127,6 +129,8 @@ The Manager sidebar includes:
 
 The main responsibilities of this role include supervising hotel operations, managing information, following up on requests, managing employees, and reviewing the performance of different departments.
 
+The Manager can perform management operations in the relevant modules according to the permissions defined in the backend.
+
 ### 4.6.2 Reception (`RECEPTION`)
 
 The Reception role is designed for guest-related activities and reception workflows.
@@ -148,10 +152,10 @@ Its main responsibilities include:
 - Performing authorized reservation operations.
 - Viewing room information and performing authorized room-related operations.
 - Following up on guest requests.
-- Using the Tasks section within its permitted operation scope, including workflows related to creating tasks from reviews.
+- Viewing tasks related to Review workflows within the defined permission scope.
 - Viewing and handling reviews within the permitted scope.
 
-Access to Tasks does not grant Reception unrestricted management privileges over the entire module. Permitted operations depend on backend permissions and the relevant workflow.
+Access to Tasks is restricted and does not grant Reception management-level privileges over the module. In the backend, this role's access is limited to eligible tasks associated with a Review, an Asset, and a Maintenance Skill. Reception is not permitted to edit or complete these tasks through its restricted access.
 
 ### 4.6.3 Housekeeping (`HOUSEKEEPING`)
 
@@ -175,7 +179,7 @@ Its work scope includes:
 
 Important restrictions:
 
-- Housekeeping staff cannot manually change room statuses.
+- Housekeeping staff cannot manually change the operational status of rooms.
 - This role does not have access to the general Tasks menu.
 - Housekeeping duties and assigned tasks are managed through the Housekeeping section.
 - Housekeeping staff are limited to tasks and requests related to their responsibilities.
@@ -207,9 +211,12 @@ Important restrictions:
 
 - Maintenance staff can access only tickets assigned to them.
 - This role is not permitted to create new maintenance tickets.
-- Maintenance staff cannot edit or delete tickets.
+- Maintenance staff cannot directly edit or delete tickets.
 - They cannot close tickets through management operations.
+- Their permitted ticket workflow consists of starting and resolving assigned tickets.
 - The general Tasks menu is not available to this role.
+
+In the current workflow, starting work changes a ticket's status from `OPEN` to `IN_PROGRESS`, while resolving it changes the status from `IN_PROGRESS` to `RESOLVED`. Closing a ticket and changing its status to `CLOSED` is restricted to the Manager.
 
 ### 4.6.5 Inventory (`INVENTORY`)
 
@@ -230,6 +237,8 @@ Its responsibilities include:
 - Identifying low-stock items.
 - Viewing inventory-related notifications.
 - Handling purchase requests within the permitted access scope.
+
+Some purchasing operations, such as approving, rejecting, or completing requests, are restricted to the Manager. Access to the Purchasing section does not grant Inventory all management privileges.
 
 ## 4.7 Frontend Menu Visibility Matrix
 
@@ -269,23 +278,35 @@ The following table is based on the sidebar configuration in the frontend (`Side
 According to the room permission class (`IsStaffCanViewRooms`):
 
 - All five defined roles can view room information.
-- Only Manager and Reception are allowed to perform requests that modify room information.
+- Manager and Reception are allowed to perform requests that modify editable room information.
 - Housekeeping, Maintenance, and Inventory have read-only access.
+- The `status` and `is_active` fields are read-only in the room serializer and cannot be changed through the regular room update operation.
+
+The room model distinguishes between two separate concepts:
+
+- **Room active status (`is_active`):** Indicates whether the room is active in the system's operational lifecycle.
+- **Room operational status (`status`):** Represents states such as `AVAILABLE`, `OCCUPIED`, `CLEANING`, and `MAINTENANCE`.
+
+The operational status is updated according to reservation, housekeeping, and maintenance information. Staff do not manually change it through regular room management operations.
 
 ### Task Access
 
 - Manager has management-level access to tasks.
 - Reception has access to the Tasks section in the frontend, but this does not grant unrestricted management privileges.
-- Some review-related workflows can be handled through Tasks. In this process, selecting an Asset and Maintenance Skill is relevant to the information required for task creation.
+- Tasks visible to Reception are restricted to eligible tasks associated with a Review, an Asset, and a Maintenance Skill.
+- Reception cannot edit or complete tasks through its restricted access.
 - Housekeeping staff follow their assigned tasks through the Housekeeping section.
 - Maintenance staff use the Maintenance section to follow their assigned tickets.
 - The general Tasks menu is not displayed for Housekeeping, Maintenance, or Inventory roles.
+- Deleting tasks through the API is not permitted for these roles.
 
 ### Maintenance Ticket Access
 
-- Maintenance staff can follow only tickets assigned to them.
+- Maintenance staff can view and follow only tickets assigned to them.
 - Their permitted operations include viewing, starting, and resolving tickets.
-- Management operations such as creating, editing, deleting, and closing tickets are not available to this role.
+- Creating and closing tickets are restricted to the Manager.
+- Maintenance staff cannot directly edit or delete tickets.
+- Ticket access is controlled according to both the user's role and ticket assignment.
 
 ### Purchasing Access
 
@@ -296,6 +317,13 @@ In the Purchasing section, requests are grouped according to their status:
 
 Moving a request to the History section does not delete it from the database. Request records are retained to preserve their history.
 
+Under the current permissions:
+
+- Manager and Inventory can view and create purchase requests.
+- Editing pending requests is permitted within the defined access scope.
+- Approving or rejecting requests and completing purchases are management operations restricted to the Manager.
+- Deleting purchase requests through the API is not permitted.
+
 ## 4.9 Guest and QR Code Feature Status
 
 The current version of the system implements a guest workflow based on room-specific QR Codes. Guests do not need staff accounts or access to the staff dashboard to use this feature.
@@ -304,18 +332,24 @@ The implemented components include:
 
 - A dedicated QR Code for each room.
 - A signed-token mechanism that securely associates the QR Code with its corresponding room.
-- A guest-facing interface for accessing room-related services.
+- A public guest interface for accessing room-related services.
 - The ability for guests to submit service requests.
 - A tracking code assigned to each submitted request.
 - The ability to track a request using its tracking code.
-- The ability to submit a review through the guest interface.
+- The ability to submit a Review through the guest interface.
+
+Submitting a new guest request requires an active room, a valid QR token, and exactly one active stay for that room. Public request tracking is also available only while the related stay remains active.
+
+Review submission requires a valid QR token, an active room, and exactly one reservation with `CHECKED_IN` status within its stay dates. Review ratings range from 1 to 5, and only one Review can be submitted per reservation.
+
+Deactivating a room invalidates its previous QR token. New QR tokens cannot be issued or regenerated for an inactive room. Existing guest request records remain preserved in the system.
 
 The related public backend endpoints include:
 
 - `/api/public-guest-requests/`
 - `/api/public-reviews/submit/`
 
-This workflow is considered an implemented feature of the project. However, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a review—and recording the corresponding test evidence remain outstanding.
+This workflow is considered an implemented feature of the project. However, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a Review—and recording the corresponding test evidence remain outstanding.
 
 The implementation status of the feature should therefore be distinguished from the completion status of its manual testing.
 
@@ -325,17 +359,17 @@ The Hotel Management System contains 17 main backend applications and a correspo
 
 Five main roles are defined in the user model: Manager, Reception, Housekeeping, Maintenance, and Inventory. Frontend menus are filtered according to the user's role, while the backend uses permission classes and record-assignment checks to control access to operations.
 
-Housekeeping and Maintenance staff have restricted access to tasks and tickets related to their responsibilities. Room information is available in read-only mode to all roles, while room modification is restricted to Manager and Reception.
+Housekeeping and Maintenance staff have restricted access to tasks and tickets related to their responsibilities. Room information is available in read-only mode to all roles, while modifications to editable room information are restricted to Manager and Reception. Room active status and operational status are also treated as separate concepts.
 
-The room-specific QR Code workflow and guest interface have also been implemented. Purchasing requests are categorized into Active and History sections according to their status, while their records are retained in the system.
+The room-specific QR Code workflow and guest interface have been implemented. Purchasing requests are categorized into Active and History sections according to their status, while their records are retained in the system.
 
 For complete documentation, the frontend menu visibility matrix must be maintained separately from the detailed API permission matrix and the results of role-based access tests. Complete manual testing and evidence recording for the guest workflow also remain outstanding.
 
 ---
 
-**Document Version:** 1.2
+**Document Version:** 1.3
 
-**Last Updated:** 2026-11-06
+**Last Updated:** 2026-11-15
 
 **Document Type:** Modules and User Roles
 

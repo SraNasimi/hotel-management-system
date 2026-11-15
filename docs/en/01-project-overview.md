@@ -21,7 +21,7 @@ The system supports five main staff roles: Manager, Reception, Housekeeping, Mai
 
 Staff authentication is implemented using a JSON Web Token (JWT)-based mechanism.
 
-Hotel guests can use a room-specific QR Code workflow to submit service requests without creating staff accounts. The guest-facing workflow also supports review submission. Requests can be identified and tracked using their tracking codes.
+Hotel guests can use a room-specific QR Code workflow without creating user accounts. By scanning the QR Code assigned to their room, guests can submit service requests and receive tracking codes. These codes are stored in the browser and can be used to view and track request statuses. Guests can also submit a review with a rating from 1 to 5 during an active stay. Only one review can be submitted for each active stay.
 
 ## 1.3 Problem Statement
 
@@ -52,18 +52,18 @@ The specific objectives of the project are:
 9. To present dashboards and summarized information to support operational monitoring.
 10. To control user access according to predefined roles and responsibilities.
 11. To establish a maintainable and extensible software structure for future development.
-12. To allow hotel guests to submit service requests and reviews through room-specific QR Codes.
+12. To allow hotel guests to submit service requests, track their statuses, and submit reviews through room-specific QR Codes.
 
 ## 1.5 Project Scope
 
 The project scope is defined based on the backend implementation and the pages and components identified in the reviewed frontend version. The main functional areas include:
 
 - **Users and Roles:** User information management, authentication, and access control.
-- **Room Management:** Viewing and managing room information and room statuses according to user permissions.
+- **Room Management:** Viewing and managing room information, as well as activating or deactivating rooms within the permissions defined by the system. Operational room statuses are updated according to the system's business logic and cannot be manually changed through routine room management operations.
 - **Guest Management:** Recording and managing hotel guest information.
 - **Reservation Management:** Creating and tracking reservations and managing guest check-in and check-out processes.
 - **Housekeeping:** Managing room cleaning and preparation activities.
-- **Guest Requests:** Recording and tracking guest service requests through room-specific QR Codes without requiring staff accounts.
+- **Guest Requests:** Recording and tracking guest service requests through room-specific QR Codes without requiring user accounts.
 - **Maintenance Management:** Recording and tracking technical issues and maintenance requests.
 - **Asset Management:** Recording and managing hotel asset information.
 - **Inventory Management:** Managing inventory items and stock information.
@@ -93,7 +93,7 @@ This documentation describes the features identified in the reviewed version of 
 
 The actual operation of the system also depends on the runtime environment, database configuration, user permissions, and system testing results.
 
-The guest QR Code workflow and its request and review submission capabilities have been implemented. However, manual end-to-end testing and evidence recording for this workflow remain outstanding before final submission.
+The guest QR Code workflow, including service request submission, request tracking, and review submission, has been implemented. However, manual end-to-end testing and evidence recording for this workflow remain outstanding before final submission.
 
 ## 1.7 Project Users and Stakeholders
 
@@ -104,7 +104,7 @@ The main stakeholders of the project include the following groups:
 3. **Housekeeping Staff:** Responsible for room cleaning and preparation activities.
 4. **Maintenance Staff:** Responsible for handling authorized maintenance requests and tasks.
 5. **Inventory Staff:** Responsible for inventory-related activities and purchasing processes within the permissions assigned to this role.
-6. **Hotel Guests:** Users of the hotel's services who can submit service requests and reviews through the room-specific QR Code workflow without having staff accounts.
+6. **Hotel Guests:** Users of the hotel's services who can submit service requests through their room-specific QR Codes without having user accounts. They receive tracking codes to follow their requests and can submit one review during an active stay.
 7. **Project Supervisor and Academic Evaluators:** Responsible for evaluating the project's analysis, design, implementation, and documentation.
 8. **System Developers and Maintainers:** Responsible for installation, maintenance, troubleshooting, and further development of the software.
 
@@ -141,7 +141,7 @@ The project documentation is organized to cover the analysis, design, implementa
 - System user guide.
 - Final academic report structure and future development recommendations.
 
-UML diagrams, including Use Case, Entity-Relationship (ERD), Sequence, and Activity diagrams, as well as other required diagrams, will be added to the relevant sections. These diagrams should reflect the actual system structure and implemented workflows.
+UML diagrams, including Use Case, Entity-Relationship (ERD), Sequence, and Activity diagrams, as well as other required diagrams, should be prepared based on the actual system structure and implemented workflows and then included in the relevant documentation sections.
 
 ## 1.10 Glossary
 
@@ -169,8 +169,8 @@ The following chapters examine the system requirements, software architecture, d
 
 **Document Status:** Bachelor Project Documentation — Draft
 
-**Version:** 1.1
+**Version:** 1.2
 
-**Last Updated:** 2026-11-05
+**Last Updated:** 2026-11-14
 
 **Note:** Before final submission, this chapter should be reviewed against the final source code, completed system testing results, and the academic institution's documentation requirements.

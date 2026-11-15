@@ -1,15 +1,18 @@
 # Hotel Management System
 
-A web-based hotel operations management system developed as a bachelor's project using Django REST Framework and Next.js. The application provides role-based access to hotel operations through a RESTful API and a responsive web interface.
+A web-based hotel operations management system developed as a bachelor's degree project using Django REST Framework, PostgreSQL, and Next.js.
+
+The application provides role-based access to hotel operations through a RESTful API and a responsive web interface. It also provides selected guest-facing services through room-specific QR Codes without requiring guests to create staff accounts.
 
 ## Main Features
 
-- JWT-based authentication and token refresh
+- JWT-based authentication, token refresh, and logout
 - Role-based dashboards and access permissions
 - Room and guest management
 - Reservation management
 - Housekeeping operations
 - Guest service requests through room-specific QR Codes
+- Guest request tracking through tracking codes
 - Maintenance ticket management
 - Asset management
 - Inventory and food-expiry tracking
@@ -20,11 +23,10 @@ A web-based hotel operations management system developed as a bachelor's project
 - Guest reviews and feedback
 - Notifications and dashboard reporting
 - Hotel activity timeline
-- Shared frontend error handling
 
 ## User Roles
 
-The system supports five user roles:
+The system supports five staff roles:
 
 | Role | Main Responsibilities |
 |---|---|
@@ -36,27 +38,30 @@ The system supports five user roles:
 
 Access to application features is controlled by authentication and role-based permission rules. Available actions vary according to each role's implemented permissions.
 
-Guests using the room-specific QR Code workflow do not need a staff account or access to the staff dashboard.
+Guests can use the room-specific QR Code workflow to submit service requests and reviews under the defined conditions. They do not need a staff account or access to the staff dashboard.
 
 ## Technology Stack
 
 ### Backend
 
 - Python 3.11
-- Django 5.2
-- Django REST Framework
-- Simple JWT
+- Django 5.2.17
+- Django REST Framework 3.18.1
+- djangorestframework-simplejwt 5.5.1
 - PostgreSQL
-- `psycopg` PostgreSQL driver
-- `python-dotenv`
+- psycopg 3.3.6
+- django-cors-headers 4.9.0
+- python-dotenv 1.2.3
 
 ### Frontend
 
-- Next.js 16
-- React 19
-- TypeScript
-- Tailwind CSS
-- ESLint
+- Next.js 16.3.6
+- React 19.2.8
+- TypeScript 5
+- Tailwind CSS 4
+- ESLint 9
+- jwt-decode 4
+- qrcode.react 4
 
 ## Requirements
 
@@ -67,35 +72,13 @@ Install the following software before setting up the project:
 - PostgreSQL
 - Git (if cloning the repository)
 
-The example backend environment file contains the following configuration variables:
-
-| Variable | Purpose |
-|---|---|
-| `DB_PASSWORD` | PostgreSQL database password |
-| `SECRET_KEY` | Django secret key |
-| `DEBUG` | Enables or disables Django debug mode |
-| `ALLOWED_HOSTS` | Hosts allowed to access the Django application |
-| `CORS_ALLOWED_ORIGINS` | Frontend origins allowed by the backend |
-
-The local database configuration uses these default connection values:
-
-| Setting | Default value |
-|---|---|
-| Database | `hotel_management` |
-| Username | `postgres` |
-| Host | `localhost` |
-| Port | `5432` |
-| Password | Read from `DB_PASSWORD` |
-
-Database connection settings can be adjusted in `backend/config/settings.py` and the backend environment configuration.
+Backend dependencies are pinned in `backend/requirements.txt`. Frontend dependencies are managed through `frontend/package-lock.json`.
 
 ## Installation and Setup
 
 The following instructions describe local development setup on Windows using PowerShell.
 
 ### 1. Clone the repository
-
-If you are using Git:
 
 ```powershell
 git clone <repository-url>
@@ -138,7 +121,7 @@ Activate it:
 
 If PowerShell blocks script execution, use an appropriate execution policy for your environment or activate the virtual environment through another terminal.
 
-Create your local environment file by copying the example:
+Create your local environment file:
 
 ```powershell
 Copy-Item .env.example .env
@@ -156,12 +139,24 @@ ALLOWED_HOSTS=localhost,127.0.0.1
 CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 ```
 
+The backend environment file supports the following variables:
+
+| Variable | Purpose |
+|---|---|
+| `DB_PASSWORD` | PostgreSQL database password |
+| `SECRET_KEY` | Django secret key |
+| `DEBUG` | Enables or disables Django debug mode |
+| `ALLOWED_HOSTS` | Hosts allowed to access the Django application |
+| `CORS_ALLOWED_ORIGINS` | Frontend origins allowed by the backend |
+
+Both `DB_PASSWORD` and `SECRET_KEY` are required by the current backend configuration.
+
 **Important security notes:**
 
 - Keep `.env` private and do not commit it to version control.
 - Generate a strong, unique Django `SECRET_KEY`.
 - `DEBUG=True` is intended for local development only.
-- Configure `ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` according to the environment in which the application runs.
+- Configure `ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` according to the environment.
 - Do not use development credentials or settings for public deployment.
 
 ### 4. Install backend dependencies
@@ -249,9 +244,11 @@ Run these commands from the `backend/` directory with the virtual environment ac
 |---|---|
 | `python manage.py check` | Check Django configuration |
 | `python manage.py migrate` | Apply database migrations |
+| `python manage.py makemigrations` | Generate migration files when model changes require them |
 | `python manage.py createsuperuser` | Create an administrator account |
 | `python manage.py test` | Run backend tests |
 | `python manage.py runserver 127.0.0.1:8000` | Start the development server |
+| `python manage.py check --deploy` | Check deployment-related Django security settings |
 
 ### Frontend
 
@@ -279,11 +276,14 @@ Important authentication and dashboard endpoints include:
 |---|---|
 | `/api/token/` | Obtain JWT access and refresh tokens |
 | `/api/token/refresh/` | Refresh an access token |
-| `/api/dashboard/` | Retrieve dashboard information |
+| `/api/dashboard/` | Retrieve role-specific dashboard information |
+| `/api/users/me/` | Retrieve the authenticated user's information |
 
 The frontend reads the API base URL from `NEXT_PUBLIC_API_URL`.
 
 This variable is exposed to the browser by Next.js. It must contain only the API address and must never include passwords, secret keys, or other private credentials.
+
+For detailed endpoint information, refer to the API reference in the documentation directory.
 
 ## Security Notes
 
@@ -297,9 +297,9 @@ This variable is exposed to the browser by Next.js. It must contain only the API
 - Assign users only the permissions required for their roles.
 - Never include real passwords, access tokens, or secret keys in source control, screenshots, or documentation.
 
-The backend security review covered 17 application modules. This review does not replace deployment-specific security configuration or a final assessment of the production environment.
+The backend security and permission review covered 17 application modules. This review does not replace deployment-specific security configuration or a final assessment of the production environment.
 
-The current local development configuration should not be considered a production deployment configuration.
+The current local development configuration must not be considered a production deployment configuration.
 
 ## Project Structure
 
@@ -349,13 +349,15 @@ This structure is intended as a high-level overview. Some application folders ma
 
 ## Testing and Verification Status
 
-The following verification results have been recorded in the development environment:
+The following results were recorded during the final development validation:
 
-- **Backend automated tests:** 774 tests passed.
-- **Django system check:** `python manage.py check` completed without reported issues.
-- **Frontend production build:** `npm run build` completed successfully.
-- **Backend security review:** 17 application modules reviewed.
-- **Authentication manual tests:** The documented authentication and logout scenarios passed.
+- **Backend automated tests:** All 949 tests passed successfully. Execution time: 1355.209 seconds.
+- **Django system check:** `python manage.py check` completed successfully with no issues.
+- **Migration consistency:** `python manage.py makemigrations --check --dry-run` reported `No changes detected`.
+- **Unapplied migrations:** `python manage.py migrate --check` completed without errors.
+- **Frontend production build:** `npm run build` completed successfully. TypeScript validation passed, and 23 routes were generated.
+- **Backend security and permission review:** 17 application modules reviewed.
+- **Authentication manual tests:** The documented authentication and logout scenarios passed during manual verification.
 
 The manual authentication scenarios included:
 
@@ -365,11 +367,23 @@ The manual authentication scenarios included:
 - Removal of both access and refresh tokens after logout.
 - Redirection to the login page when accessing the dashboard directly after logout.
 
-The guest QR Code workflow and the Purchasing module's Active and History views have been implemented. End-to-end manual test evidence for these workflows still needs to be recorded.
+The guest QR Code workflow and the Purchasing module's Active and History views have been implemented. End-to-end manual test evidence for these workflows still needs to be recorded. Additional role-based manual testing evidence is also pending.
 
-These results reflect checks performed in the development environment. They do not guarantee that every possible defect has been identified or that all workflows have been verified in a clean production environment.
+### Production Deployment Check
 
-A final review of application behavior, permissions, deployment security settings, and outstanding manual test evidence is required before final submission and deployment.
+The Django deployment check (`python manage.py check --deploy`) reported five warnings in the current development configuration:
+
+- `security.W004`: `SECURE_HSTS_SECONDS` is not configured.
+- `security.W008`: `SECURE_SSL_REDIRECT` is not enabled.
+- `security.W012`: `SESSION_COOKIE_SECURE` is not enabled.
+- `security.W016`: `CSRF_COOKIE_SECURE` is not enabled.
+- `security.W018`: `DEBUG` is enabled.
+
+These settings must be configured according to the target production infrastructure. HTTPS and proxy configuration should be verified before enabling the related security settings. The current local development configuration must not be considered production-ready.
+
+The validation results above reflect automated and manual checks performed in the development environment. They do not guarantee that every possible defect has been identified or that all workflows have been verified in a clean production environment.
+
+Manual end-to-end testing, collection of remaining test evidence, and deployment-specific security configuration remain outstanding before final submission and public deployment.
 
 ## Documentation
 
@@ -399,3 +413,4 @@ The documentation covers:
 - Use accounts configured in your local database.
 - The installation instructions are intended for local development.
 - Review the documentation and configuration files before deploying the application publicly.
+- [نسخه فارسی README](README.fa.md)

@@ -132,11 +132,15 @@ The general login process follows these steps:
 7. If the access token expires, the frontend can use `/api/token/refresh/` to obtain a new access token.
 8. After a successful refresh, the original failed request is retried.
 
-The current implementation uses refresh token rotation. After a refresh token is rotated, the previous token is added to the blacklist.
+The current JWT configuration includes the following settings:
 
-In the current configuration, the Access Token lifetime is 15 minutes and the Refresh Token lifetime is one day.
+- The Access Token lifetime is 15 minutes.
+- The Refresh Token lifetime is one day.
+- Refresh token rotation is enabled.
+- After a successful rotation, the previous refresh token is added to the blacklist.
+- `CHECK_REVOKE_TOKEN` is enabled so that tokens issued before a password change can be recognized as invalid when the user's password hash changes.
 
-In addition, outstanding refresh tokens belonging to the user are invalidated when the password is changed.
+In addition, outstanding refresh tokens belonging to the user are invalidated when the password is changed. Previously issued access tokens are also subject to invalidation through the password-revocation check.
 
 During logout, the frontend removes the stored authentication tokens and sends a logout request to the backend to invalidate the refresh token.
 
@@ -159,7 +163,7 @@ Access control is implemented at two levels:
 
 Important restrictions include:
 
-- Housekeeping staff can access tasks and activities related to their responsibilities. Room information is available in read-only mode, and staff cannot manually change room status.
+- Housekeeping staff can access tasks and activities related to their responsibilities. Room information is available in read-only mode, and staff cannot manually change the operational status of rooms.
 - Housekeeping duties are managed within the Housekeeping section rather than through an independent Tasks menu for this role.
 - Maintenance staff can access only their assigned maintenance tickets.
 - Maintenance staff can view, start, and resolve their assigned tickets.
@@ -175,18 +179,37 @@ Guests do not have independent accounts in the staff authentication system or a 
 The workflow includes the following features:
 
 - Each room has its own QR Code.
-- The QR Code is associated with its corresponding room and uses a signed-token mechanism to identify and validate that association.
+- The QR Code is associated with its corresponding room and a signed token that can be validated by the backend.
+- Deactivating a room changes its internal security nonce and invalidates its previously issued QR Code token.
+- New QR tokens cannot be issued or regenerated for inactive rooms.
 - Guests can scan the room's QR Code and access the guest interface without creating staff accounts.
-- Guests can submit service requests through the guest interface.
-- Guests can also submit reviews.
-- Submitted requests receive tracking codes that can be used to identify and track them.
+
+Guest service requests are subject to the following conditions:
+
+1. The room must be active.
+2. The QR token must be valid and belong to the corresponding room.
+3. Exactly one active stay must exist for the room.
+
+When these conditions are met, guests can submit service requests. Each submitted request receives a tracking code. Its status can be tracked while the associated stay remains active. Previously submitted requests are preserved as operational records.
+
+Review submission through the guest interface has additional restrictions:
+
+- The room must be active.
+- The QR token must be valid.
+- Exactly one active reservation must exist with the `CHECKED_IN` status.
+- The review must be submitted within the reservation's valid stay dates.
+- The rating must be between 1 and 5.
+- Only one review can be submitted for each reservation.
 
 The related public backend endpoints include:
 
 - `/api/public-guest-requests/`
+- `/api/public-guest-requests/track/<tracking_code>/`
 - `/api/public-reviews/submit/`
 
-These endpoints, together with the guest interface and QR Code mechanism, form the implemented guest workflow. However, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a review—and recording the corresponding evidence remain outstanding.
+These endpoints can be accessed without staff authentication, but public access does not mean unrestricted access. The backend validates the QR token, room status, and applicable stay conditions.
+
+Although the guest interface and related APIs have been implemented, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a review—and recording the corresponding evidence remain outstanding.
 
 ## 3.6 Database Configuration
 
@@ -257,7 +280,7 @@ The following diagrams are required to complete the system design documentation:
 - **Activity Diagrams:** Illustrate the steps and decisions within selected workflows.
 - **Deployment Diagram:** Represents the runtime components and deployment environment.
 
-These diagrams must be based on the final source code, database models, API routes, and verified system behavior.
+These diagrams must be based on the final source code, database models, API routes, and verified system behavior. Preparing and inserting these diagrams remains an outstanding documentation task.
 
 ## 3.10 Conclusion
 
@@ -267,13 +290,13 @@ The frontend is developed using Next.js, React, and TypeScript. The backend is i
 
 The Django application structure, role management, API communication, and frontend page organization can be identified in the project source code.
 
-The room-specific QR Code workflow and guest interface have also been implemented. However, complete manual testing and evidence recording for this workflow, preparation of architecture diagrams, and final review of deployment and security settings remain outstanding.
+The room-specific QR Code workflow and guest interface have also been implemented. In this workflow, token validity, room status, and stay conditions are checked by the backend. However, complete manual testing and evidence recording for this workflow, preparation of architecture diagrams, and final review of deployment and security settings remain outstanding.
 
 ---
 
-**Document Version:** 1.2
+**Document Version:** 1.3
 
-**Last Updated:** 2026-11-06
+**Last Updated:** 2026-11-14
 
 **Document Type:** System Architecture and Technologies
 
