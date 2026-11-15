@@ -128,31 +128,35 @@ export default function GuestRoomRequestPage() {
   const [copiedCode, setCopiedCode] = useState("");
 
   // Guest review form
-const [reviewRating, setReviewRating] = useState(5);
-const [reviewComment, setReviewComment] = useState("");
-const [reviewLoading, setReviewLoading] = useState(false);
-const [reviewSuccess, setReviewSuccess] = useState("");
-const [reviewError, setReviewError] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewSuccess, setReviewSuccess] = useState("");
+  const [reviewError, setReviewError] = useState("");
 
   const [accessStatus, setAccessStatus] =
     useState<RoomAccessStatus>("checking");
   const [accessMessage, setAccessMessage] = useState("");
 
+  // شماره واقعی اتاق برای نمایش به مهمان
+  const [roomNumber, setRoomNumber] = useState<string | null>(null);
+
   // اعتبارسنجی QR و وضعیت اتاق هنگام بازشدن صفحه عمومی
   useEffect(() => {
     if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
-  setAccessStatus("invalid");
-  setAccessMessage(
-    "Invalid room link. Please scan the room QR code again."
-  );
-  return;
-}
+      setAccessStatus("invalid");
+      setAccessMessage(
+        "Invalid room link. Please scan the room QR code again."
+      );
+      return;
+    }
 
     let cancelled = false;
 
     async function validateRoomAccess() {
       setAccessStatus("checking");
       setAccessMessage("");
+      setRoomNumber(null);
 
       const qrToken = new URLSearchParams(
         window.location.search
@@ -182,6 +186,10 @@ const [reviewError, setReviewError] = useState("");
         if (cancelled) return;
 
         if (response.ok) {
+          if (data?.number !== undefined && data?.number !== null) {
+            setRoomNumber(String(data.number));
+          }
+
           setAccessStatus("valid");
           return;
         }
@@ -763,7 +771,9 @@ const [reviewError, setReviewError] = useState("");
                 Guest Service Request
               </h1>
 
-              <p className="mt-2 text-sm text-slate-600">Room {roomId}</p>
+              <p className="mt-2 text-sm text-slate-600">
+                Room {roomNumber ?? roomId}
+              </p>
 
               <p className="mt-3 text-sm leading-6 text-slate-600">
                 Tell us what you need, and our hotel team will receive your
