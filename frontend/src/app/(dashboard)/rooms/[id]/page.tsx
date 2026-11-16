@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
+import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 
 interface Review {
@@ -39,6 +40,24 @@ export default function RoomDetailsPage() {
   const [error, setError] = useState("");
   const [pageUrl, setPageUrl] = useState("");
   const [qrError, setQrError] = useState("");
+  const [currentUserRole, setCurrentUserRole] = useState("");
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [showDeactivateModal, setShowDeactivateModal] = useState(false);
+
+  // دریافت نقش کاربر از توکن ورود
+  useEffect(() => {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) return;
+
+    try {
+      const decoded = jwtDecode<{ role?: string }>(token);
+      setCurrentUserRole(decoded.role ?? "");
+    } catch {
+      setCurrentUserRole("");
+    }
+  }, []);
 
   useEffect(() => {
     if (!roomId) return;
@@ -81,7 +100,6 @@ export default function RoomDetailsPage() {
             );
 
             guestUrl.searchParams.set("token", qrData.qr_token);
-
             setPageUrl(guestUrl.toString());
           } catch (qrError) {
             if (!cancelled) {
@@ -108,6 +126,88 @@ export default function RoomDetailsPage() {
       cancelled = true;
     };
   }, [roomId]);
+
+  // تغییر وضعیت فعال بودن اتاق از طریق API اختصاصی
+  async function updateRoomActivationStatus(): Promise<boolean> {
+    if (!room || actionLoading) return false;
+
+    const action = room.is_active ? "deactivate" : "activate";
+
+    setActionLoading(true);
+    setActionError("");
+    setQrError("");
+
+    try {
+      await apiFetch(`/rooms/${room.id}/${action}/`, {
+        method: "POST",
+      });
+
+      const updatedRoom = await apiFetch(`/rooms/${room.id}/`);
+
+      setRoom((previousRoom) => ({
+        ...updatedRoom,
+        reviews: previousRoom?.reviews ?? [],
+      }));
+
+      // QR قبلی پس از تغییر وضعیت نباید باقی بماند
+      setPageUrl("");
+
+      if (updatedRoom.is_active) {
+        try {
+          const qrData = await apiFetch(
+            `/rooms/${room.id}/qr-token/`
+          );
+
+          const guestUrl = new URL(
+            `/guest/room/${room.id}`,
+            window.location.origin
+          );
+
+          guestUrl.searchParams.set("token", qrData.qr_token);
+          setPageUrl(guestUrl.toString());
+        } catch (qrError) {
+          console.error("Failed to load new room QR token:", qrError);
+          setQrError("Room activated, but QR code could not be loaded.");
+        }
+      }
+
+      return true;
+    } catch (error) {
+      console.error("Failed to change room activation status:", error);
+
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Failed to update room activation status."
+      );
+
+      return false;
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  // مدیریت کلیک روی دکمه فعال‌سازی یا غیرفعال‌سازی
+  function handleRoomActivationChange() {
+    if (!room || actionLoading) return;
+
+    if (room.is_active) {
+      setActionError("");
+      setShowDeactivateModal(true);
+      return;
+    }
+
+    void updateRoomActivationStatus();
+  }
+
+  // تأیید نهایی غیرفعال‌سازی اتاق
+  async function confirmRoomDeactivation() {
+    const success = await updateRoomActivationStatus();
+
+    if (success) {
+      setShowDeactivateModal(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -160,7 +260,7 @@ export default function RoomDetailsPage() {
               Room {room.number}
             </h1>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`rounded-full px-3 py-1 text-sm font-semibold ${
                   room.is_active
@@ -174,8 +274,36 @@ export default function RoomDetailsPage() {
               <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">
                 {room.status}
               </span>
+
+              {currentUserRole === "MANAGER" && (
+                <button
+                  type="button"
+                  onClick={handleRoomActivationChange}
+                  disabled={actionLoading}
+                  className={`rounded-lg px-4 py-2 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    room.is_active
+                      ? "bg-red-600 hover:bg-red-700"
+                      : "bg-green-600 hover:bg-green-700"
+                  }`}
+                >
+                  {actionLoading
+                    ? "Processing..."
+                    : room.is_active
+                      ? "Deactivate Room"
+                      : "Activate Room"}
+                </button>
+              )}
             </div>
           </div>
+
+          {actionError && (
+            <div
+              role="alert"
+              className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+            >
+              {actionError}
+            </div>
+          )}
 
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <div>
@@ -338,6 +466,69 @@ export default function RoomDetailsPage() {
           )}
         </section>
       </div>
+
+      {/* Deactivate Room Confirmation Modal */}
+      {showDeactivateModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
+          onClick={() => {
+            if (!actionLoading) {
+              setShowDeactivateModal(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="deactivate-room-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-100">
+              <span className="text-2xl">⚠️</span>
+            </div>
+
+            <div className="mt-5 text-center">
+              <h2
+                id="deactivate-room-title"
+                className="text-xl font-bold text-slate-900"
+              >
+                Deactivate Room?
+              </h2>
+
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                Are you sure you want to deactivate Room {room.number}?
+                Its current QR code will become invalid.
+              </p>
+
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                Existing reservations, guest requests, and historical
+                records will be preserved.
+              </p>
+            </div>
+
+            <div className="mt-6 flex gap-3">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setShowDeactivateModal(false)}
+                className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => void confirmRoomDeactivation()}
+                className="flex-1 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {actionLoading ? "Deactivating..." : "Deactivate Room"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

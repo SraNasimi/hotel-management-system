@@ -1235,6 +1235,234 @@ class RoomQRTokenAPITests(APITestCase):
         self.room.refresh_from_db()
         self.assertTrue(self.room.is_active)
 
+    # مدیر باید بتواند اتاق را غیرفعال کند
+    def test_manager_can_deactivate_room(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            reverse("room-deactivate", args=[self.room.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.room.refresh_from_db()
+        self.assertFalse(self.room.is_active)
+
+    # مدیر باید بتواند اتاق غیرفعال را دوباره فعال کند
+    def test_manager_can_activate_room(self):
+        self.client.force_authenticate(user=self.manager)
+
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            reverse("room-activate", args=[self.room.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.room.refresh_from_db()
+        self.assertTrue(self.room.is_active)
+
+    # پذیرش اجازه فعال یا غیرفعال کردن اتاق را ندارد
+    def test_reception_cannot_activate_or_deactivate_room(self):
+        self.client.force_authenticate(user=self.reception)
+
+        deactivate_response = self.client.post(
+            reverse("room-deactivate", args=[self.room.pk])
+        )
+        activate_response = self.client.post(
+            reverse("room-activate", args=[self.room.pk])
+        )
+
+        self.assertEqual(
+            deactivate_response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            activate_response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # سایر نقش‌های کارکنان اجازه تغییر وضعیت فعال بودن اتاق را ندارند
+    def test_other_staff_roles_cannot_activate_or_deactivate_room(self):
+        for user in [self.housekeeping, self.maintenance, self.inventory]:
+            self.client.force_authenticate(user=user)
+
+            deactivate_response = self.client.post(
+                reverse("room-deactivate", args=[self.room.pk])
+            )
+            activate_response = self.client.post(
+                reverse("room-activate", args=[self.room.pk])
+            )
+
+            self.assertEqual(
+                deactivate_response.status_code,
+                status.HTTP_403_FORBIDDEN,
+            )
+            self.assertEqual(
+                activate_response.status_code,
+                status.HTTP_403_FORBIDDEN,
+            )
+
+    # کاربر احراز هویت‌نشده اجازه تغییر وضعیت اتاق را ندارد
+    def test_unauthenticated_user_cannot_activate_or_deactivate_room(self):
+        self.client.force_authenticate(user=None)
+
+        deactivate_response = self.client.post(
+            reverse("room-deactivate", args=[self.room.pk])
+        )
+        activate_response = self.client.post(
+            reverse("room-activate", args=[self.room.pk])
+        )
+
+        self.assertEqual(
+            deactivate_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.assertEqual(
+            activate_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # اتاق دارای رزرو در حال اقامت نباید غیرفعال شود
+    def test_manager_cannot_deactivate_room_with_checked_in_reservation(self):
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456789",
+        )
+
+        Reservation.objects.create(
+            guest=guest,
+            room=self.room,
+            check_in=date(2026, 11, 12),
+            check_out=date(2026, 11, 16),
+            number_of_guests=1,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            reverse("room-deactivate", args=[self.room.pk])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.room.refresh_from_db()
+        self.assertTrue(self.room.is_active)
+
+    # غیرفعال‌سازی اتاق باید توکن QR قبلی را باطل کند
+    def test_deactivating_room_invalidates_old_qr_token(self):
+        from rooms.qr import validate_room_qr_token
+
+        self.client.force_authenticate(user=self.manager)
+
+        qr_response = self.client.get(self.qr_url)
+        old_token = qr_response.data["qr_token"]
+
+        response = self.client.post(
+            reverse("room-deactivate", args=[self.room.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.room.refresh_from_db()
+
+        self.assertFalse(
+            validate_room_qr_token(self.room, old_token)
+        )
+
+    # پس از فعال‌سازی مجدد، دریافت توکن QR جدید باید ممکن باشد
+    def test_activated_room_can_receive_new_qr_token(self):
+        self.client.force_authenticate(user=self.manager)
+
+        self.client.post(
+            reverse("room-deactivate", args=[self.room.pk])
+        )
+
+        activate_response = self.client.post(
+            reverse("room-activate", args=[self.room.pk])
+        )
+
+        self.assertEqual(
+            activate_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        qr_response = self.client.get(self.qr_url)
+
+        self.assertEqual(
+            qr_response.status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertTrue(qr_response.data["qr_token"])
+
+    # غیرفعال‌سازی اتاق نباید سوابق رزرو آن را حذف کند
+    def test_deactivation_preserves_room_reservation_history(self):
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="Guest",
+            phone="09123456780",
+        )
+
+        reservation = Reservation.objects.create(
+            guest=guest,
+            room=self.room,
+            check_in=date(2026, 11, 20),
+            check_out=date(2026, 11, 22),
+            number_of_guests=1,
+            status=Reservation.Status.CONFIRMED,
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            reverse("room-deactivate", args=[self.room.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.room.refresh_from_db()
+
+        self.assertFalse(self.room.is_active)
+        self.assertTrue(
+            Reservation.objects.filter(pk=reservation.pk).exists()
+        )
+
+    # غیرفعال‌سازی دوباره اتاق غیرفعال باید با پاسخ خطا همراه باشد
+    def test_cannot_deactivate_already_inactive_room(self):
+        self.client.force_authenticate(user=self.manager)
+
+        self.room.is_active = False
+        self.room.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            reverse("room-deactivate", args=[self.room.pk])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # فعال‌سازی دوباره اتاق فعال باید با پاسخ خطا همراه باشد
+    def test_cannot_activate_already_active_room(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            reverse("room-activate", args=[self.room.pk])
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
 class RoomDeletionProtectionTests(APITestCase):
 
     def setUp(self):

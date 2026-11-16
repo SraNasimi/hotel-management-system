@@ -1,3 +1,4 @@
+
 from uuid import uuid4
 
 from django.db import transaction
@@ -10,7 +11,11 @@ from rest_framework.response import Response
 from .models import Room
 from .serializers import RoomSerializer, PublicRoomSerializer
 from .qr import create_room_qr_token, validate_room_qr_token
-from users.permissions import IsStaffCanViewRooms, IsManagerOrReception
+from users.permissions import (
+    IsStaffCanViewRooms,
+    IsManagerOrReception,
+    IsManager,
+)
 
 
 class RoomViewSet(viewsets.ModelViewSet):
@@ -28,7 +33,6 @@ class RoomViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def qr_token(self, request, pk=None):
         room = self.get_object()
-
         room = Room.objects.select_for_update().get(pk=room.pk)
 
         if not room.is_active:
@@ -50,6 +54,77 @@ class RoomViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK,
         )
 
+    # غیرفعال‌سازی اتاق توسط مدیر
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="deactivate",
+        permission_classes=[IsManager],
+    )
+    @transaction.atomic
+    def deactivate(self, request, pk=None):
+        room = self.get_object()
+        room = Room.objects.select_for_update().get(pk=room.pk)
+
+        # جلوگیری از غیرفعال‌سازی اتاقی که مهمان در آن اقامت دارد
+        from reservations.models import Reservation
+
+        active_reservation = Reservation.objects.filter(
+            room=room,
+            status=Reservation.Status.CHECKED_IN,
+        ).exists()
+
+        if active_reservation:
+            return Response(
+                {
+                    "detail": (
+                        "A room with an active checked-in "
+                        "reservation cannot be deactivated."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not room.is_active:
+            return Response(
+                {"detail": "Room is already inactive."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        room.is_active = False
+        room.save(update_fields=["is_active"])
+
+        return Response(
+            RoomSerializer(room).data,
+            status=status.HTTP_200_OK,
+        )
+
+    # فعال‌سازی مجدد اتاق توسط مدیر
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="activate",
+        permission_classes=[IsManager],
+    )
+    @transaction.atomic
+    def activate(self, request, pk=None):
+        room = self.get_object()
+        room = Room.objects.select_for_update().get(pk=room.pk)
+
+        if room.is_active:
+            return Response(
+                {"detail": "Room is already active."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        room.is_active = True
+        room.save(update_fields=["is_active"])
+
+        return Response(
+            RoomSerializer(room).data,
+            status=status.HTTP_200_OK,
+        )
+
 
 class PublicRoomViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     queryset = Room.objects.all().order_by("number")
@@ -59,7 +134,6 @@ class PublicRoomViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     @transaction.atomic
     def get_object(self):
         room = super().get_object()
-
         room = Room.objects.select_for_update().get(pk=room.pk)
 
         if not room.is_active:
