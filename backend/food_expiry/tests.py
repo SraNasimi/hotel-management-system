@@ -463,6 +463,58 @@ class FoodExpiryAPITests(TestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["id"], self.stock.id)
 
+    # بررسی نمایش نداشتن سابقه گردش برای محموله جدید
+    def test_food_stock_response_shows_no_movements(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.stock_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data[0]["has_movements"])
+
+    # بررسی نمایش سابقه گردش پس از ثبت گردش انبار
+    def test_food_stock_response_shows_existing_movements(self):
+        FoodStockMovement.objects.create(
+            stock=self.stock,
+            movement_type=FoodStockMovement.MovementType.IN,
+            quantity=Decimal("2.00"),
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.stock_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data[0]["has_movements"])
+
+    # بررسی مرتب بودن محموله‌ها بر اساس نزدیک‌ترین تاریخ انقضا
+    def test_food_stock_list_is_ordered_by_expiration_date(self):
+        today = timezone.now().date()
+
+        later_stock = FoodStock.objects.create(
+            item=self.item,
+            quantity=Decimal("5.00"),
+            expiration_date=today + timedelta(days=60),
+        )
+        earlier_stock = FoodStock.objects.create(
+            item=self.item,
+            quantity=Decimal("5.00"),
+            expiration_date=today + timedelta(days=10),
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.stock_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        returned_ids = [stock["id"] for stock in response.data]
+
+        self.assertEqual(
+            returned_ids,
+            [earlier_stock.id, self.stock.id, later_stock.id],
+        )
+
     # بررسی دسترسی انباردار به فهرست محموله‌های موجودی
     def test_inventory_can_list_food_stocks(self):
         self.client.force_authenticate(user=self.inventory)

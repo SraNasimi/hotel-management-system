@@ -1,8 +1,14 @@
+
+from django.db import transaction
+from django.db.models import Exists, OuterRef
+from django.core.exceptions import ValidationError as DjangoValidationError
+
 from rest_framework import viewsets
 from rest_framework.permissions import BasePermission, SAFE_METHODS
+from rest_framework.exceptions import ValidationError as DRFValidationError
+
 from notifications.models import Notification
 from notifications.services import notify_managers_and_inventory
-from django.db import transaction
 
 from .models import (
     Food,
@@ -19,8 +25,6 @@ from .serializers import (
 )
 
 from users.permissions import IsManagerOrInventory
-from django.core.exceptions import ValidationError as DjangoValidationError
-from rest_framework.exceptions import ValidationError as DRFValidationError
 
 
 class ManagerOrInventoryStockPermission(BasePermission):
@@ -60,10 +64,18 @@ class FoodItemViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class FoodStockViewSet(viewsets.ModelViewSet):
-    queryset = FoodStock.objects.select_related(
-        "item",
-        "item__food",
-    ).all()
+    queryset = (
+        FoodStock.objects
+        .select_related("item", "item__food")
+        .annotate(
+            has_movements=Exists(
+                FoodStockMovement.objects.filter(
+                    stock_id=OuterRef("pk")
+                )
+            )
+        )
+        .order_by("expiration_date", "id")
+    )
 
     serializer_class = FoodStockSerializer
     permission_classes = [ManagerOrInventoryStockPermission]
@@ -87,13 +99,12 @@ class FoodStockViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         if instance.movements.exists():
-            from rest_framework.exceptions import ValidationError
-
-            raise ValidationError(
+            raise DRFValidationError(
                 "Food stock with movement history cannot be deleted."
             )
 
         instance.delete()
+
 
 class FoodStockMovementViewSet(viewsets.ModelViewSet):
     queryset = FoodStockMovement.objects.select_related(

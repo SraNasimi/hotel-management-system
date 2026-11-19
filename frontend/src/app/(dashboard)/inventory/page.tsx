@@ -57,6 +57,7 @@ interface FoodStock {
   description: string;
   created_at: string;
   updated_at: string;
+  has_movements: boolean;
 }
 
 interface StockMovementItem {
@@ -149,7 +150,9 @@ export default function InventoryPage() {
     useState<InventoryItem | null>(null);
 
   const [inventoryItemToDelete, setInventoryItemToDelete] =
-    useState<InventoryItem | null>(null);const [inventoryForm, setInventoryForm] = useState({
+    useState<InventoryItem | null>(null);
+
+  const [inventoryForm, setInventoryForm] = useState({
     name: "",
     category: "",
     quantity: "0",
@@ -163,8 +166,9 @@ export default function InventoryPage() {
 
   const [showFoodForm, setShowFoodForm] = useState(false);
 
-  const [editingFoodStock, setEditingFoodStock] =
-    useState<FoodStock | null>(null);
+  const [editingFoodStock, setEditingFoodStock] = useState<FoodStock | null>(
+    null,
+  );
 
   const [foodForm, setFoodForm] = useState({
     item: "",
@@ -173,35 +177,35 @@ export default function InventoryPage() {
     description: "",
   });
 
-  const [foodStockToDelete, setFoodStockToDelete] =
-    useState<FoodStock | null>(null);
+  const [foodStockToDelete, setFoodStockToDelete] = useState<FoodStock | null>(
+    null,
+  );
 
   // ==================== General stock movement ====================
 
   const [stockMovementItem, setStockMovementItem] =
     useState<StockMovementItem | null>(null);
 
-  const [stockMovementType, setStockMovementType] =
-    useState<"IN" | "OUT">("IN");
+  const [stockMovementType, setStockMovementType] = useState<"IN" | "OUT">(
+    "IN",
+  );
 
   const [stockMovementQuantity, setStockMovementQuantity] = useState("");
-  const [stockMovementDescription, setStockMovementDescription] =
-    useState("");
+  const [stockMovementDescription, setStockMovementDescription] = useState("");
 
   // ==================== Food stock movement ====================
 
   const [foodMovementItem, setFoodMovementItem] =
     useState<FoodMovementItem | null>(null);
 
-  const [foodMovementType, setFoodMovementType] =
-    useState<"IN" | "OUT">("IN");
+  const [foodMovementType, setFoodMovementType] = useState<"IN" | "OUT">("IN");
 
   const [foodMovementQuantity, setFoodMovementQuantity] = useState("");
-  const [foodMovementDescription, setFoodMovementDescription] =
-    useState("");
+  const [foodMovementDescription, setFoodMovementDescription] = useState("");
 
   // Local modal is reserved for form validation errors.
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   // ==================== Error handling ====================
 
@@ -216,7 +220,7 @@ export default function InventoryPage() {
 
       showGlobalError(message);
     },
-    [showGlobalError]
+    [showGlobalError],
   );
 
   const handleFormError = useCallback(
@@ -228,7 +232,7 @@ export default function InventoryPage() {
 
       showError(error, fallback);
     },
-    [showError]
+    [showError],
   );
 
   // ==================== Data loading ====================
@@ -237,9 +241,7 @@ export default function InventoryPage() {
     try {
       const data = await apiFetch("/inventory-items/");
 
-      setInventoryItems(
-        Array.isArray(data) ? data : (data?.results ?? [])
-      );
+      setInventoryItems(Array.isArray(data) ? data : (data?.results ?? []));
     } catch (error) {
       showError(error, "Could not load inventory items.");
     } finally {
@@ -253,9 +255,7 @@ export default function InventoryPage() {
 
       const data = await apiFetch("/foods/");
 
-      setFoods(
-        Array.isArray(data) ? data : (data?.results ?? [])
-      );
+      setFoods(Array.isArray(data) ? data : (data?.results ?? []));
     } catch (error) {
       showError(error, "Could not load foods.");
     } finally {
@@ -267,9 +267,7 @@ export default function InventoryPage() {
     try {
       const data = await apiFetch("/food-items/");
 
-      setFoodItems(
-        Array.isArray(data) ? data : (data?.results ?? [])
-      );
+      setFoodItems(Array.isArray(data) ? data : (data?.results ?? []));
     } catch (error) {
       showError(error, "Could not load food items.");
     }
@@ -279,9 +277,7 @@ export default function InventoryPage() {
     try {
       const data = await apiFetch("/food-stocks/");
 
-      setFoodStocks(
-        Array.isArray(data) ? data : (data?.results ?? [])
-      );
+      setFoodStocks(Array.isArray(data) ? data : (data?.results ?? []));
     } catch (error) {
       showError(error, "Could not load food stock.");
     }
@@ -305,7 +301,8 @@ export default function InventoryPage() {
     try {
       setTasksLoading(true);
 
-      const data = await apiFetch("/tasks/");const taskList: GeneralTask[] = Array.isArray(data)
+      const data = await apiFetch("/tasks/");
+      const taskList: GeneralTask[] = Array.isArray(data)
         ? data
         : Array.isArray(data?.results)
           ? data.results
@@ -317,8 +314,8 @@ export default function InventoryPage() {
             task.status === "PENDING" ||
             task.status === "IN_PROGRESS" ||
             task.status === "COMPLETED" ||
-            task.status === "CANCELLED"
-        )
+            task.status === "CANCELLED",
+        ),
       );
     } catch (error) {
       showError(error, "Could not load inventory tasks.");
@@ -356,10 +353,7 @@ export default function InventoryPage() {
 
   // ==================== Validation helpers ====================
 
-  const parseNonNegativeNumber = (
-    value: string,
-    fieldName: string
-  ) => {
+  const parseNonNegativeNumber = (value: string, fieldName: string) => {
     if (value.trim() === "") {
       throw new ValidationError(`${fieldName} is required.`);
     }
@@ -368,17 +362,14 @@ export default function InventoryPage() {
 
     if (!Number.isFinite(number) || number < 0) {
       throw new ValidationError(
-        `${fieldName} must be a valid non-negative number.`
+        `${fieldName} must be a valid non-negative number.`,
       );
     }
 
     return number;
   };
 
-  const parsePositiveNumber = (
-    value: string,
-    fieldName: string
-  ) => {
+  const parsePositiveNumber = (value: string, fieldName: string) => {
     if (value.trim() === "") {
       throw new ValidationError(`${fieldName} is required.`);
     }
@@ -386,18 +377,13 @@ export default function InventoryPage() {
     const number = Number(value);
 
     if (!Number.isFinite(number) || number <= 0) {
-      throw new ValidationError(
-        `${fieldName} must be greater than zero.`
-      );
+      throw new ValidationError(`${fieldName} must be greater than zero.`);
     }
 
     return number;
   };
 
-  const validateRequiredText = (
-    value: string,
-    fieldName: string
-  ) => {
+  const validateRequiredText = (value: string, fieldName: string) => {
     if (!value.trim()) {
       throw new ValidationError(`${fieldName} is required.`);
     }
@@ -409,7 +395,7 @@ export default function InventoryPage() {
 
   const getStockStatus = (
     quantity: number,
-    minimumQuantity: number
+    minimumQuantity: number,
   ): StockStatus => {
     if (quantity <= 0) return "OUT_OF_STOCK";
     if (quantity <= minimumQuantity) return "LOW_STOCK";
@@ -441,9 +427,7 @@ export default function InventoryPage() {
 
   // ==================== Food expiry helpers ====================
 
-  const getExpiryStatus = (
-    expirationDate: string
-  ): ExpiryStatus => {
+  const getExpiryStatus = (expirationDate: string): ExpiryStatus => {
     if (!expirationDate) return "VALID";
 
     const today = new Date();
@@ -460,8 +444,7 @@ export default function InventoryPage() {
     if (expiryDate < today) return "EXPIRED";
 
     const daysRemaining = Math.ceil(
-      (expiryDate.getTime() - today.getTime()) /
-        (1000 * 60 * 60 * 24)
+      (expiryDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
     );
 
     if (daysRemaining <= 3) return "EXPIRING_SOON";
@@ -478,7 +461,8 @@ export default function InventoryPage() {
       case "EXPIRED":
         return "Expired";
     }
-  };const getExpiryStatusClass = (status: ExpiryStatus) => {
+  };
+  const getExpiryStatusClass = (status: ExpiryStatus) => {
     switch (status) {
       case "VALID":
         return "bg-green-100 text-green-700";
@@ -492,11 +476,8 @@ export default function InventoryPage() {
   const getFoodTotalQuantity = (foodItemId: number) => {
     return foodStocks
       .filter((stock) => stock.item === foodItemId)
-      .reduce(
-        (total, stock) => total + Number(stock.quantity || 0),
-        0
-      );
-  };// ==================== User role ====================
+      .reduce((total, stock) => total + Number(stock.quantity || 0), 0);
+  }; // ==================== User role ====================
 
   useEffect(() => {
     try {
@@ -525,21 +506,13 @@ export default function InventoryPage() {
 
   const inventoryCategories = useMemo(() => {
     return Array.from(
-      new Set(
-        inventoryItems
-          .map((item) => item.category)
-          .filter(Boolean)
-      )
+      new Set(inventoryItems.map((item) => item.category).filter(Boolean)),
     ).sort((a, b) => a.localeCompare(b));
   }, [inventoryItems]);
 
   const foodCategories = useMemo(() => {
     return Array.from(
-      new Set(
-        foodStocks
-          .map((stock) => stock.food_category)
-          .filter(Boolean)
-      )
+      new Set(foodStocks.map((stock) => stock.food_category).filter(Boolean)),
     ).sort((a, b) => a.localeCompare(b));
   }, [foodStocks]);
 
@@ -556,25 +529,18 @@ export default function InventoryPage() {
         item.description?.toLowerCase().includes(search);
 
       const matchesCategory =
-        !inventoryCategory ||
-        item.category === inventoryCategory;
+        !inventoryCategory || item.category === inventoryCategory;
 
       const status = getStockStatus(
         Number(item.quantity),
-        Number(item.minimum_quantity)
+        Number(item.minimum_quantity),
       );
 
-      const matchesStatus =
-        !inventoryStatus || status === inventoryStatus;
+      const matchesStatus = !inventoryStatus || status === inventoryStatus;
 
       return matchesSearch && matchesCategory && matchesStatus;
     });
-  }, [
-    inventoryItems,
-    inventorySearch,
-    inventoryCategory,
-    inventoryStatus,
-  ]);
+  }, [inventoryItems, inventorySearch, inventoryCategory, inventoryStatus]);
 
   // ==================== Filtered food stock ====================
 
@@ -589,20 +555,17 @@ export default function InventoryPage() {
         stock.description?.toLowerCase().includes(search);
 
       const matchesCategory =
-        !foodCategory ||
-        stock.food_category === foodCategory;
+        !foodCategory || stock.food_category === foodCategory;
 
       const stockStatus = getStockStatus(
         getFoodTotalQuantity(stock.item),
-        Number(stock.minimum_quantity)
+        Number(stock.minimum_quantity),
       );
 
       const matchesStockStatus =
         !foodStockStatus || stockStatus === foodStockStatus;
 
-      const expiryStatus = getExpiryStatus(
-        stock.expiration_date
-      );
+      const expiryStatus = getExpiryStatus(stock.expiration_date);
 
       const matchesExpiryStatus =
         !foodExpiryStatus || expiryStatus === foodExpiryStatus;
@@ -614,13 +577,7 @@ export default function InventoryPage() {
         matchesExpiryStatus
       );
     });
-  }, [
-    foodStocks,
-    foodSearch,
-    foodCategory,
-    foodStockStatus,
-    foodExpiryStatus,
-  ]);
+  }, [foodStocks, foodSearch, foodCategory, foodStockStatus, foodExpiryStatus]);
 
   // ==================== Summary values ====================
 
@@ -628,19 +585,15 @@ export default function InventoryPage() {
 
   const lowStockItemsCount = inventoryItems.filter((item) => {
     return (
-      getStockStatus(
-        Number(item.quantity),
-        Number(item.minimum_quantity)
-      ) === "LOW_STOCK"
+      getStockStatus(Number(item.quantity), Number(item.minimum_quantity)) ===
+      "LOW_STOCK"
     );
   }).length;
 
   const outOfStockItemsCount = inventoryItems.filter((item) => {
     return (
-      getStockStatus(
-        Number(item.quantity),
-        Number(item.minimum_quantity)
-      ) === "OUT_OF_STOCK"
+      getStockStatus(Number(item.quantity), Number(item.minimum_quantity)) ===
+      "OUT_OF_STOCK"
     );
   }).length;
 
@@ -650,19 +603,16 @@ export default function InventoryPage() {
     return (
       getStockStatus(
         getFoodTotalQuantity(item.id),
-        Number(item.minimum_quantity)
+        Number(item.minimum_quantity),
       ) === "LOW_STOCK"
     );
-  }).length;const expiringFoodCount = foodStocks.filter((stock) => {
-    return (
-      getExpiryStatus(stock.expiration_date) === "EXPIRING_SOON"
-    );
+  }).length;
+  const expiringFoodCount = foodStocks.filter((stock) => {
+    return getExpiryStatus(stock.expiration_date) === "EXPIRING_SOON";
   }).length;
 
   const expiredFoodCount = foodStocks.filter((stock) => {
-    return (
-      getExpiryStatus(stock.expiration_date) === "EXPIRED"
-    );
+    return getExpiryStatus(stock.expiration_date) === "EXPIRED";
   }).length;
 
   // ==================== Inventory form helpers ====================
@@ -714,63 +664,51 @@ export default function InventoryPage() {
 
   // ==================== Save inventory item ====================
 
-  const handleInventorySubmit = async (
-    event: FormEvent<HTMLFormElement>
-  ) => {
+  const handleInventorySubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage("");
+    setSuccessMessage("");
+    const wasEditing = Boolean(editingInventoryItem);
 
     try {
-      const name = validateRequiredText(
-        inventoryForm.name,
-        "Name"
-      );
+      const name = validateRequiredText(inventoryForm.name, "Name");
 
-      const category = validateRequiredText(
-        inventoryForm.category,
-        "Category"
-      );
+      const category = validateRequiredText(inventoryForm.category, "Category");
 
-      const unit = validateRequiredText(
-        inventoryForm.unit,
-        "Unit"
-      );
+      const unit = validateRequiredText(inventoryForm.unit, "Unit");
 
       const quantity = parseNonNegativeNumber(
         inventoryForm.quantity,
-        "Quantity"
+        "Quantity",
       );
 
       const minimum_quantity = parseNonNegativeNumber(
         inventoryForm.minimum_quantity,
-        "Minimum quantity"
+        "Minimum quantity",
       );
 
       const unit_price = parseNonNegativeNumber(
         inventoryForm.unit_price,
-        "Unit price"
+        "Unit price",
       );
 
       const payload = {
-  name,
-  category,
-  ...(!editingInventoryItem && { quantity }),
-  minimum_quantity,
-  unit,
-  unit_price,
-  description: inventoryForm.description.trim(),
-};
+        name,
+        category,
+        ...(!editingInventoryItem && { quantity }),
+        minimum_quantity,
+        unit,
+        unit_price,
+        description: inventoryForm.description.trim(),
+      };
 
       setSaving(true);
 
       if (editingInventoryItem) {
-        await apiFetch(
-          `/inventory-items/${editingInventoryItem.id}/`,
-          {
-            method: "PATCH",
-            body: JSON.stringify(payload),
-          }
-        );
+        await apiFetch(`/inventory-items/${editingInventoryItem.id}/`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
       } else {
         await apiFetch("/inventory-items/", {
           method: "POST",
@@ -782,11 +720,13 @@ export default function InventoryPage() {
       resetInventoryForm();
 
       await loadInventory();
-    } catch (error) {
-      handleFormError(
-        error,
-        "Could not save the inventory item."
+      setSuccessMessage(
+        wasEditing
+          ? "Inventory item updated successfully."
+          : "Inventory item added successfully.",
       );
+    } catch (error) {
+      handleFormError(error, "Could not save the inventory item.");
     } finally {
       setSaving(false);
     }
@@ -797,16 +737,15 @@ export default function InventoryPage() {
   const handleDeleteInventoryItem = async () => {
     if (!inventoryItemToDelete) return;
 
+    setSuccessMessage("");
     try {
-      await apiFetch(
-        `/inventory-items/${inventoryItemToDelete.id}/`,
-        {
-          method: "DELETE",
-        }
-      );
+      await apiFetch(`/inventory-items/${inventoryItemToDelete.id}/`, {
+        method: "DELETE",
+      });
 
       setInventoryItemToDelete(null);
       await loadInventory();
+      setSuccessMessage("Inventory item deleted successfully.");
     } catch (error) {
       showError(error, "Could not delete the inventory item.");
     }
@@ -814,10 +753,7 @@ export default function InventoryPage() {
 
   // ==================== Stock movement modal ====================
 
-  const openStockMovement = (
-    item: InventoryItem,
-    type: "IN" | "OUT"
-  ) => {
+  const openStockMovement = (item: InventoryItem, type: "IN" | "OUT") => {
     setErrorMessage("");
 
     setStockMovementItem({
@@ -833,7 +769,8 @@ export default function InventoryPage() {
   };
 
   const closeStockMovement = () => {
-    if (saving) return;setStockMovementItem(null);
+    if (saving) return;
+    setStockMovementItem(null);
     setStockMovementQuantity("");
     setStockMovementDescription("");
     setErrorMessage("");
@@ -842,25 +779,23 @@ export default function InventoryPage() {
   // ==================== Submit stock movement ====================
 
   const handleStockMovementSubmit = async (
-    event: FormEvent<HTMLFormElement>
+    event: FormEvent<HTMLFormElement>,
   ) => {
     event.preventDefault();
     setErrorMessage("");
+    setSuccessMessage("");
 
     if (!stockMovementItem) return;
 
     try {
-      const quantity = parsePositiveNumber(
-        stockMovementQuantity,
-        "Quantity"
-      );
+      const quantity = parsePositiveNumber(stockMovementQuantity, "Quantity");
 
       if (
         stockMovementType === "OUT" &&
         quantity > Number(stockMovementItem.quantity)
       ) {
         throw new ValidationError(
-          "Stock Out quantity cannot be greater than available stock."
+          "Stock Out quantity cannot be greater than available stock.",
         );
       }
 
@@ -883,15 +818,17 @@ export default function InventoryPage() {
       setStockMovementDescription("");
 
       await loadInventory();
-    } catch (error) {
-      handleFormError(
-        error,
-        "Could not record the stock movement."
+      setSuccessMessage(
+        stockMovementType === "IN"
+          ? "Stock In completed successfully."
+          : "Stock Out completed successfully.",
       );
+    } catch (error) {
+      handleFormError(error, "Could not record the stock movement.");
     } finally {
       setSaving(false);
     }
-  };// ==================== Food form helpers ====================
+  }; // ==================== Food form helpers ====================
 
   const resetFoodForm = () => {
     setFoodForm({
@@ -934,56 +871,50 @@ export default function InventoryPage() {
 
   // ==================== Save food stock ====================
 
-  const handleFoodSubmit = async (
-    event: FormEvent<HTMLFormElement>
-  ) => {
+  const handleFoodSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage("");
+    setSuccessMessage("");
+
+    const isEditing = Boolean(editingFoodStock);
 
     try {
-      const item = parsePositiveNumber(
-        foodForm.item,
-        "Food item"
-      );
-
-      const quantity = parsePositiveNumber(
-        foodForm.quantity,
-        "Quantity"
-      );
+      const item = parsePositiveNumber(foodForm.item, "Food item");
 
       if (!foodForm.expiration_date.trim()) {
-        throw new ValidationError(
-          "Expiration date is required."
-        );
+        throw new ValidationError("Expiration date is required.");
       }
 
-      const expirationDate = new Date(
-        `${foodForm.expiration_date}T00:00:00`
-      );
+      const expirationDate = new Date(`${foodForm.expiration_date}T00:00:00`);
 
       if (Number.isNaN(expirationDate.getTime())) {
-        throw new ValidationError(
-          "Expiration date must be valid."
-        );
+        throw new ValidationError("Expiration date must be valid.");
       }
 
-      const payload = {
+      const payload: {
+        item: number;
+        expiration_date: string;
+        description: string;
+        quantity?: number;
+      } = {
         item,
-        quantity,
         expiration_date: foodForm.expiration_date,
         description: foodForm.description.trim(),
       };
 
+      // مقدار اولیه فقط هنگام ایجاد Batch جدید ثبت می‌شود.
+      // در ویرایش، Quantity فقط از طریق Stock In/Out تغییر می‌کند.
+      if (!isEditing) {
+        payload.quantity = parsePositiveNumber(foodForm.quantity, "Quantity");
+      }
+
       setSaving(true);
 
       if (editingFoodStock) {
-        await apiFetch(
-          `/food-stocks/${editingFoodStock.id}/`,
-          {
-            method: "PATCH",
-            body: JSON.stringify(payload),
-          }
-        );
+        await apiFetch(`/food-stocks/${editingFoodStock.id}/`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
       } else {
         await apiFetch("/food-stocks/", {
           method: "POST",
@@ -994,15 +925,15 @@ export default function InventoryPage() {
       setShowFoodForm(false);
       resetFoodForm();
 
-      await Promise.all([
-        loadFoodStocks(),
-        loadFoodItems(),
-      ]);
-    } catch (error) {
-      handleFormError(
-        error,
-        "Could not save the food stock."
+      await Promise.all([loadFoodStocks(), loadFoodItems()]);
+
+      setSuccessMessage(
+        isEditing
+          ? "Food stock updated successfully."
+          : "Food stock added successfully.",
       );
+    } catch (error) {
+      handleFormError(error, "Could not save the food stock.");
     } finally {
       setSaving(false);
     }
@@ -1013,20 +944,16 @@ export default function InventoryPage() {
   const handleDeleteFoodStock = async () => {
     if (!foodStockToDelete) return;
 
+    setSuccessMessage("");
     try {
-      await apiFetch(
-        `/food-stocks/${foodStockToDelete.id}/`,
-        {
-          method: "DELETE",
-        }
-      );
+      await apiFetch(`/food-stocks/${foodStockToDelete.id}/`, {
+        method: "DELETE",
+      });
 
       setFoodStockToDelete(null);
 
-      await Promise.all([
-        loadFoodStocks(),
-        loadFoodItems(),
-      ]);
+      await Promise.all([loadFoodStocks(), loadFoodItems()]);
+      setSuccessMessage("Food stock deleted successfully.");
     } catch (error) {
       showError(error, "Could not delete the food stock.");
     }
@@ -1034,10 +961,7 @@ export default function InventoryPage() {
 
   // ==================== Food stock movement modal ====================
 
-  const openFoodMovement = (
-    stock: FoodStock,
-    type: "IN" | "OUT"
-  ) => {
+  const openFoodMovement = (stock: FoodStock, type: "IN" | "OUT") => {
     setErrorMessage("");
 
     setFoodMovementItem({
@@ -1065,23 +989,23 @@ export default function InventoryPage() {
   // ==================== Submit food stock movement ====================
 
   const handleFoodMovementSubmit = async (
-    event: FormEvent<HTMLFormElement>
+    event: FormEvent<HTMLFormElement>,
   ) => {
     event.preventDefault();
     setErrorMessage("");
+    setSuccessMessage("");
 
     if (!foodMovementItem) return;
 
     try {
-      const quantity = parsePositiveNumber(
-        foodMovementQuantity,
-        "Quantity"
-      );if (
+      const quantity = parsePositiveNumber(foodMovementQuantity, "Quantity");
+
+      if (
         foodMovementType === "OUT" &&
         quantity > Number(foodMovementItem.quantity)
       ) {
         throw new ValidationError(
-          "Stock Out quantity cannot be greater than available stock."
+          "Stock Out quantity cannot be greater than available stock.",
         );
       }
 
@@ -1103,15 +1027,14 @@ export default function InventoryPage() {
       setFoodMovementQuantity("");
       setFoodMovementDescription("");
 
-      await Promise.all([
-        loadFoodStocks(),
-        loadFoodItems(),
-      ]);
-    } catch (error) {
-      handleFormError(
-        error,
-        "Could not record the food stock movement."
+      await Promise.all([loadFoodStocks(), loadFoodItems()]);
+      setSuccessMessage(
+        foodMovementType === "IN"
+          ? "Food stock In completed successfully."
+          : "Food stock Out completed successfully.",
       );
+    } catch (error) {
+      handleFormError(error, "Could not record the food stock movement.");
     } finally {
       setSaving(false);
     }
@@ -1120,49 +1043,37 @@ export default function InventoryPage() {
   // ==================== Food stock helpers ====================
 
   const getFoodItemName = (foodItemId: number) => {
-    const foodItem = foodItems.find(
-      (item) => item.id === foodItemId
-    );
+    const foodItem = foodItems.find((item) => item.id === foodItemId);
 
     if (foodItem) {
       return foodItem.food_name;
     }
 
-    const stock = foodStocks.find(
-      (item) => item.item === foodItemId
-    );
+    const stock = foodStocks.find((item) => item.item === foodItemId);
 
     return stock?.food_name ?? "Unknown food";
   };
 
   const getFoodItemUnit = (foodItemId: number) => {
-    const foodItem = foodItems.find(
-      (item) => item.id === foodItemId
-    );
+    const foodItem = foodItems.find((item) => item.id === foodItemId);
 
     if (foodItem) {
       return foodItem.food_unit;
     }
 
-    const stock = foodStocks.find(
-      (item) => item.item === foodItemId
-    );
+    const stock = foodStocks.find((item) => item.item === foodItemId);
 
     return stock?.food_unit ?? "";
   };
 
   const getFoodItemCategory = (foodItemId: number) => {
-    const foodItem = foodItems.find(
-      (item) => item.id === foodItemId
-    );
+    const foodItem = foodItems.find((item) => item.id === foodItemId);
 
     if (foodItem) {
       return foodItem.food_category;
     }
 
-    const stock = foodStocks.find(
-      (item) => item.item === foodItemId
-    );
+    const stock = foodStocks.find((item) => item.item === foodItemId);
 
     return stock?.food_category ?? "";
   };
@@ -1245,7 +1156,9 @@ export default function InventoryPage() {
     setInventorySearch("");
     setInventoryCategory("");
     setInventoryStatus("");
-  };const resetFoodFilters = () => {
+  };
+
+  const resetFoodFilters = () => {
     setFoodSearch("");
     setFoodCategory("");
     setFoodStockStatus("");
@@ -1266,7 +1179,9 @@ export default function InventoryPage() {
         </div>
       </div>
     );
-  }return (
+  }
+
+  return (
     <div className="min-h-screen bg-slate-100 p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl space-y-6">
         {/* ==================== Page Header ==================== */}
@@ -1303,6 +1218,15 @@ export default function InventoryPage() {
           </div>
         </div>
 
+        {successMessage && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700"
+          >
+            {successMessage}
+          </div>
+        )}
+
         {/* ==================== Summary Cards ==================== */}
 
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1321,9 +1245,7 @@ export default function InventoryPage() {
           </div>
 
           <div className="rounded-2xl border border-yellow-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-medium text-yellow-700">
-              Low Stock
-            </p>
+            <p className="text-sm font-medium text-yellow-700">Low Stock</p>
 
             <p className="mt-3 text-3xl font-bold text-yellow-700">
               {lowStockItemsCount}
@@ -1335,9 +1257,7 @@ export default function InventoryPage() {
           </div>
 
           <div className="rounded-2xl border border-red-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-medium text-red-700">
-              Out of Stock
-            </p>
+            <p className="text-sm font-medium text-red-700">Out of Stock</p>
 
             <p className="mt-3 text-3xl font-bold text-red-700">
               {outOfStockItemsCount}
@@ -1377,21 +1297,18 @@ export default function InventoryPage() {
           </div>
 
           <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
-            <p className="text-sm font-medium text-orange-800">
-              Expiring Soon
-            </p>
+            <p className="text-sm font-medium text-orange-800">Expiring Soon</p>
 
             <p className="mt-2 text-2xl font-bold text-orange-900">
               {expiringFoodCount}
-            </p><p className="mt-1 text-xs text-orange-700">
+            </p>
+            <p className="mt-1 text-xs text-orange-700">
               Expiring within the next three days
             </p>
           </div>
 
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
-            <p className="text-sm font-medium text-red-800">
-              Expired Food
-            </p>
+            <p className="text-sm font-medium text-red-800">Expired Food</p>
 
             <p className="mt-2 text-2xl font-bold text-red-900">
               {expiredFoodCount}
@@ -1443,21 +1360,13 @@ export default function InventoryPage() {
                 <table className="w-full min-w-[850px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th className="px-5 py-4 font-semibold">
-                        Task
-                      </th>
+                      <th className="px-5 py-4 font-semibold">Task</th>
 
-                      <th className="px-5 py-4 font-semibold">
-                        Priority
-                      </th>
+                      <th className="px-5 py-4 font-semibold">Priority</th>
 
-                      <th className="px-5 py-4 font-semibold">
-                        Status
-                      </th>
+                      <th className="px-5 py-4 font-semibold">Status</th>
 
-                      <th className="px-5 py-4 font-semibold">
-                        Assigned To
-                      </th>
+                      <th className="px-5 py-4 font-semibold">Assigned To</th>
 
                       <th className="px-5 py-4 text-right font-semibold">
                         Actions
@@ -1487,10 +1396,11 @@ export default function InventoryPage() {
                               Room: {task.room_number}
                             </p>
                           )}
-                        </td><td className="px-5 py-4">
+                        </td>
+                        <td className="px-5 py-4">
                           <span
                             className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getTaskPriorityClass(
-                              task.priority
+                              task.priority,
                             )}`}
                           >
                             {task.priority.replaceAll("_", " ")}
@@ -1500,7 +1410,7 @@ export default function InventoryPage() {
                         <td className="px-5 py-4">
                           <span
                             className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getTaskStatusClass(
-                              task.status
+                              task.status,
                             )}`}
                           >
                             {getTaskStatusLabel(task.status)}
@@ -1516,9 +1426,7 @@ export default function InventoryPage() {
                             {task.status === "PENDING" && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  void handleStartTask(task.id)
-                                }
+                                onClick={() => void handleStartTask(task.id)}
                                 className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                               >
                                 Start
@@ -1528,9 +1436,7 @@ export default function InventoryPage() {
                             {task.status === "IN_PROGRESS" && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  void handleCompleteTask(task.id)
-                                }
+                                onClick={() => void handleCompleteTask(task.id)}
                                 className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
                               >
                                 Complete
@@ -1566,22 +1472,16 @@ export default function InventoryPage() {
               <input
                 type="search"
                 value={inventorySearch}
-                onChange={(event) =>
-                  setInventorySearch(event.target.value)
-                }
+                onChange={(event) => setInventorySearch(event.target.value)}
                 placeholder="Search inventory..."
                 className="min-w-[180px] rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               />
 
               <button
                 type="button"
-                onClick={() =>
-                  setInventoryFiltersOpen((previous) => !previous)
-                }
+                onClick={() => setInventoryFiltersOpen((previous) => !previous)}
                 className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                  inventoryFiltersOpen ||
-                  inventoryCategory ||
-                  inventoryStatus
+                  inventoryFiltersOpen || inventoryCategory || inventoryStatus
                     ? "border-blue-300 bg-blue-50 text-blue-700"
                     : "border-slate-300 text-slate-700 hover:bg-slate-50"
                 }`}
@@ -1609,9 +1509,7 @@ export default function InventoryPage() {
 
                 <select
                   value={inventoryCategory}
-                  onChange={(event) =>
-                    setInventoryCategory(event.target.value)
-                  }
+                  onChange={(event) => setInventoryCategory(event.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
                 >
                   <option value="">All categories</option>
@@ -1631,9 +1529,7 @@ export default function InventoryPage() {
 
                 <select
                   value={inventoryStatus}
-                  onChange={(event) =>
-                    setInventoryStatus(event.target.value)
-                  }
+                  onChange={(event) => setInventoryStatus(event.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
                 >
                   <option value="">All statuses</option>
@@ -1641,7 +1537,8 @@ export default function InventoryPage() {
                   <option value="LOW_STOCK">Low Stock</option>
                   <option value="OUT_OF_STOCK">Out of Stock</option>
                 </select>
-              </div><div className="flex items-end">
+              </div>
+              <div className="flex items-end">
                 <button
                   type="button"
                   onClick={resetInventoryFilters}
@@ -1663,9 +1560,7 @@ export default function InventoryPage() {
               of {inventoryItems.length} items
             </p>
 
-            {(inventorySearch ||
-              inventoryCategory ||
-              inventoryStatus) && (
+            {(inventorySearch || inventoryCategory || inventoryStatus) && (
               <button
                 type="button"
                 onClick={resetInventoryFilters}
@@ -1718,7 +1613,7 @@ export default function InventoryPage() {
                   {filteredInventoryItems.map((item) => {
                     const status = getStockStatus(
                       Number(item.quantity),
-                      Number(item.minimum_quantity)
+                      Number(item.minimum_quantity),
                     );
 
                     return (
@@ -1740,7 +1635,8 @@ export default function InventoryPage() {
 
                         <td className="px-5 py-4 text-slate-600">
                           {item.category || "—"}
-                        </td><td className="px-5 py-4">
+                        </td>
+                        <td className="px-5 py-4">
                           <span
                             className={`font-semibold ${
                               status === "OUT_OF_STOCK"
@@ -1768,7 +1664,7 @@ export default function InventoryPage() {
                         <td className="px-5 py-4">
                           <span
                             className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStockStatusClass(
-                              status
+                              status,
                             )}`}
                           >
                             {getStockStatusLabel(status)}
@@ -1779,32 +1675,17 @@ export default function InventoryPage() {
                           <div className="flex flex-wrap justify-end gap-2">
                             <button
                               type="button"
-                              onClick={() =>
-                                openStockMovement(item, "IN")
-                              }
-                              className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                              onClick={() => openStockMovement(item, "IN")}
+                              className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                             >
-                              Stock In
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openStockMovement(item, "OUT")
-                              }
-                              disabled={Number(item.quantity) <= 0}
-                              className="rounded-lg bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              Stock Out
+                              Stock
                             </button>
 
                             {isManager && (
                               <>
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    openEditInventoryForm(item)
-                                  }
+                                  onClick={() => openEditInventoryForm(item)}
                                   className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                                 >
                                   Edit
@@ -1812,9 +1693,7 @@ export default function InventoryPage() {
 
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setInventoryItemToDelete(item)
-                                  }
+                                  onClick={() => setInventoryItemToDelete(item)}
                                   className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
                                 >
                                   Delete
@@ -1856,9 +1735,7 @@ export default function InventoryPage() {
 
               <button
                 type="button"
-                onClick={() =>
-                  setFoodFiltersOpen((previous) => !previous)
-                }
+                onClick={() => setFoodFiltersOpen((previous) => !previous)}
                 className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
                   foodFiltersOpen ||
                   foodCategory ||
@@ -1874,10 +1751,7 @@ export default function InventoryPage() {
               <button
                 type="button"
                 onClick={() => {
-                  void Promise.all([
-                    loadFoodStocks(),
-                    loadFoodItems(),
-                  ]);
+                  void Promise.all([loadFoodStocks(), loadFoodItems()]);
                 }}
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
               >
@@ -1897,9 +1771,7 @@ export default function InventoryPage() {
 
                 <select
                   value={foodCategory}
-                  onChange={(event) =>
-                    setFoodCategory(event.target.value)
-                  }
+                  onChange={(event) => setFoodCategory(event.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
                 >
                   <option value="">All categories</option>
@@ -1919,9 +1791,7 @@ export default function InventoryPage() {
 
                 <select
                   value={foodStockStatus}
-                  onChange={(event) =>
-                    setFoodStockStatus(event.target.value)
-                  }
+                  onChange={(event) => setFoodStockStatus(event.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
                 >
                   <option value="">All statuses</option>
@@ -1929,16 +1799,15 @@ export default function InventoryPage() {
                   <option value="LOW_STOCK">Low Stock</option>
                   <option value="OUT_OF_STOCK">Out of Stock</option>
                 </select>
-              </div><div>
+              </div>
+              <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   Expiration Status
                 </label>
 
                 <select
                   value={foodExpiryStatus}
-                  onChange={(event) =>
-                    setFoodExpiryStatus(event.target.value)
-                  }
+                  onChange={(event) => setFoodExpiryStatus(event.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
                 >
                   <option value="">All expiration statuses</option>
@@ -2010,33 +1879,20 @@ export default function InventoryPage() {
               <table className="w-full min-w-[1150px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th className="px-5 py-4 font-semibold">
-                      Food
-                    </th>
+                    <th className="px-5 py-4 font-semibold">Food</th>
 
-                    <th className="px-5 py-4 font-semibold">
-                      Category
-                    </th>
+                    <th className="px-5 py-4 font-semibold">Category</th>
 
-                    <th className="px-5 py-4 font-semibold">
-                      Batch Quantity
-                    </th>
+                    <th className="px-5 py-4 font-semibold">Batch Quantity</th>
 
-                    <th className="px-5 py-4 font-semibold">
-                      Total Quantity
-                    </th>
+                    <th className="px-5 py-4 font-semibold">Total Quantity</th>
 
-                    <th className="px-5 py-4 font-semibold">
-                      Expiration Date
-                    </th>
+                    <th className="px-5 py-4 font-semibold">Expiration Date</th>
 
-                    <th className="px-5 py-4 font-semibold">
-                      Stock Status
-                    </th>
+                    <th className="px-5 py-4 font-semibold">Stock Status</th>
 
-                    <th className="px-5 py-4 font-semibold">
-                      Expiry Status
-                    </th><th className="px-5 py-4 text-right font-semibold">
+                    <th className="px-5 py-4 font-semibold">Expiry Status</th>
+                    <th className="px-5 py-4 text-right font-semibold">
                       Actions
                     </th>
                   </tr>
@@ -2044,18 +1900,14 @@ export default function InventoryPage() {
 
                 <tbody className="divide-y divide-slate-100">
                   {filteredFoodStocks.map((stock) => {
-                    const totalQuantity = getFoodTotalQuantity(
-                      stock.item
-                    );
+                    const totalQuantity = getFoodTotalQuantity(stock.item);
 
                     const stockStatus = getStockStatus(
                       totalQuantity,
-                      Number(stock.minimum_quantity)
+                      Number(stock.minimum_quantity),
                     );
 
-                    const expiryStatus = getExpiryStatus(
-                      stock.expiration_date
-                    );
+                    const expiryStatus = getExpiryStatus(stock.expiration_date);
 
                     return (
                       <tr
@@ -2093,7 +1945,7 @@ export default function InventoryPage() {
                         <td className="px-5 py-4">
                           <span
                             className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStockStatusClass(
-                              stockStatus
+                              stockStatus,
                             )}`}
                           >
                             {getStockStatusLabel(stockStatus)}
@@ -2103,7 +1955,7 @@ export default function InventoryPage() {
                         <td className="px-5 py-4">
                           <span
                             className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getExpiryStatusClass(
-                              expiryStatus
+                              expiryStatus,
                             )}`}
                           >
                             {getExpiryStatusLabel(expiryStatus)}
@@ -2111,48 +1963,34 @@ export default function InventoryPage() {
                         </td>
 
                         <td className="px-5 py-4">
-                          <div className="flex flex-wrap justify-end gap-2">
+                          <div className="flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
                             <button
                               type="button"
-                              onClick={() =>
-                                openFoodMovement(stock, "IN")
-                              }
-                              className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                              onClick={() => openFoodMovement(stock, "IN")}
+                              className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                             >
-                              Stock In
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openFoodMovement(stock, "OUT")
-                              }
-                              disabled={Number(stock.quantity) <= 0}className="rounded-lg bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              Stock Out
+                              Stock
                             </button>
 
                             {isManager && (
                               <>
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    openEditFoodForm(stock)
-                                  }
+                                  onClick={() => openEditFoodForm(stock)}
                                   className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                                 >
                                   Edit
                                 </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setFoodStockToDelete(stock)
-                                  }
-                                  className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
-                                >
-                                  Delete
-                                </button>
+                                {!stock.has_movements && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setFoodStockToDelete(stock)}
+                                    className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                                  >
+                                    Delete
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -2165,221 +2003,232 @@ export default function InventoryPage() {
             </div>
           )}
         </section>
-{/* ==================== General Inventory Form ==================== */}
-{showInventoryForm && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
-    <div className="my-auto w-full max-w-xl rounded-2xl bg-white shadow-2xl">
-      <div className="flex items-center justify-between border-b border-slate-200 p-5">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">
-            {editingInventoryItem ? "Edit Inventory Item" : "Add Inventory Item"}
-          </h2>
+        {/* ==================== General Inventory Form ==================== */}
+        {showInventoryForm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
+            <div className="my-auto w-full max-w-xl rounded-2xl bg-white shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-200 p-5">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {editingInventoryItem
+                      ? "Edit Inventory Item"
+                      : "Add Inventory Item"}
+                  </h2>
 
-          <p className="mt-1 text-sm text-slate-500">
-            Enter the inventory item details.
-          </p>
-        </div>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Enter the inventory item details.
+                  </p>
+                </div>
 
-        <button
-          type="button"
-          onClick={closeInventoryForm}
-          disabled={saving}
-          aria-label="Close form"
-          className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
-        >
-          ✕
-        </button>
-      </div>
+                <button
+                  type="button"
+                  onClick={closeInventoryForm}
+                  disabled={saving}
+                  aria-label="Close form"
+                  className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
+                >
+                  ✕
+                </button>
+              </div>
 
-      <form onSubmit={handleInventorySubmit} className="space-y-4 p-5">
-        <div>
-          <label className="mb-1.5 block text-sm font-medium text-slate-700">
-            Name *
-          </label>
+              <form onSubmit={handleInventorySubmit} className="space-y-4 p-5">
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Name *
+                  </label>
 
-          <input
-            required
-            value={inventoryForm.name}
-            onChange={(event) =>
-              setInventoryForm((previous) => ({
-                ...previous,
-                name: event.target.value,
-              }))
-            }
-            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-            placeholder="e.g. Shampoo"
-          />
-        </div>
+                  <input
+                    required
+                    value={inventoryForm.name}
+                    onChange={(event) =>
+                      setInventoryForm((previous) => ({
+                        ...previous,
+                        name: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    placeholder="e.g. Shampoo"
+                  />
+                </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Category *
-            </label>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Category *
+                    </label>
 
-            <input
-              required
-              value={inventoryForm.category}
-              onChange={(event) =>
-                setInventoryForm((previous) => ({
-                  ...previous,
-                  category: event.target.value,
-                }))
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-              placeholder="e.g. Cleaning"
-            />
-          </div>
+                    <input
+                      required
+                      value={inventoryForm.category}
+                      onChange={(event) =>
+                        setInventoryForm((previous) => ({
+                          ...previous,
+                          category: event.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                      placeholder="e.g. Cleaning"
+                    />
+                  </div>
 
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Unit *
-            </label>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Unit *
+                    </label>
 
-            <select
-              required
-              value={inventoryForm.unit}
-              onChange={(event) =>
-                setInventoryForm((previous) => ({
-                  ...previous,
-                  unit: event.target.value,
-                }))
-              }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-            >
-              <option value="PIECE">Piece</option>
-              <option value="KG">Kilogram</option>
-              <option value="LITER">Liter</option>
-              <option value="BOX">Box</option>
-            </select>
-          </div>
-        </div>
+                    <select
+                      required
+                      value={inventoryForm.unit}
+                      onChange={(event) =>
+                        setInventoryForm((previous) => ({
+                          ...previous,
+                          unit: event.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                    >
+                      <option value="PIECE">Piece</option>
+                      <option value="KG">Kilogram</option>
+                      <option value="LITER">Liter</option>
+                      <option value="BOX">Box</option>
+                    </select>
+                  </div>
+                </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {!editingInventoryItem && (
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Quantity *
-              </label>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Quantity *
+                    </label>
 
-              <input
-                required
-                type="number"
-                min="0"
-                step="any"
-                value={inventoryForm.quantity}
-                onChange={(event) =>
-                  setInventoryForm((previous) => ({
-                    ...previous,
-                    quantity: event.target.value,
-                  }))
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-              />
+                    <input
+                      required={!editingInventoryItem}
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={inventoryForm.quantity}
+                      readOnly={Boolean(editingInventoryItem)}
+                      onChange={(event) =>
+                        setInventoryForm((previous) => ({
+                          ...previous,
+                          quantity: event.target.value,
+                        }))
+                      }
+                      className={`w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none ${
+                        editingInventoryItem
+                          ? "cursor-not-allowed bg-slate-100 text-slate-500"
+                          : "focus:border-blue-500"
+                      }`}
+                    />
+
+                    {editingInventoryItem && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Stock quantity can only be changed through Stock In or
+                        Stock Out.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Minimum *
+                    </label>
+
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={inventoryForm.minimum_quantity}
+                      onChange={(event) =>
+                        setInventoryForm((previous) => ({
+                          ...previous,
+                          minimum_quantity: event.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Unit Price *
+                    </label>
+
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={inventoryForm.unit_price}
+                      onChange={(event) =>
+                        setInventoryForm((previous) => ({
+                          ...previous,
+                          unit_price: event.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Description
+                  </label>
+
+                  <textarea
+                    rows={3}
+                    value={inventoryForm.description}
+                    onChange={(event) =>
+                      setInventoryForm((previous) => ({
+                        ...previous,
+                        description: event.target.value,
+                      }))
+                    }
+                    className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                    placeholder="Optional details..."
+                  />
+                </div>
+
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                  >
+                    {errorMessage}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={closeInventoryForm}
+                    disabled={saving}
+                    className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {saving
+                      ? "Saving..."
+                      : editingInventoryItem
+                        ? "Save Changes"
+                        : "Add Item"}
+                  </button>
+                </div>
+              </form>
             </div>
-          )}
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Minimum *
-            </label>
-
-            <input
-              required
-              type="number"
-              min="0"
-              step="any"
-              value={inventoryForm.minimum_quantity}
-              onChange={(event) =>
-                setInventoryForm((previous) => ({
-                  ...previous,
-                  minimum_quantity: event.target.value,
-                }))
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Unit Price *
-            </label>
-
-            <input
-              required
-              type="number"
-              min="0"
-              step="any"
-              value={inventoryForm.unit_price}
-              onChange={(event) =>
-                setInventoryForm((previous) => ({
-                  ...previous,
-                  unit_price: event.target.value,
-                }))
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-sm font-medium text-slate-700">
-            Description
-          </label>
-
-          <textarea
-            rows={3}
-            value={inventoryForm.description}
-            onChange={(event) =>
-              setInventoryForm((previous) => ({
-                ...previous,
-                description: event.target.value,
-              }))
-            }
-            className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-            placeholder="Optional details..."
-          />
-        </div>
-
-        {errorMessage && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            {errorMessage}
           </div>
         )}
 
-        <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-          <button
-            type="button"
-            onClick={closeInventoryForm}
-            disabled={saving}
-            className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving
-              ? "Saving..."
-              : editingInventoryItem
-                ? "Save Changes"
-                : "Add Item"}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-)}
-
-
         {/* ==================== Food Stock Form ==================== */}
-{/* ==================== Food Form Modal ==================== */}
+        {/* ==================== Food Form Modal ==================== */}
 
         {showFoodForm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
@@ -2421,11 +2270,7 @@ export default function InventoryPage() {
                         item: event.target.value,
                       }))
                     }
-                    disabled={
-                      saving ||
-                      foodsLoading ||
-                      foodItems.length === 0
-                    }
+                    disabled={saving || foodsLoading || foodItems.length === 0}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-100"
                   >
                     <option value="">
@@ -2439,9 +2284,7 @@ export default function InventoryPage() {
                     {foodItems.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.food_name}
-                        {item.food_category
-                          ? `— ${item.food_category}`
-                          : ""}
+                        {item.food_category ? `— ${item.food_category}` : ""}
                       </option>
                     ))}
                   </select>
@@ -2460,25 +2303,39 @@ export default function InventoryPage() {
                     </label>
 
                     <input
-                      required
+                      required={!editingFoodStock}
                       type="number"
                       min="0.01"
                       step="any"
                       value={foodForm.quantity}
+                      readOnly={Boolean(editingFoodStock)}
                       onChange={(event) =>
                         setFoodForm((previous) => ({
                           ...previous,
                           quantity: event.target.value,
                         }))
                       }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
+                      className={`w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none ${
+                        editingFoodStock
+                          ? "cursor-not-allowed bg-slate-100 text-slate-500"
+                          : "focus:border-emerald-500"
+                      }`}
                     />
+
+                    {editingFoodStock && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Stock quantity can only be changed through Stock In or
+                        Stock Out.
+                      </p>
+                    )}
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
                       Expiration Date *
-                    </label><input
+                    </label>
+
+                    <input
                       required
                       type="date"
                       value={foodForm.expiration_date}
@@ -2533,11 +2390,7 @@ export default function InventoryPage() {
 
                   <button
                     type="submit"
-                    disabled={
-                      saving ||
-                      foodsLoading ||
-                      foodItems.length === 0
-                    }
+                    disabled={saving || foodsLoading || foodItems.length === 0}
                     className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {saving
@@ -2559,8 +2412,40 @@ export default function InventoryPage() {
             <div className="my-auto w-full max-w-md rounded-2xl bg-white shadow-2xl">
               <div className="border-b border-slate-200 p-5">
                 <h2 className="text-lg font-bold text-slate-900">
-                  {stockMovementType === "IN" ? "Stock In" : "Stock Out"}
+                  Stock Movement
                 </h2>
+
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStockMovementType("IN");
+                      setErrorMessage("");
+                    }}
+                    className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
+                      stockMovementType === "IN"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    }`}
+                  >
+                    Stock In
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStockMovementType("OUT");
+                      setErrorMessage("");
+                    }}
+                    className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
+                      stockMovementType === "OUT"
+                        ? "bg-orange-600 text-white"
+                        : "bg-orange-50 text-orange-700 hover:bg-orange-100"
+                    }`}
+                  >
+                    Stock Out
+                  </button>
+                </div>
 
                 <p className="mt-1 text-sm text-slate-500">
                   Item: {stockMovementItem.name}
@@ -2579,7 +2464,9 @@ export default function InventoryPage() {
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
                     Quantity *
-                  </label><input
+                  </label>
+
+                  <input
                     required
                     type="number"
                     min="0.01"
@@ -2655,10 +2542,41 @@ export default function InventoryPage() {
             <div className="my-auto w-full max-w-md rounded-2xl bg-white shadow-2xl">
               <div className="border-b border-slate-200 p-5">
                 <h2 className="text-lg font-bold text-slate-900">
-                  {foodMovementType === "IN"
-                    ? "Food Stock In"
-                    : "Food Stock Out"}
+                  Food Stock Movement
                 </h2>
+
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFoodMovementType("IN");
+                      setErrorMessage("");
+                    }}
+                    className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
+                      foodMovementType === "IN"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    }`}
+                  >
+                    Stock In
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFoodMovementType("OUT");
+                      setErrorMessage("");
+                    }}
+                    disabled={Number(foodMovementItem.quantity) <= 0}
+                    className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                      foodMovementType === "OUT"
+                        ? "bg-orange-600 text-white"
+                        : "bg-orange-50 text-orange-700 hover:bg-orange-100"
+                    }`}
+                  >
+                    Stock Out
+                  </button>
+                </div>
 
                 <p className="mt-1 text-sm text-slate-500">
                   Food: {foodMovementItem.food_name}
@@ -2677,7 +2595,9 @@ export default function InventoryPage() {
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
                     Quantity *
-                  </label><input
+                  </label>
+
+                  <input
                     required
                     type="number"
                     min="0.01"
@@ -2774,7 +2694,8 @@ export default function InventoryPage() {
                   className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
-                </button><button
+                </button>
+                <button
                   type="button"
                   onClick={() => void handleDeleteInventoryItem()}
                   className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700"

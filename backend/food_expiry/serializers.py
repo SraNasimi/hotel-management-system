@@ -1,3 +1,4 @@
+
 from rest_framework import serializers
 
 from .models import (
@@ -73,6 +74,8 @@ class FoodStockSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    has_movements = serializers.BooleanField(read_only=True)
+
     def to_internal_value(self, data):
         if self.instance is not None and "quantity" in data:
             raise serializers.ValidationError({
@@ -93,6 +96,7 @@ class FoodStockSerializer(serializers.ModelSerializer):
             "minimum_quantity",
             "expiration_date",
             "description",
+            "has_movements",
             "created_at",
             "updated_at",
         )
