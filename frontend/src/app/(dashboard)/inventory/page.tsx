@@ -132,6 +132,17 @@ export default function InventoryPage() {
   const [inventoryCategory, setInventoryCategory] = useState("");
   const [inventoryStatus, setInventoryStatus] = useState("");
 
+  // اعمال فیلتر موجودی کم هنگام ورود از داشبورد
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedStatus = params.get("inventory_status");
+
+    if (requestedStatus === "LOW_STOCK") {
+      setInventoryStatus("LOW_STOCK");
+      setInventoryFiltersOpen(true);
+    }
+  }, []);
+
   const [foodSearch, setFoodSearch] = useState("");
   const [foodCategory, setFoodCategory] = useState("");
   const [foodStockStatus, setFoodStockStatus] = useState("");
@@ -1156,6 +1167,7 @@ export default function InventoryPage() {
     setInventorySearch("");
     setInventoryCategory("");
     setInventoryStatus("");
+    window.history.replaceState({}, "", window.location.pathname);
   };
 
   const resetFoodFilters = () => {

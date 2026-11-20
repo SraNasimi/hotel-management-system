@@ -72,7 +72,7 @@ export default function DashboardPage() {
     const firstDay = new Date(
       currentDate.getFullYear(),
       currentDate.getMonth(),
-      1
+      1,
     );
 
     setToday(getLocalDateString(currentDate));
@@ -80,10 +80,7 @@ export default function DashboardPage() {
     setTo(getLocalDateString(currentDate));
   }, []);
 
-  async function loadDashboard(
-    startDate = from,
-    endDate = to
-  ) {
+  async function loadDashboard(startDate = from, endDate = to) {
     if (!startDate || !endDate) {
       return;
     }
@@ -99,9 +96,7 @@ export default function DashboardPage() {
       console.error(err);
 
       const message =
-        err instanceof Error
-          ? err.message
-          : "Failed to load dashboard.";
+        err instanceof Error ? err.message : "Failed to load dashboard.";
 
       setError(message);
       showGlobalError(message);
@@ -140,9 +135,7 @@ export default function DashboardPage() {
         role="status"
         aria-live="polite"
       >
-        <p className="text-sm text-gray-500">
-          Loading dashboard...
-        </p>
+        <p className="text-sm text-gray-500">Loading dashboard...</p>
       </div>
     );
   }
@@ -152,7 +145,8 @@ export default function DashboardPage() {
       <div className="flex min-w-0 flex-col items-start gap-4 p-4 sm:p-6">
         <p className="break-words text-sm text-gray-600" role="alert">
           {error || "Unable to load dashboard."}
-        </p><button
+        </p>
+        <button
           type="button"
           onClick={() => loadDashboard(from, to)}
           disabled={loading || !from || !to}
@@ -190,18 +184,12 @@ export default function DashboardPage() {
   };
 
   const attention = {
-    housekeeping_pending:
-      dashboard.needs_attention?.housekeeping_pending ?? 0,
-    maintenance_open:
-      dashboard.needs_attention?.maintenance_open ?? 0,
-    maintenance_urgent:
-      dashboard.needs_attention?.maintenance_urgent ?? 0,
-    low_stock:
-      dashboard.needs_attention?.low_stock ?? 0,
-    guest_requests:
-      dashboard.needs_attention?.guest_requests ?? 0,
-    unread_notifications:
-      dashboard.needs_attention?.unread_notifications ?? 0,
+    housekeeping_pending: dashboard.needs_attention?.housekeeping_pending ?? 0,
+    maintenance_open: dashboard.needs_attention?.maintenance_open ?? 0,
+    maintenance_urgent: dashboard.needs_attention?.maintenance_urgent ?? 0,
+    low_stock: dashboard.needs_attention?.low_stock ?? 0,
+    guest_requests: dashboard.needs_attention?.guest_requests ?? 0,
+    unread_notifications: dashboard.needs_attention?.unread_notifications ?? 0,
   };
 
   const analysis = dashboard.analysis;
@@ -213,7 +201,7 @@ export default function DashboardPage() {
         ...analysis.room_performance
           .slice(0, 5)
           .map((room) => Number(room.revenue) || 0),
-        1
+        1,
       )
     : 1;
 
@@ -233,7 +221,7 @@ export default function DashboardPage() {
       {/* Unread notifications */}
       {attention.unread_notifications > 0 && (
         <Link
-          href="/notifications"
+          href="/notifications?filter=UNREAD"
           className="group flex min-w-0 flex-col gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 transition hover:border-blue-300 hover:bg-blue-100 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
         >
           <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
@@ -272,7 +260,8 @@ export default function DashboardPage() {
               <p className="mt-2 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
                 {formatNumber(rooms.total)}
               </p>
-            </div><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-xl sm:h-11 sm:w-11">
+            </div>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-xl sm:h-11 sm:w-11">
               🏨
             </div>
           </div>
@@ -303,10 +292,7 @@ export default function DashboardPage() {
           </p>
         </Link>
 
-        <Link
-          href={`/reservations?check_in=${today}`}
-          className={cardClass}
-        >
+        <Link href={`/reservations?check_in=${today}`} className={cardClass}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm text-gray-500">Check-ins Today</p>
@@ -326,10 +312,7 @@ export default function DashboardPage() {
           </p>
         </Link>
 
-        <Link
-          href={`/reservations?check_out=${today}`}
-          className={cardClass}
-        >
+        <Link href={`/reservations?check_out=${today}`} className={cardClass}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm text-gray-500">Check-outs Today</p>
@@ -379,7 +362,8 @@ export default function DashboardPage() {
               <p className="mt-2 break-words text-2xl font-bold text-green-900">
                 {formatNumber(todayActivity.check_ins)}
               </p>
-            </Link><Link
+            </Link>
+            <Link
               href={`/reservations?check_out=${today}`}
               className="min-w-0 rounded-xl bg-orange-50 p-3 transition hover:bg-orange-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600 sm:p-4"
             >
@@ -391,7 +375,7 @@ export default function DashboardPage() {
             </Link>
 
             <Link
-              href="/reservations"
+              href={`/reservations?created_at=${today}`}
               className="min-w-0 rounded-xl bg-blue-50 p-3 transition hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:p-4"
             >
               <p className="text-xs text-blue-700">New</p>
@@ -405,9 +389,7 @@ export default function DashboardPage() {
 
         <section className={sectionClass}>
           <div className="mb-5">
-            <h2 className="font-semibold text-gray-900">
-              Needs Attention
-            </h2>
+            <h2 className="font-semibold text-gray-900">Needs Attention</h2>
 
             <p className="mt-1 text-xs text-gray-400">
               Items that may require action
@@ -416,7 +398,7 @@ export default function DashboardPage() {
 
           <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-3">
             <Link
-              href="/maintenance"
+              href="/maintenance?priority=URGENT"
               className="min-w-0 rounded-xl border border-red-100 bg-red-50 p-3 transition hover:bg-red-100"
             >
               <p className="break-words text-xs text-red-600">
@@ -429,7 +411,7 @@ export default function DashboardPage() {
             </Link>
 
             <Link
-              href="/housekeeping"
+              href="/housekeeping?status=PENDING"
               className="min-w-0 rounded-xl border border-orange-100 bg-orange-50 p-3 transition hover:bg-orange-100"
             >
               <p className="break-words text-xs text-orange-600">
@@ -442,12 +424,10 @@ export default function DashboardPage() {
             </Link>
 
             <Link
-              href="/inventory"
+              href="/inventory?inventory_status=LOW_STOCK"
               className="min-w-0 rounded-xl border border-yellow-100 bg-yellow-50 p-3 transition hover:bg-yellow-100"
             >
-              <p className="break-words text-xs text-yellow-700">
-                Low Stock
-              </p>
+              <p className="break-words text-xs text-yellow-700">Low Stock</p>
 
               <p className="mt-1 break-words text-xl font-bold text-yellow-800">
                 {formatNumber(attention.low_stock)}
@@ -455,7 +435,7 @@ export default function DashboardPage() {
             </Link>
 
             <Link
-              href="/maintenance"
+              href="/maintenance?status=OPEN"
               className="min-w-0 rounded-xl border bg-gray-50 p-3 transition hover:bg-gray-100"
             >
               <p className="break-words text-xs text-gray-500">
@@ -468,7 +448,7 @@ export default function DashboardPage() {
             </Link>
 
             <Link
-              href="/guest-requests"
+              href="/guest-requests?status=PENDING"
               className="min-w-0 rounded-xl border bg-gray-50 p-3 transition hover:bg-gray-100"
             >
               <p className="break-words text-xs text-gray-500">
@@ -481,12 +461,11 @@ export default function DashboardPage() {
             </Link>
 
             <Link
-              href="/notifications"
+              href="/notifications?filter=UNREAD"
               className="min-w-0 rounded-xl border bg-gray-50 p-3 transition hover:bg-gray-100"
             >
-              <p className="break-words text-xs text-gray-500">
-                Notifications
-              </p><p className="mt-1 break-words text-xl font-bold text-gray-800">
+              <p className="break-words text-xs text-gray-500">Notifications</p>
+              <p className="mt-1 break-words text-xl font-bold text-gray-800">
                 {formatNumber(attention.unread_notifications)}
               </p>
             </Link>
@@ -603,9 +582,7 @@ export default function DashboardPage() {
           <section className="min-w-0 space-y-4 sm:space-y-5">
             <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="mb-5">
-                <h2 className="font-semibold text-gray-900">
-                  Performance
-                </h2>
+                <h2 className="font-semibold text-gray-900">Performance</h2>
 
                 <p className="mt-1 text-xs leading-5 text-gray-400">
                   Analyze hotel performance over a selected period
@@ -653,7 +630,7 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={handleApply}
-                  disabled={loading  ||!from || !to}
+                  disabled={loading || !from || !to}
                   className="w-full rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50 lg:w-auto"
                 >
                   {loading ? "Loading..." : "Apply"}
@@ -676,9 +653,7 @@ export default function DashboardPage() {
                 <p className="text-sm text-gray-500">Revenue</p>
 
                 <p className="mt-2 break-words text-2xl font-bold text-gray-900">
-                  {formatNumber(
-                    analysis.financial.reservation_revenue
-                  )}
+                  {formatNumber(analysis.financial.reservation_revenue)}
                 </p>
 
                 <p className="mt-2 text-xs text-gray-400">
@@ -693,9 +668,7 @@ export default function DashboardPage() {
                   {formatNumber(analysis.financial.expenses)}
                 </p>
 
-                <p className="mt-2 text-xs text-gray-400">
-                  Recorded expenses
-                </p>
+                <p className="mt-2 text-xs text-gray-400">Recorded expenses</p>
               </div>
 
               <div className="min-w-0 rounded-2xl border border-gray-800 bg-gray-900 p-4 shadow-sm min-[420px]:col-span-2 md:col-span-1 sm:p-5">
@@ -703,7 +676,8 @@ export default function DashboardPage() {
 
                 <p className="mt-2 break-words text-2xl font-bold text-white">
                   {formatNumber(analysis.financial.net_revenue)}
-                </p><p className="mt-2 text-xs text-gray-400">
+                </p>
+                <p className="mt-2 text-xs text-gray-400">
                   Revenue after expenses
                 </p>
               </div>
@@ -753,55 +727,48 @@ export default function DashboardPage() {
               </div>
 
               <div className="space-y-5">
-                {analysis.room_performance
-                  .slice(0, 5)
-                  .map((room, index) => {
-                    const revenue = Math.max(
-                      0,
-                      Number(room.revenue) || 0
-                    );
+                {analysis.room_performance.slice(0, 5).map((room, index) => {
+                  const revenue = Math.max(0, Number(room.revenue) || 0);
 
-                    const width = Math.min(
-                      100,
-                      (revenue / maxRevenue) * 100
-                    );
+                  const width = Math.min(100, (revenue / maxRevenue) * 100);
 
-                    return (
-                      <div key={room.room} className="min-w-0">
-                        <div className="mb-2 flex min-w-0 items-center justify-between gap-3 text-sm">
-                          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold">
-                              {index + 1}
-                            </span>
+                  return (
+                    <div key={room.room} className="min-w-0">
+                      <div className="mb-2 flex min-w-0 items-center justify-between gap-3 text-sm">
+                        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-semibold">
+                            {index + 1}
+                          </span>
 
-                            <span className="break-words font-medium text-gray-800">
-                              Room {room.room}
-                            </span>
-                          </div>
-
-                          <span className="max-w-[50%] shrink-0 break-words text-right font-semibold text-gray-900">
-                            {formatNumber(room.revenue)}
+                          <span className="break-words font-medium text-gray-800">
+                            Room {room.room}
                           </span>
                         </div>
 
-                        <div
-                          className="h-2 overflow-hidden rounded-full bg-gray-100"
-                          role="progressbar"
-                          aria-label={`Revenue for room ${room.room}`}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuenow={Math.round(width)}
-                        >
-                          <div
-                            className="h-full rounded-full bg-gray-900 transition-all"
-                            style={{ width: `${width}%` }}
-                          />
-                        </div><p className="mt-1 text-xs text-gray-400">
-                          {formatNumber(room.reservations)} reservations
-                        </p>
+                        <span className="max-w-[50%] shrink-0 break-words text-right font-semibold text-gray-900">
+                          {formatNumber(room.revenue)}
+                        </span>
                       </div>
-                    );
-                  })}
+
+                      <div
+                        className="h-2 overflow-hidden rounded-full bg-gray-100"
+                        role="progressbar"
+                        aria-label={`Revenue for room ${room.room}`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(width)}
+                      >
+                        <div
+                          className="h-full rounded-full bg-gray-900 transition-all"
+                          style={{ width: `${width}%` }}
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-gray-400">
+                        {formatNumber(room.reservations)} reservations
+                      </p>
+                    </div>
+                  );
+                })}
 
                 {analysis.room_performance.length === 0 && (
                   <p className="py-8 text-center text-sm text-gray-400">
@@ -826,20 +793,15 @@ export default function DashboardPage() {
                 {analysis.expenses_by_category
                   .filter((item) => Number(item.total) > 0)
                   .map((item) => {
-                    const total = Math.max(
-                      0,
-                      Number(item.total) || 0
-                    );
+                    const total = Math.max(0, Number(item.total) || 0);
 
                     const overall = Math.max(
                       0,
-                      Number(analysis.financial.expenses) || 0
+                      Number(analysis.financial.expenses) || 0,
                     );
 
                     const percentage =
-                      overall > 0
-                        ? Math.min(100, (total / overall) * 100)
-                        : 0;
+                      overall > 0 ? Math.min(100, (total / overall) * 100) : 0;
 
                     return (
                       <div key={item.category} className="min-w-0">
@@ -871,7 +833,7 @@ export default function DashboardPage() {
                   })}
 
                 {analysis.expenses_by_category.every(
-                  (item) => Number(item.total) === 0
+                  (item) => Number(item.total) === 0,
                 ) && (
                   <p className="py-8 text-center text-sm text-gray-400">
                     No expenses recorded for this period.
@@ -887,9 +849,7 @@ export default function DashboardPage() {
       <section className={sectionClass}>
         <div className="mb-5 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-semibold text-gray-900">
-              Recent Activity
-            </h2>
+            <h2 className="font-semibold text-gray-900">Recent Activity</h2>
 
             <p className="mt-1 text-xs text-gray-400">
               Latest events in the hotel
@@ -904,7 +864,8 @@ export default function DashboardPage() {
               View more
             </Link>
           )}
-        </div><div className="space-y-1">
+        </div>
+        <div className="space-y-1">
           {recentActivity.slice(0, 3).map((activity) => (
             <div
               key={activity.id}

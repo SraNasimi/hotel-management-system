@@ -86,10 +86,7 @@ function getList<T>(data: T[] | ListResponse<T>): T[] {
   return Array.isArray(data?.results) ? data.results : [];
 }
 
-function getErrorMessage(
-  error: unknown,
-  fallback: string
-): string {
+function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim()
     ? error.message
     : fallback;
@@ -158,8 +155,7 @@ function getPriorityClass(priority: string) {
 }
 
 function getEmployeeName(employee: Employee) {
-  const fullName =
-    `${employee.first_name} ${employee.last_name}`.trim();
+  const fullName = `${employee.first_name} ${employee.last_name}`.trim();
 
   return fullName || employee.username;
 }
@@ -175,9 +171,7 @@ export default function HousekeepingPage() {
   const [userRole, setUserRole] = useState("");
 
   const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState<string | null>(
-    null
-  );
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -188,33 +182,43 @@ export default function HousekeepingPage() {
   const [notes, setNotes] = useState("");
 
   const [checklistTitle, setChecklistTitle] = useState("");
-  const [selectedTask, setSelectedTask] = useState<number | null>(
-    null
-  );const [activeTab, setActiveTab] =
-    useState<HousekeepingTab>("ACTIVE");
+  const [selectedTask, setSelectedTask] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<HousekeepingTab>("ACTIVE");
 
   const [showFilters, setShowFilters] = useState(false);
   const [roomFilter, setRoomFilter] = useState("");
   const [assignedToFilter, setAssignedToFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+
+  // اعمال فیلتر وضعیت وظایف هنگام ورود از داشبورد
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedStatus = params.get("status");
+
+    if (requestedStatus === "PENDING") {
+      setStatusFilter("PENDING");
+      setActiveTab("ACTIVE");
+      setShowFilters(true);
+    }
+  }, []);
 
   const isManager = userRole === "MANAGER";
   const isHousekeeping = userRole === "HOUSEKEEPING";
 
   const hasFilters = Boolean(
-    roomFilter || assignedToFilter || dateFilter
+    roomFilter || assignedToFilter || dateFilter || statusFilter,
   );
 
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
 
-      const [tasksData, roomsData, currentUserData] =
-        await Promise.all([
-          apiFetch("/housekeeping/"),
-          apiFetch("/rooms/"),
-          apiFetch("/users/me/"),
-        ]);
+      const [tasksData, roomsData, currentUserData] = await Promise.all([
+        apiFetch("/housekeeping/"),
+        apiFetch("/rooms/"),
+        apiFetch("/users/me/"),
+      ]);
 
       const currentUser = currentUserData as CurrentUser;
 
@@ -238,39 +242,29 @@ export default function HousekeepingPage() {
           setEmployees(
             users.filter(
               (employee) =>
-                employee.role === "HOUSEKEEPING" &&
-                employee.is_active
-            )
+                employee.role === "HOUSEKEEPING" && employee.is_active,
+            ),
           );
         } catch (usersError) {
-          console.error(
-            "Failed to load employee directory:",
-            usersError
-          );
+          console.error("Failed to load employee directory:", usersError);
 
           setEmployees([]);
 
           showGlobalError(
             getErrorMessage(
               usersError,
-              "Failed to load housekeeping employees."
-            )
+              "Failed to load housekeeping employees.",
+            ),
           );
         }
       } else {
         setEmployees([]);
       }
     } catch (loadError) {
-      console.error(
-        "Housekeeping page load failed:",
-        loadError
-      );
+      console.error("Housekeeping page load failed:", loadError);
 
       showGlobalError(
-        getErrorMessage(
-          loadError,
-          "Failed to load housekeeping data."
-        )
+        getErrorMessage(loadError, "Failed to load housekeeping data."),
       );
     } finally {
       setLoading(false);
@@ -312,16 +306,10 @@ export default function HousekeepingPage() {
 
       await loadData();
     } catch (createError) {
-      console.error(
-        "Failed to create housekeeping task:",
-        createError
-      );
+      console.error("Failed to create housekeeping task:", createError);
 
       showGlobalError(
-        getErrorMessage(
-          createError,
-          "Failed to create housekeeping task."
-        )
+        getErrorMessage(createError, "Failed to create housekeeping task."),
       );
     } finally {
       setActionLoading(null);
@@ -342,21 +330,16 @@ export default function HousekeepingPage() {
 
       await loadData();
     } catch (startError) {
-      console.error(
-        "Failed to start housekeeping task:",
-        startError
-      );
+      console.error("Failed to start housekeeping task:", startError);
 
       showGlobalError(
-        getErrorMessage(
-          startError,
-          "Failed to start housekeeping task."
-        )
+        getErrorMessage(startError, "Failed to start housekeeping task."),
       );
     } finally {
       setActionLoading(null);
     }
-  }async function handleCompleteTask(id: number) {
+  }
+  async function handleCompleteTask(id: number) {
     try {
       setError("");
       setSuccess("");
@@ -370,16 +353,10 @@ export default function HousekeepingPage() {
 
       await loadData();
     } catch (completeError) {
-      console.error(
-        "Failed to complete housekeeping task:",
-        completeError
-      );
+      console.error("Failed to complete housekeeping task:", completeError);
 
       showGlobalError(
-        getErrorMessage(
-          completeError,
-          "Failed to complete housekeeping task."
-        )
+        getErrorMessage(completeError, "Failed to complete housekeeping task."),
       );
     } finally {
       setActionLoading(null);
@@ -403,16 +380,10 @@ export default function HousekeepingPage() {
 
       await loadData();
     } catch (startError) {
-      console.error(
-        "Failed to start assigned task:",
-        startError
-      );
+      console.error("Failed to start assigned task:", startError);
 
       showGlobalError(
-        getErrorMessage(
-          startError,
-          "Failed to start assigned task."
-        )
+        getErrorMessage(startError, "Failed to start assigned task."),
       );
     } finally {
       setActionLoading(null);
@@ -433,16 +404,10 @@ export default function HousekeepingPage() {
 
       await loadData();
     } catch (completeError) {
-      console.error(
-        "Failed to complete assigned task:",
-        completeError
-      );
+      console.error("Failed to complete assigned task:", completeError);
 
       showGlobalError(
-        getErrorMessage(
-          completeError,
-          "Failed to complete assigned task."
-        )
+        getErrorMessage(completeError, "Failed to complete assigned task."),
       );
     } finally {
       setActionLoading(null);
@@ -479,52 +444,34 @@ export default function HousekeepingPage() {
 
       await loadData();
     } catch (checklistError) {
-      console.error(
-        "Failed to add checklist item:",
-        checklistError
-      );
+      console.error("Failed to add checklist item:", checklistError);
 
       showGlobalError(
-        getErrorMessage(
-          checklistError,
-          "Failed to add checklist item."
-        )
+        getErrorMessage(checklistError, "Failed to add checklist item."),
       );
     } finally {
       setActionLoading(null);
     }
   }
 
-  async function handleCompleteChecklist(
-    taskId: number,
-    itemId: number
-  ) {
+  async function handleCompleteChecklist(taskId: number, itemId: number) {
     try {
       setError("");
       setSuccess("");
       setActionLoading(`CHECKLIST-ITEM-${itemId}`);
 
-      await apiFetch(
-        `/housekeeping/${taskId}/checklist/${itemId}/complete/`,
-        {
-          method: "POST",
-        }
-      );
+      await apiFetch(`/housekeeping/${taskId}/checklist/${itemId}/complete/`, {
+        method: "POST",
+      });
 
       setSuccess("Checklist item completed.");
 
       await loadData();
     } catch (checklistError) {
-      console.error(
-        "Failed to complete checklist item:",
-        checklistError
-      );
+      console.error("Failed to complete checklist item:", checklistError);
 
       showGlobalError(
-        getErrorMessage(
-          checklistError,
-          "Failed to complete checklist item."
-        )
+        getErrorMessage(checklistError, "Failed to complete checklist item."),
       );
     } finally {
       setActionLoading(null);
@@ -543,37 +490,34 @@ export default function HousekeepingPage() {
     }));
 
     return [...housekeepingRows, ...generalRows];
-  }, [tasks, generalTasks]);const activeTasks = useMemo(
+  }, [tasks, generalTasks]);
+  const activeTasks = useMemo(
     () =>
       allDisplayTasks.filter(
         ({ task }) =>
-          task.status === "PENDING" ||
-          task.status === "IN_PROGRESS"
+          task.status === "PENDING" || task.status === "IN_PROGRESS",
       ),
-    [allDisplayTasks]
+    [allDisplayTasks],
   );
 
   const historyTasks = useMemo(
     () =>
       allDisplayTasks.filter(
         ({ task }) =>
-          task.status === "COMPLETED" ||
-          task.status === "CANCELLED"
+          task.status === "COMPLETED" || task.status === "CANCELLED",
       ),
-    [allDisplayTasks]
+    [allDisplayTasks],
   );
 
   const displayedTasks = useMemo(() => {
-    const source =
-      activeTab === "ACTIVE" ? activeTasks : historyTasks;
+    const source = activeTab === "ACTIVE" ? activeTasks : historyTasks;
 
     return source.filter((item) => {
       const task = item.task;
 
       const matchesRoom =
         !roomFilter ||
-        (item.kind === "HOUSEKEEPING" &&
-          String(item.task.room) === roomFilter);
+        (item.kind === "HOUSEKEEPING" && String(item.task.room) === roomFilter);
 
       const matchesAssignedTo =
         !assignedToFilter ||
@@ -585,14 +529,12 @@ export default function HousekeepingPage() {
           ? task.created_at
           : task.completed_at || task.created_at;
 
-      const matchesDate =
-        !dateFilter || dateToCheck.startsWith(dateFilter);
+      const matchesDate = !dateFilter || dateToCheck.startsWith(dateFilter);
 
-      return (
-        matchesRoom &&
-        matchesAssignedTo &&
-        matchesDate
-      );
+      // فیلتر وضعیت روی هر دو نوع وظیفه اعمال می‌شود
+      const matchesStatus = !statusFilter || task.status === statusFilter;
+
+      return matchesRoom && matchesAssignedTo && matchesDate && matchesStatus;
     });
   }, [
     activeTab,
@@ -601,6 +543,7 @@ export default function HousekeepingPage() {
     roomFilter,
     assignedToFilter,
     dateFilter,
+    statusFilter,
   ]);
 
   const completedTodayCount = useMemo(() => {
@@ -610,8 +553,7 @@ export default function HousekeepingPage() {
       (task) =>
         task.status === "COMPLETED" &&
         task.completed_at &&
-        new Date(task.completed_at).toLocaleDateString("en-CA") ===
-          today
+        new Date(task.completed_at).toLocaleDateString("en-CA") === today,
     ).length;
   }, [tasks]);
 
@@ -619,18 +561,18 @@ export default function HousekeepingPage() {
     setRoomFilter("");
     setAssignedToFilter("");
     setDateFilter("");
+    setStatusFilter("");
+
+    // حذف فیلترهای ارسالی از داشبورد از آدرس صفحه
+    window.history.replaceState({}, "", window.location.pathname);
   }
 
   function getTaskPriority(item: DisplayTask) {
-    return item.kind === "GENERAL"
-      ? item.task.priority
-      : null;
+    return item.kind === "GENERAL" ? item.task.priority : null;
   }
 
   function getTaskDescription(item: DisplayTask) {
-    return item.kind === "GENERAL"
-      ? item.task.description
-      : item.task.notes;
+    return item.kind === "GENERAL" ? item.task.description : item.task.notes;
   }
 
   function getTaskTitle(item: DisplayTask) {
@@ -649,9 +591,7 @@ export default function HousekeepingPage() {
         {/* Header */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="mb-1 text-sm text-slate-500">
-              Hotel Operations
-            </p>
+            <p className="mb-1 text-sm text-slate-500">Hotel Operations</p>
 
             <h1 className="text-3xl font-bold tracking-tight text-slate-900">
               Housekeeping
@@ -682,7 +622,8 @@ export default function HousekeepingPage() {
         </div>
 
         {/* Summary Cards */}
-        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"><div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-slate-500">
@@ -691,9 +632,8 @@ export default function HousekeepingPage() {
 
                 <p className="mt-2 text-3xl font-bold text-slate-900">
                   {
-                    activeTasks.filter(
-                      ({ task }) => task.status === "PENDING"
-                    ).length
+                    activeTasks.filter(({ task }) => task.status === "PENDING")
+                      .length
                   }
                 </p>
               </div>
@@ -714,7 +654,7 @@ export default function HousekeepingPage() {
                 <p className="mt-2 text-3xl font-bold text-slate-900">
                   {
                     activeTasks.filter(
-                      ({ task }) => task.status === "IN_PROGRESS"
+                      ({ task }) => task.status === "IN_PROGRESS",
                     ).length
                   }
                 </p>
@@ -747,150 +687,144 @@ export default function HousekeepingPage() {
 
         {/* Create Form */}
         {/* Create Task Modal */}
-{isManager && showForm && (
-  <div
-    className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm"
-    onMouseDown={(event) => {
-      if (event.target === event.currentTarget) {
-        setShowForm(false);
-      }
-    }}
-  >
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="housekeeping-modal-title"
-      className="my-auto w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl"
-    >
-      {/* Modal Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
-        <div>
-          <h2
-            id="housekeeping-modal-title"
-            className="text-lg font-semibold text-slate-900"
-          >
-            New Housekeeping Task
-          </h2>
-
-          <p className="mt-1 text-sm text-slate-500">
-            Assign a room and optionally select an employee.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setShowForm(false)}
-          aria-label="Close modal"
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-        >
-          ×
-        </button>
-      </div>
-
-      {/* Modal Form */}
-      <form onSubmit={handleCreateTask}>
-        <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
-          <div>
-            <label
-              htmlFor="housekeeping-room"
-              className="mb-1.5 block text-sm font-medium text-slate-700"
-            >
-              Room <span className="text-red-500">*</span>
-            </label>
-
-            <select
-              id="housekeeping-room"
-              value={room}
-              onChange={(event) => setRoom(event.target.value)}
-              required
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
-            >
-              <option value="">Select room</option>
-
-              {rooms.map((item) => (
-                <option key={item.id} value={item.id}>
-                  Room {item.number}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="housekeeping-assignee"
-              className="mb-1.5 block text-sm font-medium text-slate-700"
-            >
-              Assign To
-            </label>
-
-            <select
-              id="housekeeping-assignee"
-              value={assignedTo}
-              onChange={(event) =>
-                setAssignedTo(event.target.value)
+        {isManager && showForm && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setShowForm(false);
               }
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
-            >
-              <option value="">Not assigned</option>
-
-              {employees.map((employee) => (
-                <option
-                  key={employee.id}
-                  value={employee.id}
-                >
-                  {getEmployeeName(employee)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="housekeeping-notes"
-              className="mb-1.5 block text-sm font-medium text-slate-700"
-            >
-              Notes
-            </label>
-
-            <textarea
-              id="housekeeping-notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="Cleaning notes..."
-              rows={3}
-              className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
-            />
-          </div>
-        </div>{/* Modal Footer */}
-        <div className="flex flex-col-reverse gap-3 rounded-b-2xl border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
-          <button
-            type="button"
-            onClick={() => {
-              setShowForm(false);
-              setRoom("");
-              setAssignedTo("");
-              setNotes("");
-              setError("");
             }}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
           >
-            Cancel
-          </button>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="housekeeping-modal-title"
+              className="my-auto w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
+                <div>
+                  <h2
+                    id="housekeeping-modal-title"
+                    className="text-lg font-semibold text-slate-900"
+                  >
+                    New Housekeeping Task
+                  </h2>
 
-          <button
-            type="submit"
-            disabled={actionLoading === "CREATE"}
-            className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {actionLoading === "CREATE"
-              ? "Creating..."
-              : "Create Task"}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-)}
+                  <p className="mt-1 text-sm text-slate-500">
+                    Assign a room and optionally select an employee.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  aria-label="Close modal"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  ×
+                </button>
+              </div>
+
+              {/* Modal Form */}
+              <form onSubmit={handleCreateTask}>
+                <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+                  <div>
+                    <label
+                      htmlFor="housekeeping-room"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Room <span className="text-red-500">*</span>
+                    </label>
+
+                    <select
+                      id="housekeeping-room"
+                      value={room}
+                      onChange={(event) => setRoom(event.target.value)}
+                      required
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    >
+                      <option value="">Select room</option>
+
+                      {rooms.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          Room {item.number}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="housekeeping-assignee"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Assign To
+                    </label>
+
+                    <select
+                      id="housekeeping-assignee"
+                      value={assignedTo}
+                      onChange={(event) => setAssignedTo(event.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    >
+                      <option value="">Not assigned</option>
+
+                      {employees.map((employee) => (
+                        <option key={employee.id} value={employee.id}>
+                          {getEmployeeName(employee)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="housekeeping-notes"
+                      className="mb-1.5 block text-sm font-medium text-slate-700"
+                    >
+                      Notes
+                    </label>
+
+                    <textarea
+                      id="housekeeping-notes"
+                      value={notes}
+                      onChange={(event) => setNotes(event.target.value)}
+                      placeholder="Cleaning notes..."
+                      rows={3}
+                      className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    />
+                  </div>
+                </div>
+                {/* Modal Footer */}
+                <div className="flex flex-col-reverse gap-3 rounded-b-2xl border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowForm(false);
+                      setRoom("");
+                      setAssignedTo("");
+                      setNotes("");
+                      setError("");
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={actionLoading === "CREATE"}
+                    className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {actionLoading === "CREATE" ? "Creating..." : "Create Task"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* Local Messages */}
         {error && (
@@ -931,7 +865,8 @@ export default function HousekeepingPage() {
           <button
             type="button"
             onClick={() => setActiveTab("HISTORY")}
-            className={`border-b-2 px-4 py-3 text-sm font-medium transition ${activeTab === "HISTORY"
+            className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
+              activeTab === "HISTORY"
                 ? "border-slate-900 text-slate-900"
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
@@ -947,9 +882,7 @@ export default function HousekeepingPage() {
         <div className="mb-6 rounded-2xl border border-slate-200 bg-white">
           <button
             type="button"
-            onClick={() =>
-              setShowFilters((previous) => !previous)
-            }
+            onClick={() => setShowFilters((previous) => !previous)}
             aria-expanded={showFilters}
             className="flex w-full items-center justify-between px-5 py-4 text-left"
           >
@@ -972,7 +905,7 @@ export default function HousekeepingPage() {
 
           {showFilters && (
             <div className="border-t border-slate-100 px-5 py-5">
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {/* Room Filter */}
                 <div>
                   <label
@@ -985,9 +918,7 @@ export default function HousekeepingPage() {
                   <select
                     id="filter-room"
                     value={roomFilter}
-                    onChange={(event) =>
-                      setRoomFilter(event.target.value)
-                    }
+                    onChange={(event) => setRoomFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
                     <option value="">All Rooms</option>
@@ -1021,16 +952,36 @@ export default function HousekeepingPage() {
                       <option value="">All Employees</option>
 
                       {employees.map((employee) => (
-                        <option
-                          key={employee.id}
-                          value={employee.id}
-                        >
+                        <option key={employee.id} value={employee.id}>
                           {getEmployeeName(employee)}
                         </option>
                       ))}
                     </select>
                   </div>
                 )}
+
+                {/* Status Filter */}
+                <div>
+                  <label
+                    htmlFor="filter-status"
+                    className="mb-1.5 block text-xs font-medium text-slate-600"
+                  >
+                    Status
+                  </label>
+
+                  <select
+                    id="filter-status"
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="IN_PROGRESS">In Progress</option>
+                    <option value="COMPLETED">Completed</option>
+                    <option value="CANCELLED">Cancelled</option>
+                  </select>
+                </div>
 
                 {/* Date Filter */}
                 <div>
@@ -1039,13 +990,12 @@ export default function HousekeepingPage() {
                     className="mb-1.5 block text-xs font-medium text-slate-600"
                   >
                     Date
-                  </label><input
+                  </label>
+                  <input
                     id="filter-date"
                     type="date"
                     value={dateFilter}
-                    onChange={(event) =>
-                      setDateFilter(event.target.value)
-                    }
+                    onChange={(event) => setDateFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   />
                 </div>
@@ -1087,9 +1037,7 @@ export default function HousekeepingPage() {
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-100 px-5 py-4">
               <h2 className="font-semibold text-slate-900">
-                {activeTab === "ACTIVE"
-                  ? "Active Tasks"
-                  : "Task History"}
+                {activeTab === "ACTIVE" ? "Active Tasks" : "Task History"}
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
@@ -1133,7 +1081,8 @@ export default function HousekeepingPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1050px] text-left"><thead className="border-b border-slate-200 bg-slate-50">
+                <table className="w-full min-w-[1050px] text-left">
+                  <thead className="border-b border-slate-200 bg-slate-50">
                     <tr>
                       <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                         Task / Room
@@ -1160,9 +1109,7 @@ export default function HousekeepingPage() {
                       </th>
 
                       <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        {activeTab === "ACTIVE"
-                          ? "Actions"
-                          : "Completed"}
+                        {activeTab === "ACTIVE" ? "Actions" : "Completed"}
                       </th>
                     </tr>
                   </thead>
@@ -1173,8 +1120,7 @@ export default function HousekeepingPage() {
                       const isGeneral = item.kind === "GENERAL";
                       const priority = getTaskPriority(item);
                       const rowKey = `${item.kind}-${task.id}`;
-                      const isRowLoading =
-                        actionLoading === rowKey;
+                      const isRowLoading = actionLoading === rowKey;
 
                       return (
                         <tr
@@ -1190,7 +1136,7 @@ export default function HousekeepingPage() {
                             {isGeneral && priority && (
                               <span
                                 className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${getPriorityClass(
-                                  priority
+                                  priority,
                                 )}`}
                               >
                                 {formatStatus(priority)}
@@ -1208,7 +1154,7 @@ export default function HousekeepingPage() {
                           <td className="px-4 py-4">
                             <span
                               className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${getStatusClass(
-                                task.status
+                                task.status,
                               )}`}
                             >
                               {formatStatus(task.status)}
@@ -1218,7 +1164,8 @@ export default function HousekeepingPage() {
                           {/* Assigned To */}
                           <td className="px-4 py-4 text-sm text-slate-600">
                             {getAssignedName(item)}
-                          </td>{/* Checklist */}
+                          </td>
+                          {/* Checklist */}
                           <td className="px-4 py-4">
                             {item.kind === "HOUSEKEEPING" ? (
                               <div className="min-w-[180px] space-y-2">
@@ -1231,9 +1178,7 @@ export default function HousekeepingPage() {
                                       >
                                         <input
                                           type="checkbox"
-                                          checked={
-                                            checklistItem.is_completed
-                                          }
+                                          checked={checklistItem.is_completed}
                                           disabled={
                                             checklistItem.is_completed ||
                                             actionLoading ===
@@ -1242,7 +1187,7 @@ export default function HousekeepingPage() {
                                           onChange={() =>
                                             void handleCompleteChecklist(
                                               item.task.id,
-                                              checklistItem.id
+                                              checklistItem.id,
                                             )
                                           }
                                           className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
@@ -1258,7 +1203,7 @@ export default function HousekeepingPage() {
                                           {checklistItem.title}
                                         </span>
                                       </label>
-                                    )
+                                    ),
                                   )
                                 ) : (
                                   <span className="text-xs text-slate-400">
@@ -1266,67 +1211,60 @@ export default function HousekeepingPage() {
                                   </span>
                                 )}
 
-                                {isManager &&
-                                  activeTab === "ACTIVE" && (
-                                    <div className="pt-1">
-                                      {selectedTask ===
-                                      item.task.id ? (
-                                        <form
-                                          onSubmit={(event) => {
-                                            event.preventDefault();
-                                            void handleAddChecklist(
-                                              item.task.id
-                                            );
-                                          }}
-                                          className="flex min-w-[220px] items-center gap-2"
-                                        >
-                                          <input
-                                            value={checklistTitle}
-                                            onChange={(event) =>
-                                              setChecklistTitle(
-                                                event.target.value
-                                              )}
-                                            placeholder="Checklist item"
-                                            aria-label="Checklist item title"
-                                            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs outline-none focus:border-slate-400"
-                                          />
+                                {isManager && activeTab === "ACTIVE" && (
+                                  <div className="pt-1">
+                                    {selectedTask === item.task.id ? (
+                                      <form
+                                        onSubmit={(event) => {
+                                          event.preventDefault();
+                                          void handleAddChecklist(item.task.id);
+                                        }}
+                                        className="flex min-w-[220px] items-center gap-2"
+                                      >
+                                        <input
+                                          value={checklistTitle}
+                                          onChange={(event) =>
+                                            setChecklistTitle(
+                                              event.target.value,
+                                            )
+                                          }
+                                          placeholder="Checklist item"
+                                          aria-label="Checklist item title"
+                                          className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs outline-none focus:border-slate-400"
+                                        />
 
-                                          <button
-                                            type="submit"
-                                            disabled={
-                                              actionLoading ===
-                                              `CHECKLIST-${item.task.id}`
-                                            }
-                                            className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white transition hover:bg-slate-800 disabled:opacity-50"
-                                          >
-                                            {actionLoading ===
-                                            `CHECKLIST-${item.task.id}`
-                                              ? "..."
-                                              : "Add"}
-                                          </button>
-                                        </form>
-                                      ) : (
                                         <button
-                                          type="button"
-                                          onClick={() => {
-                                            setSelectedTask(
-                                              item.task.id
-                                            );
-                                            setChecklistTitle("");
-                                            setError("");
-                                          }}
-                                          className="text-xs font-medium text-slate-600 transition hover:text-slate-900"
+                                          type="submit"
+                                          disabled={
+                                            actionLoading ===
+                                            `CHECKLIST-${item.task.id}`
+                                          }
+                                          className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white transition hover:bg-slate-800 disabled:opacity-50"
                                         >
-                                          + Add checklist
+                                          {actionLoading ===
+                                          `CHECKLIST-${item.task.id}`
+                                            ? "..."
+                                            : "Add"}
                                         </button>
-                                      )}
-                                    </div>
-                                  )}
+                                      </form>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedTask(item.task.id);
+                                          setChecklistTitle("");
+                                          setError("");
+                                        }}
+                                        className="text-xs font-medium text-slate-600 transition hover:text-slate-900"
+                                      >
+                                        + Add checklist
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             ) : (
-                              <span className="text-sm text-slate-400">
-                                —
-                              </span>
+                              <span className="text-sm text-slate-400">—</span>
                             )}
                           </td>
 
@@ -1352,15 +1290,12 @@ export default function HousekeepingPage() {
                                     disabled={Boolean(actionLoading)}
                                     onClick={() =>
                                       void (isGeneral
-                                        ? handleStartGeneralTask(
-                                            task.id)
+                                        ? handleStartGeneralTask(task.id)
                                         : handleStartTask(task.id))
                                     }
                                     className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
-                                    {isRowLoading
-                                      ? "Starting..."
-                                      : "Start"}
+                                    {isRowLoading ? "Starting..." : "Start"}
                                   </button>
                                 )}
 
@@ -1370,12 +1305,8 @@ export default function HousekeepingPage() {
                                     disabled={Boolean(actionLoading)}
                                     onClick={() =>
                                       void (isGeneral
-                                        ? handleCompleteGeneralTask(
-                                            task.id
-                                          )
-                                        : handleCompleteTask(
-                                            task.id
-                                          ))
+                                        ? handleCompleteGeneralTask(task.id)
+                                        : handleCompleteTask(task.id))
                                     }
                                     className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
@@ -1388,8 +1319,7 @@ export default function HousekeepingPage() {
                             ) : (
                               <span className="whitespace-nowrap text-sm text-slate-500">
                                 {formatDateTime(
-                                  task.completed_at ||
-                                    task.created_at
+                                  task.completed_at || task.created_at,
                                 )}
                               </span>
                             )}

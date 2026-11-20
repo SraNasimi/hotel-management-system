@@ -27,7 +27,7 @@ interface ReservationResponse {
 type ReservationTab = "ACTIVE" | "HISTORY";
 
 function getReservationList(
-  data: ReservationResponse | Reservation[]
+  data: ReservationResponse | Reservation[],
 ): Reservation[] {
   if (Array.isArray(data)) {
     return data;
@@ -85,10 +85,7 @@ function getStatusClasses(status: string): string {
     CANCELLED: "bg-red-50 text-red-700 ring-red-600/20",
   };
 
-  return (
-    classes[status] ??
-    "bg-slate-100 text-slate-600 ring-slate-500/20"
-  );
+  return classes[status] ?? "bg-slate-100 text-slate-600 ring-slate-500/20";
 }
 
 export default function ReservationsPage() {
@@ -102,19 +99,45 @@ export default function ReservationsPage() {
     useState<Reservation | null>(null);
 
   const [showCancelModal, setShowCancelModal] = useState(false);
-  const [reservationToCancel, setReservationToCancel] =
-    useState<number | null>(null);
+  const [reservationToCancel, setReservationToCancel] = useState<number | null>(
+    null,
+  );
 
   const [cancelling, setCancelling] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] =
-    useState<ReservationTab>("ACTIVE");
+  const [activeTab, setActiveTab] = useState<ReservationTab>("ACTIVE");
 
   const [showFilters, setShowFilters] = useState(false);
   const [guestSearch, setGuestSearch] = useState("");
   const [roomFilter, setRoomFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
+  const [dateFilterType, setDateFilterType] = useState<
+    "CHECK_IN" | "CHECK_OUT" | "CREATED"
+  >("CHECK_IN");
+
+  // اعمال فیلتر تاریخ رزرو هنگام ورود از داشبورد
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+
+    const checkIn = params.get("check_in");
+    const checkOut = params.get("check_out");
+    const createdAt = params.get("created_at");
+
+    if (checkIn) {
+      setDateFilter(checkIn);
+      setDateFilterType("CHECK_IN");
+      setShowFilters(true);
+    } else if (checkOut) {
+      setDateFilter(checkOut);
+      setDateFilterType("CHECK_OUT");
+      setShowFilters(true);
+    } else if (createdAt) {
+      setDateFilter(createdAt);
+      setDateFilterType("CREATED");
+      setShowFilters(true);
+    }
+  }, []);
 
   const loadReservations = useCallback(async () => {
     try {
@@ -130,7 +153,7 @@ export default function ReservationsPage() {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to load reservations."
+          : "Failed to load reservations.",
       );
     } finally {
       setLoading(false);
@@ -146,7 +169,7 @@ export default function ReservationsPage() {
       id: number,
       action: string,
       endpoint: string,
-      fallbackMessage: string
+      fallbackMessage: string,
     ) => {
       const key = `${id}-${action}`;
 
@@ -159,16 +182,17 @@ export default function ReservationsPage() {
 
         await loadReservations();
       } catch (error) {
-        console.error(error);showGlobalError(
+        console.error(error);
+        showGlobalError(
           error instanceof Error && error.message.trim()
             ? error.message
-            : fallbackMessage
+            : fallbackMessage,
         );
       } finally {
         setActionLoading(null);
       }
     },
-    [loadReservations, showGlobalError]
+    [loadReservations, showGlobalError],
   );
 
   async function handleCheckIn(id: number) {
@@ -176,7 +200,7 @@ export default function ReservationsPage() {
       id,
       "check-in",
       `/reservations/${id}/check-in/`,
-      "Failed to check in guest."
+      "Failed to check in guest.",
     );
   }
 
@@ -185,7 +209,7 @@ export default function ReservationsPage() {
       id,
       "confirm",
       `/reservations/${id}/confirm/`,
-      "Failed to confirm reservation."
+      "Failed to confirm reservation.",
     );
   }
 
@@ -194,7 +218,7 @@ export default function ReservationsPage() {
       id,
       "check-out",
       `/reservations/${id}/check-out/`,
-      "Failed to check out guest."
+      "Failed to check out guest.",
     );
   }
 
@@ -216,7 +240,7 @@ export default function ReservationsPage() {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to cancel reservation. Please try again."
+          : "Failed to cancel reservation. Please try again.",
       );
     } finally {
       setCancelling(false);
@@ -226,50 +250,43 @@ export default function ReservationsPage() {
   const activeReservations = useMemo(
     () =>
       reservations.filter((reservation) =>
-        ["PENDING", "CONFIRMED", "CHECKED_IN"].includes(
-          reservation.status
-        )
+        ["PENDING", "CONFIRMED", "CHECKED_IN"].includes(reservation.status),
       ),
-    [reservations]
+    [reservations],
   );
 
   const historyReservations = useMemo(
     () =>
       reservations.filter((reservation) =>
-        ["CHECKED_OUT", "CANCELLED"].includes(reservation.status)
+        ["CHECKED_OUT", "CANCELLED"].includes(reservation.status),
       ),
-    [reservations]
+    [reservations],
   );
 
   const pendingCount = useMemo(
     () =>
-      reservations.filter(
-        (reservation) => reservation.status === "PENDING"
-      ).length,
-    [reservations]
+      reservations.filter((reservation) => reservation.status === "PENDING")
+        .length,
+    [reservations],
   );
 
   const confirmedCount = useMemo(
     () =>
-      reservations.filter(
-        (reservation) => reservation.status === "CONFIRMED"
-      ).length,
-    [reservations]
+      reservations.filter((reservation) => reservation.status === "CONFIRMED")
+        .length,
+    [reservations],
   );
 
   const checkedInCount = useMemo(
     () =>
-      reservations.filter(
-        (reservation) => reservation.status === "CHECKED_IN"
-      ).length,
-    [reservations]
+      reservations.filter((reservation) => reservation.status === "CHECKED_IN")
+        .length,
+    [reservations],
   );
 
   const displayedReservations = useMemo(() => {
     const source =
-      activeTab === "ACTIVE"
-        ? activeReservations
-        : historyReservations;
+      activeTab === "ACTIVE" ? activeReservations : historyReservations;
 
     const normalizedGuestSearch = guestSearch.trim().toLowerCase();
 
@@ -281,13 +298,19 @@ export default function ReservationsPage() {
           .includes(normalizedGuestSearch);
 
       const matchesRoom =
-        !roomFilter ||
-        String(reservation.room) === roomFilter;
+        !roomFilter || String(reservation.room) === roomFilter;
+
+      const createdDate = reservation.created_at
+        ? reservation.created_at.split("T")[0]
+        : "";
 
       const matchesDate =
         !dateFilter ||
-        reservation.check_in === dateFilter ||
-        reservation.check_out === dateFilter;
+        (dateFilterType === "CHECK_IN" &&
+          reservation.check_in === dateFilter) ||
+        (dateFilterType === "CHECK_OUT" &&
+          reservation.check_out === dateFilter) ||
+        (dateFilterType === "CREATED" && createdDate === dateFilter);
 
       return matchesGuest && matchesRoom && matchesDate;
     });
@@ -298,6 +321,7 @@ export default function ReservationsPage() {
     guestSearch,
     roomFilter,
     dateFilter,
+    dateFilterType,
   ]);
 
   const roomOptions = useMemo(() => {
@@ -307,22 +331,24 @@ export default function ReservationsPage() {
     }));
 
     return Array.from(
-      new Map(rooms.map((room) => [room.id, room])).values()
+      new Map(rooms.map((room) => [room.id, room])).values(),
     ).sort((a, b) =>
       String(a.number).localeCompare(String(b.number), undefined, {
         numeric: true,
-      })
+      }),
     );
   }, [reservations]);
 
-  const hasFilters = Boolean(
-    guestSearch.trim() || roomFilter || dateFilter
-  );
+  const hasFilters = Boolean(guestSearch.trim() || roomFilter || dateFilter);
 
   function clearFilters() {
     setGuestSearch("");
     setRoomFilter("");
     setDateFilter("");
+    setDateFilterType("CHECK_IN");
+
+    // حذف فیلترهای ارسال‌شده از داشبورد از آدرس صفحه
+    window.history.replaceState({}, "", window.location.pathname);
   }
 
   function openAddForm() {
@@ -333,7 +359,8 @@ export default function ReservationsPage() {
   function openEditForm(reservation: Reservation) {
     setShowAddForm(false);
     setReservationToEdit(reservation);
-  }function closeReservationForm() {
+  }
+  function closeReservationForm() {
     setShowAddForm(false);
     setReservationToEdit(null);
   }
@@ -380,62 +407,60 @@ export default function ReservationsPage() {
         </div>
 
         {/* Add / Edit Reservation Modal */}
-{(showAddForm || reservationToEdit !== null) && (
-  <div
-    className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
-    onMouseDown={(event) => {
-      if (event.target === event.currentTarget) {
-        closeReservationForm();
-      }
-    }}
-  >
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="reservation-modal-title"
-      className="my-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-2xl"
-    >
-      <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
-        <div>
-          <h2
-            id="reservation-modal-title"
-            className="text-xl font-bold text-slate-900"
+        {(showAddForm || reservationToEdit !== null) && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                closeReservationForm();
+              }
+            }}
           >
-            {reservationToEdit
-              ? "Edit Reservation"
-              : "Add Reservation"}
-          </h2>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="reservation-modal-title"
+              className="my-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
+                <div>
+                  <h2
+                    id="reservation-modal-title"
+                    className="text-xl font-bold text-slate-900"
+                  >
+                    {reservationToEdit ? "Edit Reservation" : "Add Reservation"}
+                  </h2>
 
-          <p className="mt-1 text-sm text-slate-500">
-            {reservationToEdit
-              ? "Update the reservation details."
-              : "Enter the details to create a new reservation."}
-          </p>
-        </div>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {reservationToEdit
+                      ? "Update the reservation details."
+                      : "Enter the details to create a new reservation."}
+                  </p>
+                </div>
 
-        <button
-          type="button"
-          onClick={closeReservationForm}
-          aria-label="Close reservation form"
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-        >
-          ×
-        </button>
-      </div>
+                <button
+                  type="button"
+                  onClick={closeReservationForm}
+                  aria-label="Close reservation form"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  ×
+                </button>
+              </div>
 
-      <div className="max-h-[calc(100vh-10rem)] overflow-y-auto p-6">
-        <AddReservationForm
-          reservation={reservationToEdit ?? undefined}
-          onSuccess={() => {
-            closeReservationForm();
-            void loadReservations();
-          }}
-          onCancel={closeReservationForm}
-        />
-      </div>
-    </div>
-  </div>
-)}
+              <div className="max-h-[calc(100vh-10rem)] overflow-y-auto p-6">
+                <AddReservationForm
+                  reservation={reservationToEdit ?? undefined}
+                  onSuccess={() => {
+                    closeReservationForm();
+                    void loadReservations();
+                  }}
+                  onCancel={closeReservationForm}
+                />
+              </div>
+            </div>
+          </div>
+        )}
         {/* Statistics */}
         <section className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {/* Total */}
@@ -465,9 +490,7 @@ export default function ReservationsPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-slate-500">
-                  Pending
-                </p>
+                <p className="text-sm font-medium text-slate-500">Pending</p>
 
                 <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
                   {pendingCount.toLocaleString("en-US")}
@@ -488,13 +511,12 @@ export default function ReservationsPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-slate-500">
-                  Confirmed
-                </p>
+                <p className="text-sm font-medium text-slate-500">Confirmed</p>
 
                 <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
                   {confirmedCount.toLocaleString("en-US")}
-                </p><p className="mt-2 text-xs text-slate-400">
+                </p>
+                <p className="mt-2 text-xs text-slate-400">
                   Ready for check-in
                 </p>
               </div>
@@ -509,9 +531,7 @@ export default function ReservationsPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-slate-500">
-                  Checked In
-                </p>
+                <p className="text-sm font-medium text-slate-500">Checked In</p>
 
                 <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
                   {checkedInCount.toLocaleString("en-US")}
@@ -541,7 +561,6 @@ export default function ReservationsPage() {
             }`}
           >
             Active
-
             <span
               className={`rounded-full px-2 py-0.5 text-xs ${
                 activeTab === "ACTIVE"
@@ -563,7 +582,6 @@ export default function ReservationsPage() {
             }`}
           >
             History
-
             <span
               className={`rounded-full px-2 py-0.5 text-xs ${
                 activeTab === "HISTORY"
@@ -599,9 +617,10 @@ export default function ReservationsPage() {
             <span className="text-sm text-slate-400">
               {showFilters ? "⌃" : "⌄"}
             </span>
-          </button>{showFilters && (
+          </button>
+          {showFilters && (
             <div className="border-t border-slate-100 px-5 py-5">
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {/* Guest Filter */}
                 <div>
                   <label
@@ -615,9 +634,7 @@ export default function ReservationsPage() {
                     id="reservation-guest-search"
                     type="text"
                     value={guestSearch}
-                    onChange={(event) =>
-                      setGuestSearch(event.target.value)
-                    }
+                    onChange={(event) => setGuestSearch(event.target.value)}
                     placeholder="Search guest name..."
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                   />
@@ -635,9 +652,7 @@ export default function ReservationsPage() {
                   <select
                     id="reservation-room-filter"
                     value={roomFilter}
-                    onChange={(event) =>
-                      setRoomFilter(event.target.value)
-                    }
+                    onChange={(event) => setRoomFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                   >
                     <option value="">All Rooms</option>
@@ -653,19 +668,44 @@ export default function ReservationsPage() {
                 {/* Date Filter */}
                 <div>
                   <label
+                    htmlFor="reservation-date-type-filter"
+                    className="mb-1.5 block text-xs font-semibold text-slate-600"
+                  >
+                    Date Type
+                  </label>
+
+                  <select
+                    id="reservation-date-type-filter"
+                    value={dateFilterType}
+                    onChange={(event) =>
+                      setDateFilterType(
+                        event.target.value as
+                          | "CHECK_IN"
+                          | "CHECK_OUT"
+                          | "CREATED",
+                      )
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  >
+                    <option value="CHECK_IN">Check-in Date</option>
+                    <option value="CHECK_OUT">Check-out Date</option>
+                    <option value="CREATED">Created Date</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
                     htmlFor="reservation-date-filter"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
                   >
-                    Check-in / Check-out Date
+                    Date
                   </label>
 
                   <input
                     id="reservation-date-filter"
                     type="date"
                     value={dateFilter}
-                    onChange={(event) =>
-                      setDateFilter(event.target.value)
-                    }
+                    onChange={(event) => setDateFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                   />
                 </div>
@@ -695,11 +735,12 @@ export default function ReservationsPage() {
                 {activeTab === "ACTIVE"
                   ? "Active Reservations"
                   : "Reservation History"}
-              </h2><p className="mt-1 text-xs text-slate-500">
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
                 {loading
                   ? "Loading reservations..."
                   : `Showing ${displayedReservations.length.toLocaleString(
-                      "en-US"
+                      "en-US",
                     )} of ${
                       activeTab === "ACTIVE"
                         ? activeReservations.length
@@ -791,7 +832,8 @@ export default function ReservationsPage() {
 
                     <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Check-out
-                    </th><th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    </th>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Guests
                     </th>
 
@@ -815,9 +857,7 @@ export default function ReservationsPage() {
                       actionLoading === `${reservation.id}-${action}`;
 
                     const anyActionLoading =
-                      actionLoading?.startsWith(
-                        `${reservation.id}-`
-                      ) ?? false;
+                      actionLoading?.startsWith(`${reservation.id}-`) ?? false;
 
                     return (
                       <tr
@@ -875,7 +915,8 @@ export default function ReservationsPage() {
                               ? "guest"
                               : "guests"}
                           </span>
-                        </td>{/* Total */}
+                        </td>
+                        {/* Total */}
                         <td className="px-5 py-4">
                           <span className="font-semibold tabular-nums text-slate-900">
                             {formatAmount(reservation.total_amount)}
@@ -886,7 +927,7 @@ export default function ReservationsPage() {
                         <td className="px-5 py-4">
                           <span
                             className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold ring-1 ring-inset ${getStatusClasses(
-                              reservation.status
+                              reservation.status,
                             )}`}
                           >
                             <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
@@ -903,9 +944,7 @@ export default function ReservationsPage() {
                                   <button
                                     type="button"
                                     disabled={anyActionLoading}
-                                    onClick={() =>
-                                      openEditForm(reservation)
-                                    }
+                                    onClick={() => openEditForm(reservation)}
                                     className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     Edit
@@ -942,9 +981,8 @@ export default function ReservationsPage() {
                                   <button
                                     type="button"
                                     disabled={anyActionLoading}
-                                    onClick={() =>
-                                      openEditForm(reservation)
-                                    }className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                    onClick={() => openEditForm(reservation)}
+                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     Edit
                                   </button>
@@ -1020,7 +1058,8 @@ export default function ReservationsPage() {
         {showCancelModal && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
-            onMouseDown={(event) => {if (event.target === event.currentTarget) {
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
                 closeCancelModal();
               }
             }}
@@ -1046,8 +1085,8 @@ export default function ReservationsPage() {
 
                   <p className="mt-2 text-sm leading-6 text-slate-500">
                     Are you sure you want to cancel this reservation? The
-                    reservation will remain in the system as cancelled and
-                    will be available in History.
+                    reservation will remain in the system as cancelled and will
+                    be available in History.
                   </p>
                 </div>
               </div>
@@ -1064,9 +1103,7 @@ export default function ReservationsPage() {
 
                 <button
                   type="button"
-                  disabled={
-                    cancelling || reservationToCancel === null
-                  }
+                  disabled={cancelling || reservationToCancel === null}
                   onClick={() => {
                     if (reservationToCancel !== null) {
                       void handleCancelReservation(reservationToCancel);

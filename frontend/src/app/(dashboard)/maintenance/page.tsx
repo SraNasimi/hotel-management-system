@@ -321,6 +321,28 @@ export default function MaintenancePage() {
   const [roomFilter, setRoomFilter] = useState("");
   const [assetFilter, setAssetFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+
+  // اعمال فیلترهای ارسال‌شده از داشبورد
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+
+    const requestedPriority = params.get("priority");
+    const requestedStatus = params.get("status");
+
+    if (requestedPriority === "URGENT") {
+      setPriorityFilter("URGENT");
+      setActiveTab("ACTIVE");
+      setShowFilters(true);
+    }
+
+    if (requestedStatus === "OPEN") {
+      setStatusFilter("OPEN");
+      setActiveTab("ACTIVE");
+      setShowFilters(true);
+    }
+  }, []);
 
   const [room, setRoom] = useState("");
   const [asset, setAsset] = useState("");
@@ -890,9 +912,25 @@ export default function MaintenancePage() {
             ? item.task.resolved_at || item.task.created_at
             : item.task.completed_at || item.task.created_at;
 
+      // فیلترهای اولویت و وضعیت داشبورد فقط روی تیکت‌های تعمیرات اعمال می‌شوند
+      const matchesPriority =
+        !priorityFilter ||
+        (item.kind === "MAINTENANCE" &&
+          item.task.priority === priorityFilter &&
+          (priorityFilter !== "URGENT" ||
+            item.task.status === "OPEN" ||
+            item.task.status === "IN_PROGRESS"));
+
+      const matchesStatus = !statusFilter || item.task.status === statusFilter;
       const matchesDate = !dateFilter || dateValue?.startsWith(dateFilter);
 
-      return matchesRoom && matchesAsset && matchesDate;
+      return (
+        matchesRoom &&
+        matchesAsset &&
+        matchesDate &&
+        matchesPriority &&
+        matchesStatus
+      );
     });
   }, [
     activeTab,
@@ -902,6 +940,8 @@ export default function MaintenancePage() {
     assetFilter,
     dateFilter,
     rooms,
+    priorityFilter,
+    statusFilter,
   ]);
 
   const pendingCount = useMemo(
@@ -923,12 +963,19 @@ export default function MaintenancePage() {
     [tickets],
   );
 
-  const hasFilters = Boolean(roomFilter || assetFilter || dateFilter);
+  const hasFilters = Boolean(
+    roomFilter || assetFilter || dateFilter || priorityFilter || statusFilter,
+  );
 
   function clearFilters() {
     setRoomFilter("");
     setAssetFilter("");
     setDateFilter("");
+    setPriorityFilter("");
+    setStatusFilter("");
+
+    // حذف فیلترهای ارسالی از داشبورد از آدرس صفحه
+    window.history.replaceState({}, "", window.location.pathname);
   }
 
   function resetCreateForm() {
@@ -1185,7 +1232,7 @@ export default function MaintenancePage() {
 
         {showFilters && (
           <div className="border-t border-slate-100 px-5 py-5">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
               <div>
                 <label
                   htmlFor="maintenance-room-filter"
@@ -1230,6 +1277,55 @@ export default function MaintenancePage() {
                       {item.name}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              {/* فیلتر اولویت تیکت‌های تعمیرات */}
+              <div>
+                <label
+                  htmlFor="maintenance-priority-filter"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Priority
+                </label>
+
+                <select
+                  id="maintenance-priority-filter"
+                  value={priorityFilter}
+                  onChange={(event) => setPriorityFilter(event.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                >
+                  <option value="">All Priorities</option>
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High</option>
+                  <option value="URGENT">Urgent</option>
+                </select>
+              </div>
+
+              {/* فیلتر وضعیت تیکت‌ها و وظایف */}
+              <div>
+                <label
+                  htmlFor="maintenance-status-filter"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Status
+                </label>
+
+                <select
+                  id="maintenance-status-filter"
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="OPEN">Open</option>
+                  <option value="IN_PROGRESS">In Progress</option>
+                  <option value="RESOLVED">Resolved</option>
+                  <option value="CLOSED">Closed</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="COMPLETED">Completed</option>
+                  <option value="CANCELLED">Cancelled</option>
                 </select>
               </div>
 

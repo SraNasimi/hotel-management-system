@@ -24,6 +24,27 @@ export default function RoomsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [roomTypeFilter, setRoomTypeFilter] = useState("");
 
+    // اعمال فیلتر وضعیت اتاق در صورت ورود از داشبورد
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedStatus = params.get("status");
+
+    const validStatuses = [
+      "AVAILABLE",
+      "OCCUPIED",
+      "CLEANING",
+      "MAINTENANCE",
+    ];
+
+    if (
+      requestedStatus &&
+      validStatuses.includes(requestedStatus)
+    ) {
+      setStatusFilter(requestedStatus);
+      setShowFilters(true);
+    }
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
 
@@ -115,6 +136,9 @@ export default function RoomsPage() {
     setSearch("");
     setStatusFilter("");
     setRoomTypeFilter("");
+
+    // حذف فیلترهای ارسال‌شده از داشبورد از آدرس صفحه
+    window.history.replaceState({}, "", window.location.pathname);
   }
 
   return (

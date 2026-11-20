@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -102,6 +101,19 @@ export default function GuestRequestsPage() {
   const [roomFilter, setRoomFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+
+  // اعمال فیلتر وضعیت درخواست‌ها هنگام ورود از داشبورد
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedStatus = params.get("status");
+
+    if (requestedStatus === "PENDING") {
+      setStatusFilter("PENDING");
+      setActiveTab("ACTIVE");
+      setShowFilters(true);
+    }
+  }, []);
 
   const loadData = useCallback(async () => {
     try {
@@ -111,32 +123,24 @@ export default function GuestRequestsPage() {
 
       setRequests(
         getList(
-          requestsData as
-            | GuestRequest[]
-            | PaginatedResponse<GuestRequest>
-        )
+          requestsData as GuestRequest[] | PaginatedResponse<GuestRequest>,
+        ),
       );
 
       const roomsData = await apiFetch("/rooms/");
 
-      setRooms(
-        getList(roomsData as Room[] | PaginatedResponse<Room>)
-      );
+      setRooms(getList(roomsData as Room[] | PaginatedResponse<Room>));
 
       // Some roles may not have permission to view the guest list.
       try {
         const guestsData = await apiFetch("/guests/");
 
-        setGuests(
-          getList(guestsData as Guest[] | PaginatedResponse<Guest>)
-        );
+        setGuests(getList(guestsData as Guest[] | PaginatedResponse<Guest>));
       } catch {
         setGuests([]);
       }
     } catch (error) {
-      showGlobalError(
-        getErrorMessage(error, "Failed to load guest requests.")
-      );
+      showGlobalError(getErrorMessage(error, "Failed to load guest requests."));
     } finally {
       setLoading(false);
     }
@@ -159,10 +163,7 @@ export default function GuestRequestsPage() {
     void loadData();
   }, [loadData]);
 
-  async function handleAction(
-    id: number,
-    action: "start" | "complete"
-  ) {
+  async function handleAction(id: number, action: "start" | "complete") {
     try {
       setActionLoading(id);
 
@@ -172,9 +173,7 @@ export default function GuestRequestsPage() {
 
       await loadData();
     } catch (error) {
-      showGlobalError(
-        getErrorMessage(error, "Failed to update request.")
-      );
+      showGlobalError(getErrorMessage(error, "Failed to update request."));
     } finally {
       setActionLoading(null);
     }
@@ -192,9 +191,7 @@ export default function GuestRequestsPage() {
 
       await loadData();
     } catch (error) {
-      showGlobalError(
-        getErrorMessage(error, "Failed to cancel request.")
-      );
+      showGlobalError(getErrorMessage(error, "Failed to cancel request."));
     } finally {
       setActionLoading(null);
     }
@@ -287,72 +284,66 @@ export default function GuestRequestsPage() {
     () =>
       requests.filter(
         (request) =>
-          request.status === "PENDING" ||
-          request.status === "IN_PROGRESS"
+          request.status === "PENDING" || request.status === "IN_PROGRESS",
       ),
-    [requests]
+    [requests],
   );
 
   const historyRequests = useMemo(
     () =>
       requests.filter(
         (request) =>
-          request.status === "COMPLETED" ||
-          request.status === "CANCELLED"
+          request.status === "COMPLETED" || request.status === "CANCELLED",
       ),
-    [requests]
+    [requests],
   );
 
   const pendingCount = useMemo(
-    () =>
-      requests.filter((request) => request.status === "PENDING").length,
-    [requests]
+    () => requests.filter((request) => request.status === "PENDING").length,
+    [requests],
   );
 
   const inProgressCount = useMemo(
-    () =>
-      requests.filter((request) => request.status === "IN_PROGRESS")
-        .length,
-    [requests]
+    () => requests.filter((request) => request.status === "IN_PROGRESS").length,
+    [requests],
   );
 
   const completedTodayCount = useMemo(
     () =>
       requests.filter(
         (request) =>
-          request.status === "COMPLETED" &&
-          isToday(request.completed_at)
+          request.status === "COMPLETED" && isToday(request.completed_at),
       ).length,
-    [requests]
+    [requests],
   );
 
   const displayedRequests = useMemo(() => {
-    const source =
-      activeTab === "ACTIVE" ? activeRequests : historyRequests;
+    const source = activeTab === "ACTIVE" ? activeRequests : historyRequests;
 
     return source.filter((request) => {
       const matchesGuest =
         !guestFilter || String(request.guest) === guestFilter;
 
-      const matchesRoom =
-        !roomFilter || String(request.room) === roomFilter;
+      const matchesRoom = !roomFilter || String(request.room) === roomFilter;
 
       const matchesPriority =
         !priorityFilter || request.priority === priorityFilter;
+
+      const matchesStatus = !statusFilter || request.status === statusFilter;
 
       const relevantDate =
         activeTab === "ACTIVE"
           ? request.created_at
           : request.completed_at || request.created_at;
 
-      const matchesDate =
-        !dateFilter || relevantDate?.startsWith(dateFilter);
+      const matchesDate = !dateFilter || relevantDate?.startsWith(dateFilter);
 
       return (
         matchesGuest &&
         matchesRoom &&
         matchesPriority &&
-        matchesDate
+        matchesDate &&
+        matchesStatus
       );
     });
   }, [
@@ -363,10 +354,11 @@ export default function GuestRequestsPage() {
     roomFilter,
     priorityFilter,
     dateFilter,
+    statusFilter,
   ]);
 
   const hasFilters = Boolean(
-    guestFilter || roomFilter || priorityFilter || dateFilter
+    guestFilter || roomFilter || priorityFilter || dateFilter || statusFilter,
   );
 
   function clearFilters() {
@@ -374,15 +366,17 @@ export default function GuestRequestsPage() {
     setRoomFilter("");
     setPriorityFilter("");
     setDateFilter("");
+    setStatusFilter("");
+
+    // حذف فیلتر ارسالی از داشبورد از آدرس صفحه
+    window.history.replaceState({}, "", window.location.pathname);
   }
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Guest Requests
-        </h1>
+        <h1 className="text-2xl font-bold text-slate-900">Guest Requests</h1>
         <p className="mt-1 text-sm text-slate-500">
           Manage requests from hotel guests.
         </p>
@@ -393,9 +387,7 @@ export default function GuestRequestsPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-sm font-medium text-slate-500">
-                Pending
-              </p>
+              <p className="text-sm font-medium text-slate-500">Pending</p>
               <p className="mt-3 text-3xl font-bold text-slate-900">
                 {loading ? "—" : pendingCount}
               </p>
@@ -412,9 +404,7 @@ export default function GuestRequestsPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-sm font-medium text-slate-500">
-                In Progress
-              </p>
+              <p className="text-sm font-medium text-slate-500">In Progress</p>
               <p className="mt-3 text-3xl font-bold text-slate-900">
                 {loading ? "—" : inProgressCount}
               </p>
@@ -574,9 +564,7 @@ export default function GuestRequestsPage() {
                 <select
                   id="priority-filter"
                   value={priorityFilter}
-                  onChange={(event) =>
-                    setPriorityFilter(event.target.value)
-                  }
+                  onChange={(event) => setPriorityFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 >
                   <option value="">All Priorities</option>
@@ -584,6 +572,28 @@ export default function GuestRequestsPage() {
                   <option value="MEDIUM">Medium</option>
                   <option value="HIGH">High</option>
                   <option value="URGENT">Urgent</option>
+                </select>
+              </div>
+
+              {/* Status Filter */}
+              <div>
+                <label
+                  htmlFor="status-filter"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Status
+                </label>
+                <select
+                  id="status-filter"
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="IN_PROGRESS">In Progress</option>
+                  <option value="COMPLETED">Completed</option>
+                  <option value="CANCELLED">Cancelled</option>
                 </select>
               </div>
 
@@ -742,7 +752,7 @@ export default function GuestRequestsPage() {
                     <td className="whitespace-nowrap px-5 py-4">
                       <span
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${priorityClass(
-                          request.priority
+                          request.priority,
                         )}`}
                       >
                         {request.priority}
@@ -752,7 +762,7 @@ export default function GuestRequestsPage() {
                     <td className="whitespace-nowrap px-5 py-4">
                       <span
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(
-                          request.status
+                          request.status,
                         )}`}
                       >
                         {formatStatus(request.status)}
@@ -817,7 +827,7 @@ export default function GuestRequestsPage() {
                             request.completed_at ||
                               (request.status === "CANCELLED"
                                 ? request.created_at
-                                : null)
+                                : null),
                           )}
                         </div>
                       )}
@@ -839,9 +849,7 @@ export default function GuestRequestsPage() {
               requests
             </p>
             <p className="text-xs text-slate-400">
-              {activeTab === "ACTIVE"
-                ? "Active requests"
-                : "Request history"}
+              {activeTab === "ACTIVE" ? "Active requests" : "Request history"}
             </p>
           </div>
         )}
