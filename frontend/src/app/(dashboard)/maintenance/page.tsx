@@ -222,27 +222,6 @@ function statusClass(status: string) {
       return "bg-slate-100 text-slate-700";
   }
 }
-function calculateNextDueDate(
-  lastServiceDate: string,
-  interval: string,
-): string {
-  if (
-    !interval ||
-    !Number.isInteger(Number(interval)) ||
-    Number(interval) < 1
-  ) {
-    return "";
-  }
-
-  const baseDate = lastServiceDate || new Date().toISOString().slice(0, 10);
-
-  const [year, month, day] = baseDate.split("-").map(Number);
-
-  const nextDate = new Date(Date.UTC(year, month - 1, day));
-  nextDate.setUTCDate(nextDate.getUTCDate() + Number(interval));
-
-  return nextDate.toISOString().slice(0, 10);
-}
 
 export default function MaintenancePage() {
   const { showGlobalError } = useGlobalError();
@@ -275,7 +254,6 @@ export default function MaintenancePage() {
   const [planDescription, setPlanDescription] = useState("");
   const [planInterval, setPlanInterval] = useState("90");
   const [planLastService, setPlanLastService] = useState("");
-  const [planNextDue, setPlanNextDue] = useState("");
   const [planAssignedTo, setPlanAssignedTo] = useState("");
   const selectedPlanAsset = assets.find(
     (item) => item.id === Number(planAsset),
@@ -464,11 +442,18 @@ export default function MaintenancePage() {
         uniqueAssets.set(ticket.asset, ticket.asset_name);
       }
     });
+
+    generalTasks.forEach((task) => {
+      if (task.asset !== null && task.asset_name) {
+        uniqueAssets.set(task.asset, task.asset_name);
+      }
+    });
+
     return Array.from(uniqueAssets.entries()).map(([id, name]) => ({
       id,
       name,
     }));
-  }, [tickets]);
+  }, [tickets, generalTasks]);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -600,7 +585,6 @@ export default function MaintenancePage() {
     setPlanDescription("");
     setPlanInterval("");
     setPlanLastService("");
-    setPlanNextDue("");
     setPlanAssignedTo("");
   }
 
@@ -612,11 +596,9 @@ export default function MaintenancePage() {
       setPlanDescription(plan.description || "");
       setPlanInterval(String(plan.interval_days));
       setPlanLastService(plan.last_service_date || "");
-      setPlanNextDue(plan.next_due_date);
       setPlanAssignedTo(plan.assigned_to ? String(plan.assigned_to) : "");
     } else {
       resetPlanForm();
-      setPlanNextDue(new Date().toISOString().slice(0, 10));
     }
     setShowPlanForm(true);
     setSuccess("");
@@ -783,9 +765,7 @@ export default function MaintenancePage() {
         ].some((value) => value.toLowerCase().includes(query));
       const matchesStatus =
         !preventiveStatusFilter ||
-        (preventiveStatusFilter === "ACTIVE" &&
-          plan.is_active &&
-          !plan.is_overdue) ||
+        (preventiveStatusFilter === "ACTIVE" && plan.is_active) ||
         (preventiveStatusFilter === "OVERDUE" &&
           plan.is_active &&
           plan.is_overdue) ||
@@ -905,24 +885,23 @@ export default function MaintenancePage() {
       const matchesAsset =
         !assetFilter || String(item.task.asset ?? "") === assetFilter;
 
-      const dateValue =
-        activeTab === "ACTIVE"
-          ? item.task.created_at
-          : item.kind === "MAINTENANCE"
-            ? item.task.resolved_at || item.task.created_at
-            : item.task.completed_at || item.task.created_at;
+      // جست‌وجوی تاریخ هم بر اساس زمان ایجاد و هم زمان تکمیل یا حل‌شدن
+      const createdDate = item.task.created_at;
 
-      // فیلترهای اولویت و وضعیت داشبورد فقط روی تیکت‌های تعمیرات اعمال می‌شوند
+      const completionDate =
+        item.kind === "MAINTENANCE"
+          ? item.task.resolved_at
+          : item.task.completed_at;
+
+      const matchesDate =
+        !dateFilter ||
+        Boolean(createdDate?.startsWith(dateFilter)) ||
+        Boolean(completionDate?.startsWith(dateFilter));
+      // فیلتر اولویت برای همه وظایف و تیکت‌های نمایش‌داده‌شده اعمال می‌شود
       const matchesPriority =
-        !priorityFilter ||
-        (item.kind === "MAINTENANCE" &&
-          item.task.priority === priorityFilter &&
-          (priorityFilter !== "URGENT" ||
-            item.task.status === "OPEN" ||
-            item.task.status === "IN_PROGRESS"));
+        !priorityFilter || item.task.priority === priorityFilter;
 
       const matchesStatus = !statusFilter || item.task.status === statusFilter;
-      const matchesDate = !dateFilter || dateValue?.startsWith(dateFilter);
 
       return (
         matchesRoom &&
@@ -1379,7 +1358,7 @@ export default function MaintenancePage() {
       </div>
 
       {/* Tasks Table */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <section className="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {displayedItems.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 text-2xl text-slate-400">
@@ -1401,6 +1380,7 @@ export default function MaintenancePage() {
                   ? "New tickets and assigned tasks will appear here."
                   : "Closed and completed items will appear here."}
             </p>
+
             {hasFilters && (
               <button
                 type="button"
@@ -1412,8 +1392,20 @@ export default function MaintenancePage() {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1250px]">
+          <div className="w-full min-w-0 overflow-hidden">
+            <table className="w-full table-fixed border-collapse">
+              <colgroup>
+                <col className="w-[7%]" />
+                <col className="w-[18%]" />
+                <col className="w-[12%]" />
+                <col className="w-[8%]" />
+                <col className="w-[9%]" />
+                <col className="w-[9%]" />
+                <col className="w-[10%]" />
+                <col className="w-[12%]" />
+                <col className="w-[15%]" />
+              </colgroup>
+
               <thead className="bg-slate-50">
                 <tr className="border-b border-slate-200">
                   {[
@@ -1429,7 +1421,7 @@ export default function MaintenancePage() {
                   ].map((heading) => (
                     <th
                       key={heading}
-                      className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"
+                      className="break-words px-2 py-4 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:px-3 sm:text-xs"
                     >
                       {heading}
                     </th>
@@ -1466,27 +1458,27 @@ export default function MaintenancePage() {
                       key={rowKey}
                       className="transition hover:bg-slate-50/70"
                     >
-                      <td className="whitespace-nowrap px-5 py-4 text-sm font-medium text-slate-700">
+                      <td className="break-words px-2 py-4 text-xs font-medium text-slate-700 sm:px-3 sm:text-sm">
                         {roomNumber}
                       </td>
 
-                      <td className="max-w-xs px-5 py-4">
+                      <td className="break-words px-2 py-4 sm:px-3">
                         <p
-                          className="font-medium text-slate-900"
+                          className="break-words text-xs font-medium text-slate-900 sm:text-sm"
                           title={getTaskTitle(item)}
                         >
                           {getTaskTitle(item)}
                         </p>
 
                         {isGeneral && (
-                          <span className="mt-1.5 inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                          <span className="mt-1.5 inline-flex max-w-full whitespace-normal break-words rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 sm:text-xs">
                             Review Task
                           </span>
                         )}
 
                         {getDescription(item) && (
                           <p
-                            className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500"
+                            className="mt-1 line-clamp-2 break-words text-[10px] leading-4 text-slate-500 sm:text-xs sm:leading-5"
                             title={getDescription(item)}
                           >
                             {getDescription(item)}
@@ -1494,16 +1486,17 @@ export default function MaintenancePage() {
                         )}
                       </td>
 
-                      <td className="px-5 py-4 text-sm text-slate-600">
+                      <td className="break-words px-2 py-4 text-xs text-slate-600 sm:px-3 sm:text-sm">
                         {assetName}
                       </td>
 
-                      <td className="px-5 py-4 text-sm text-slate-600">
+                      <td className="break-words px-2 py-4 text-xs text-slate-600 sm:px-3 sm:text-sm">
                         {skillName}
                       </td>
-                      <td className="whitespace-nowrap px-5 py-4">
+
+                      <td className="px-2 py-4 sm:px-3">
                         <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${priorityClass(
+                          className={`inline-flex max-w-full whitespace-normal break-words rounded-full px-2 py-1 text-[10px] font-semibold sm:text-xs ${priorityClass(
                             getPriority(item),
                           )}`}
                         >
@@ -1511,9 +1504,9 @@ export default function MaintenancePage() {
                         </span>
                       </td>
 
-                      <td className="whitespace-nowrap px-5 py-4">
+                      <td className="px-2 py-4 sm:px-3">
                         <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(
+                          className={`inline-flex max-w-full whitespace-normal break-words rounded-full px-2 py-1 text-[10px] font-semibold sm:text-xs ${statusClass(
                             getStatus(item),
                           )}`}
                         >
@@ -1521,17 +1514,17 @@ export default function MaintenancePage() {
                         </span>
                       </td>
 
-                      <td className="px-5 py-4 text-sm text-slate-600">
+                      <td className="break-words px-2 py-4 text-xs text-slate-600 sm:px-3 sm:text-sm">
                         {getAssignedName(item)}
                       </td>
 
-                      <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
+                      <td className="break-words px-2 py-4 text-[10px] text-slate-600 sm:px-3 sm:text-xs">
                         {formatDateTime(getCreatedAt(item))}
                       </td>
 
-                      <td className="px-5 py-4">
+                      <td className="break-words px-2 py-4 sm:px-3">
                         {activeTab === "ACTIVE" ? (
-                          <div className="flex flex-wrap gap-2">
+                          <div className="flex flex-col items-start gap-2">
                             {isGeneral ? (
                               <>
                                 {item.task.status === "PENDING" && (
@@ -1544,7 +1537,7 @@ export default function MaintenancePage() {
                                         "start",
                                       )
                                     }
-                                    className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="w-full max-w-[90px] rounded-lg bg-blue-600 px-2 py-2 text-[10px] font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                   >
                                     {rowActionLoading
                                       ? "Processing..."
@@ -1562,7 +1555,7 @@ export default function MaintenancePage() {
                                         "complete",
                                       )
                                     }
-                                    className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="w-full max-w-[90px] rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                   >
                                     {rowActionLoading
                                       ? "Processing..."
@@ -1582,7 +1575,7 @@ export default function MaintenancePage() {
                                         "start",
                                       )
                                     }
-                                    className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="w-full max-w-[90px] rounded-lg bg-blue-600 px-2 py-2 text-[10px] font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                   >
                                     {rowActionLoading
                                       ? "Processing..."
@@ -1600,7 +1593,7 @@ export default function MaintenancePage() {
                                         "resolve",
                                       )
                                     }
-                                    className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="w-full max-w-[90px] rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                   >
                                     {rowActionLoading
                                       ? "Processing..."
@@ -1619,7 +1612,7 @@ export default function MaintenancePage() {
                                           "close",
                                         )
                                       }
-                                      className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                      className="w-full max-w-[90px] rounded-lg border border-slate-200 px-2 py-2 text-[10px] font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                     >
                                       {rowActionLoading
                                         ? "Processing..."
@@ -1629,7 +1622,7 @@ export default function MaintenancePage() {
 
                                 {isMaintenance &&
                                   item.task.status === "RESOLVED" && (
-                                    <span className="whitespace-nowrap text-xs text-slate-500">
+                                    <span className="whitespace-normal break-words text-[10px] leading-4 text-slate-500 sm:text-xs">
                                       Awaiting manager closure
                                     </span>
                                   )}
@@ -1637,7 +1630,7 @@ export default function MaintenancePage() {
                             )}
                           </div>
                         ) : (
-                          <span className="whitespace-nowrap text-sm text-slate-600">
+                          <span className="break-words text-[10px] text-slate-600 sm:text-xs">
                             {formatDateTime(getHistoryDate(item))}
                           </span>
                         )}
@@ -1668,215 +1661,290 @@ export default function MaintenancePage() {
         )}
       </section>
 
-      {/* Preventive Maintenance */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Preventive Maintenance
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Schedule recurring asset servicing and keep a service history.
-            </p>
-          </div>
-          {isManager && (
-            <button
-              type="button"
-              onClick={() => openPlanForm()}
-              className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
-            >
-              + New Service Plan
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-1 gap-3 border-b border-slate-100 p-4 sm:grid-cols-3">
-          <div className="rounded-xl bg-slate-50 p-4">
-            <p className="text-xs font-medium text-slate-500">Active Plans</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">
-              {activePreventivePlans.length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-amber-50 p-4">
-            <p className="text-xs font-medium text-amber-700">Due in 30 Days</p>
-            <p className="mt-1 text-2xl font-bold text-amber-900">
-              {upcomingPreventivePlans.length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-red-50 p-4">
-            <p className="text-xs font-medium text-red-700">Overdue</p>
-            <p className="mt-1 text-2xl font-bold text-red-900">
-              {overduePreventivePlans.length}
-            </p>
-          </div>
+      {/* Preventive Maintenance Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-900">
+            Preventive Maintenance
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Schedule recurring asset servicing and keep a service history.
+          </p>
         </div>
 
-        {/* Search & Filter — same collapsible pattern as Rooms */}
-        <div className="mb-0 border-b border-slate-100">
+        {isManager && (
           <button
             type="button"
-            onClick={() => setShowPreventiveFilters(!showPreventiveFilters)}
-            className="flex w-full items-center justify-between px-5 py-4 text-left"
+            onClick={() => openPlanForm()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
           >
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-slate-700">
-                🔍 Search &amp; Filter
-              </span>
-              {hasPreventiveFilters && (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                  Active
-                </span>
-              )}
-            </div>
-            <span className="text-sm text-slate-400">
-              {showPreventiveFilters ? "⌃" : "⌄"}
-            </span>
+            <span className="text-lg leading-none">+</span>
+            New Service Plan
           </button>
+        )}
+      </div>
 
-          {showPreventiveFilters && (
-            <div className="border-t border-slate-100 px-5 py-5">
-              <div className="grid gap-4 md:grid-cols-3">
-                <div>
-                  <label
-                    htmlFor="preventive-maintenance-search"
-                    className="mb-1.5 block text-xs font-medium text-slate-600"
-                  >
-                    Search
-                  </label>
-                  <input
-                    id="preventive-maintenance-search"
-                    type="text"
-                    value={preventiveSearch}
-                    onChange={(event) =>
-                      setPreventiveSearch(event.target.value)
-                    }
-                    placeholder={
-                      preventiveTab === "HISTORY"
-                        ? "Search service history..."
-                        : "Search asset, plan, employee..."
-                    }
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="preventive-status-filter"
-                    className="mb-1.5 block text-xs font-medium text-slate-600"
-                  >
-                    Status
-                  </label>
-                  <select
-                    id="preventive-status-filter"
-                    value={preventiveStatusFilter}
-                    onChange={(event) =>
-                      setPreventiveStatusFilter(event.target.value)
-                    }
-                    disabled={preventiveTab === "HISTORY"}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 disabled:bg-slate-50 disabled:text-slate-400"
-                  >
-                    <option value="">All Statuses</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="OVERDUE">Overdue</option>
-                    <option value="INACTIVE">Inactive</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-sm font-medium text-slate-700">
-                    Next Due Date
-                    <input
-                      type="date"
-                      value={calculateNextDueDate(
-                        planLastService,
-                        planInterval,
-                      )}
-                      readOnly
-                      className="mt-1 block w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-500"
-                    />
-                    <span className="mt-1 block text-xs font-normal text-slate-500">
-                      Automatically calculated from the last service date and
-                      interval.
-                    </span>
-                  </label>
-                  <input
-                    id="preventive-due-date-filter"
-                    type="date"
-                    value={preventiveDueDateFilter}
-                    onChange={(event) =>
-                      setPreventiveDueDateFilter(event.target.value)
-                    }
-                    disabled={preventiveTab === "HISTORY"}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 disabled:bg-slate-50 disabled:text-slate-400"
-                  />
-                </div>
-              </div>
-
-              {hasPreventiveFilters && (
-                <div className="mt-4 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={clearPreventiveFilters}
-                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
-                  >
-                    Clear Filters
-                  </button>
-                </div>
-              )}
+      {/* Preventive Maintenance Statistics */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-slate-500">Active Plans</p>
+              <p className="mt-3 text-3xl font-bold text-slate-900">
+                {activePreventivePlans.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Currently active service plans
+              </p>
             </div>
-          )}
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-50 text-xl text-slate-600">
+              ◷
+            </div>
+          </div>
         </div>
 
-        {/* Tabs — same underline and count badges as Maintenance */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4">
-          {(
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-slate-500">
+                Due in 30 Days
+              </p>
+              <p className="mt-3 text-3xl font-bold text-slate-900">
+                {upcomingPreventivePlans.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Upcoming scheduled services
+              </p>
+            </div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-xl text-amber-600">
+              ◷
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-slate-500">Overdue</p>
+              <p className="mt-3 text-3xl font-bold text-slate-900">
+                {overduePreventivePlans.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Services past their due date
+              </p>
+            </div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-xl text-red-600">
+              !
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Preventive Maintenance Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200">
+        {(
+          [
+            ["ALL", "All Plans", preventivePlans.length],
+            ["UPCOMING", "Upcoming", upcomingPreventivePlans.length],
+            ["OVERDUE", "Overdue", overduePreventivePlans.length],
             [
-              ["ALL", "All Plans", preventivePlans.length],
-              ["UPCOMING", "Upcoming", upcomingPreventivePlans.length],
-              ["OVERDUE", "Overdue", overduePreventivePlans.length],
-              [
-                "INACTIVE",
-                "Inactive Plans",
-                preventivePlans.filter((plan) => !plan.is_active).length,
-              ],
-              ["HISTORY", "History", preventiveRecords.length],
-            ] as [PreventiveTab, string, number][]
-          ).map(([tab, label, count]) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setPreventiveTab(tab)}
-              className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
+              "INACTIVE",
+              "Inactive Plans",
+              preventivePlans.filter((plan) => !plan.is_active).length,
+            ],
+            ["HISTORY", "History", preventiveRecords.length],
+          ] as [PreventiveTab, string, number][]
+        ).map(([tab, label, count]) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setPreventiveTab(tab)}
+            className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
+              preventiveTab === tab
+                ? "border-slate-900 text-slate-900"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            {label}
+            <span
+              className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
                 preventiveTab === tab
-                  ? "border-slate-900 text-slate-900"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
+                  ? "bg-slate-900 text-white"
+                  : "bg-slate-100 text-slate-600"
               }`}
             >
-              {label}
-              <span
-                className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
-                  preventiveTab === tab
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {count}
-              </span>
-            </button>
-          ))}
-        </div>
+              {count}
+            </span>
+          </button>
+        ))}
+      </div>
 
+      {/* Preventive Maintenance Search & Filter */}
+      <div className="rounded-2xl border border-slate-200 bg-white">
+        <button
+          type="button"
+          onClick={() => setShowPreventiveFilters((previous) => !previous)}
+          aria-expanded={showPreventiveFilters}
+          className="flex w-full items-center justify-between px-5 py-4 text-left"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-slate-700">
+              🔍 Search &amp; Filter
+            </span>
+
+            {hasPreventiveFilters && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                Active
+              </span>
+            )}
+          </div>
+
+          <span className="text-sm text-slate-400">
+            {showPreventiveFilters ? "⌃" : "⌄"}
+          </span>
+        </button>
+
+        {showPreventiveFilters && (
+          <div className="border-t border-slate-100 px-5 py-5">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="preventive-maintenance-search"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Search
+                </label>
+
+                <input
+                  id="preventive-maintenance-search"
+                  type="text"
+                  value={preventiveSearch}
+                  onChange={(event) => setPreventiveSearch(event.target.value)}
+                  placeholder={
+                    preventiveTab === "HISTORY"
+                      ? "Search service history..."
+                      : "Search asset, plan, employee..."
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="preventive-status-filter"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Status
+                </label>
+
+                <select
+                  id="preventive-status-filter"
+                  value={preventiveStatusFilter}
+                  onChange={(event) =>
+                    setPreventiveStatusFilter(event.target.value)
+                  }
+                  disabled={preventiveTab === "HISTORY"}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50 disabled:text-slate-400"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="OVERDUE">Overdue</option>
+                  <option value="INACTIVE">Inactive</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="preventive-due-date-filter"
+                  className="mb-1.5 block text-xs font-medium text-slate-600"
+                >
+                  Next Due Date
+                </label>
+
+                <input
+                  id="preventive-due-date-filter"
+                  type="date"
+                  value={preventiveDueDateFilter}
+                  onChange={(event) =>
+                    setPreventiveDueDateFilter(event.target.value)
+                  }
+                  disabled={preventiveTab === "HISTORY"}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50 disabled:text-slate-400"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate-500">
+                Showing{" "}
+                <span className="font-medium text-slate-700">
+                  {preventiveTab === "HISTORY"
+                    ? displayedPreventiveRecords.length
+                    : displayedPreventivePlans.length}
+                </span>{" "}
+                of{" "}
+                <span className="font-medium text-slate-700">
+                  {preventiveTab === "HISTORY"
+                    ? preventiveRecords.length
+                    : preventiveTab === "UPCOMING"
+                      ? upcomingPreventivePlans.length
+                      : preventiveTab === "OVERDUE"
+                        ? overduePreventivePlans.length
+                        : preventiveTab === "INACTIVE"
+                          ? preventivePlans.filter((plan) => !plan.is_active)
+                              .length
+                          : preventivePlans.length}
+                </span>{" "}
+                {preventiveTab === "HISTORY" ? "service records" : "plans"}
+              </p>
+
+              {hasPreventiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearPreventiveFilters}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                >
+                  Clear Filters
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Preventive Maintenance Table */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {preventiveTab === "HISTORY" ? (
           displayedPreventiveRecords.length === 0 ? (
-            <div className="px-5 py-10 text-center text-sm text-slate-500">
-              {preventiveSearch
-                ? "No service history matches your search."
-                : "No service records yet."}
+            <div className="px-6 py-12 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 text-2xl text-slate-400">
+                ◷
+              </div>
+              <h2 className="mt-4 text-sm font-semibold text-slate-800">
+                {preventiveSearch
+                  ? "No service history matches your search."
+                  : "No service records yet."}
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {preventiveSearch
+                  ? "Try adjusting or clearing your filters."
+                  : "Completed preventive services will appear here."}
+              </p>
+              {hasPreventiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearPreventiveFilters}
+                  className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                >
+                  Clear Filters
+                </button>
+              )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px]">
+            <div className="w-full overflow-hidden">
+              <table className="w-full table-fixed">
                 <thead className="bg-slate-50">
-                  <tr>
+                  <tr className="border-b border-slate-200">
                     {[
                       "Service Date",
                       "Asset",
@@ -1887,20 +1955,25 @@ export default function MaintenancePage() {
                     ].map((heading) => (
                       <th
                         key={heading}
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"
+                        className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"
                       >
                         {heading}
                       </th>
                     ))}
                   </tr>
                 </thead>
+
                 <tbody className="divide-y divide-slate-100">
                   {displayedPreventiveRecords.map((record) => (
-                    <tr key={record.id} className="hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+                    <tr
+                      key={record.id}
+                      className="transition hover:bg-slate-50/70"
+                    >
+                      <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
                         {record.serviced_on}
                       </td>
-                      <td className="px-4 py-4 text-sm">
+
+                      <td className="px-5 py-4 text-sm">
                         <p className="font-medium text-slate-900">
                           {record.asset_name}
                         </p>
@@ -1908,19 +1981,23 @@ export default function MaintenancePage() {
                           {record.asset_code}
                         </p>
                       </td>
-                      <td className="px-4 py-4 text-sm text-slate-600">
+
+                      <td className="px-5 py-4 text-sm text-slate-600">
                         {record.plan_title || "Plan archived"}
                       </td>
-                      <td className="px-4 py-4 text-sm text-slate-600">
+
+                      <td className="px-5 py-4 text-sm text-slate-600">
                         {record.performed_by_name || "—"}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+
+                      <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
                         {Number(record.cost || 0).toLocaleString("en-US", {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
                         })}
                       </td>
-                      <td className="max-w-xs px-4 py-4 text-sm text-slate-600">
+
+                      <td className="max-w-xs px-5 py-4 text-sm text-slate-600">
                         {record.description || "—"}
                       </td>
                     </tr>
@@ -1930,16 +2007,35 @@ export default function MaintenancePage() {
             </div>
           )
         ) : displayedPreventivePlans.length === 0 ? (
-          <div className="px-5 py-10 text-center text-sm text-slate-500">
-            {preventiveSearch
-              ? "No plans match your search."
-              : "No plans in this view."}
+          <div className="px-6 py-12 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 text-2xl text-slate-400">
+              ◷
+            </div>
+            <h2 className="mt-4 text-sm font-semibold text-slate-800">
+              {hasPreventiveFilters
+                ? "No matching plans"
+                : "No plans in this view."}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {hasPreventiveFilters
+                ? "Try adjusting or clearing your filters."
+                : "Preventive maintenance plans will appear here."}
+            </p>
+            {hasPreventiveFilters && (
+              <button
+                type="button"
+                onClick={clearPreventiveFilters}
+                className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+              >
+                Clear Filters
+              </button>
+            )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1000px]">
+          <div className="w-full overflow-hidden">
+            <table className="w-full table-fixed">
               <thead className="bg-slate-50">
-                <tr>
+                <tr className="border-b border-slate-200">
                   {[
                     "Asset",
                     "Plan",
@@ -1952,17 +2048,18 @@ export default function MaintenancePage() {
                   ].map((heading) => (
                     <th
                       key={heading}
-                      className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"
+                      className="whitespace-nowrap px-5 py-4 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"
                     >
                       {heading}
                     </th>
                   ))}
                 </tr>
               </thead>
+
               <tbody className="divide-y divide-slate-100">
                 {displayedPreventivePlans.map((plan) => (
-                  <tr key={plan.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-4 text-sm">
+                  <tr key={plan.id} className="transition hover:bg-slate-50/70">
+                    <td className="px-5 py-4 text-sm">
                       <p className="font-medium text-slate-900">
                         {plan.asset_name}
                       </p>
@@ -1970,21 +2067,25 @@ export default function MaintenancePage() {
                         {plan.asset_code}
                       </p>
                     </td>
-                    <td className="max-w-xs px-4 py-4 text-sm">
-                      <p className="font-medium text-slate-800">{plan.title}</p>
+
+                    <td className="max-w-xs px-5 py-4 text-sm">
+                      <p className="font-medium text-slate-900">{plan.title}</p>
                       {plan.description && (
-                        <p className="mt-1 line-clamp-2 text-xs text-slate-500">
+                        <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">
                           {plan.description}
                         </p>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
                       Every {plan.interval_days} days
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
+
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
                       {plan.last_service_date || "Never"}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-sm">
+
+                    <td className="whitespace-nowrap px-5 py-4 text-sm">
                       <span
                         className={
                           plan.is_overdue
@@ -1995,7 +2096,8 @@ export default function MaintenancePage() {
                         {plan.next_due_date}
                       </span>
                     </td>
-                    <td className="px-4 py-4 text-sm text-slate-600">
+
+                    <td className="px-5 py-4 text-sm text-slate-600">
                       <div>
                         {plan.assigned_to_name || "Not assigned"}
                         {plan.skill_warning && (
@@ -2005,9 +2107,16 @@ export default function MaintenancePage() {
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-4">
+
+                    <td className="whitespace-nowrap px-5 py-4">
                       <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!plan.is_active ? "bg-slate-100 text-slate-600" : plan.is_overdue ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          !plan.is_active
+                            ? "bg-slate-100 text-slate-600"
+                            : plan.is_overdue
+                              ? "bg-red-50 text-red-700"
+                              : "bg-emerald-50 text-emerald-700"
+                        }`}
                       >
                         {!plan.is_active
                           ? "INACTIVE"
@@ -2016,7 +2125,8 @@ export default function MaintenancePage() {
                             : "ACTIVE"}
                       </span>
                     </td>
-                    <td className="px-4 py-4">
+
+                    <td className="px-5 py-4">
                       <div className="flex flex-wrap gap-2">
                         {plan.is_active && (
                           <button
@@ -2029,30 +2139,33 @@ export default function MaintenancePage() {
                               setServiceDescription("");
                               setServiceCost("0");
                             }}
-                            className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                            className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
                           >
                             Record Service
                           </button>
                         )}
+
                         {isManager && (
                           <button
                             type="button"
                             onClick={() => openPlanForm(plan)}
-                            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                           >
                             Edit
                           </button>
                         )}
+
                         {isManager && plan.is_active && (
                           <button
                             type="button"
                             disabled={actionLoading === `plan-${plan.id}`}
                             onClick={() => setPlanToDeactivate(plan)}
-                            className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             Deactivate
                           </button>
                         )}
+
                         {isManager && !plan.is_active && (
                           <button
                             type="button"
@@ -2084,7 +2197,7 @@ export default function MaintenancePage() {
                                 setActionLoading(null);
                               }
                             }}
-                            className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                            className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {actionLoading === `plan-${plan.id}`
                               ? "Processing..."
@@ -2111,6 +2224,7 @@ export default function MaintenancePage() {
               </span>{" "}
               {preventiveTab === "HISTORY" ? "service records" : "plans"}
             </p>
+
             <p className="text-xs text-slate-400">
               {preventiveTab === "HISTORY"
                 ? "Preventive maintenance service history"
