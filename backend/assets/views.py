@@ -321,6 +321,7 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
         )
 
 
+    
     @action(detail=True, methods=["post"], url_path="record-service")
     @transaction.atomic
     def record_service(self, request, pk=None):
@@ -387,23 +388,26 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
             performed_by=request.user,
         )
 
-        expense = Expense.objects.create(
-            title=f"Preventive Maintenance: {plan.title}",
-            category=Expense.Category.MAINTENANCE,
-            amount=record.cost,
-            description=(
-                f"Asset: {asset.code} - {asset.name}\n"
-                f"Plan: {plan.title}\n"
-                f"Service description: {record.description}"
-            ),
-            payment_method=Expense.PaymentMethod.CARD,
-            expense_date=service_date,
-            recorded_by=request.user,
-        )
+        # فقط در صورت وجود هزینه واقعی، Expense ایجاد می‌شود
+        if record.cost > 0:
+            expense = Expense.objects.create(
+                title=f"Preventive Maintenance: {plan.title}",
+                category=Expense.Category.MAINTENANCE,
+                amount=record.cost,
+                description=(
+                    f"Asset: {asset.code} - {asset.name}\n"
+                    f"Plan: {plan.title}\n"
+                    f"Service description: {record.description}"
+                ),
+                payment_method=Expense.PaymentMethod.CARD,
+                expense_date=service_date,
+                recorded_by=request.user,
+            )
 
-        record.expense = expense
-        record.save(update_fields=["expense"])
+            record.expense = expense
+            record.save(update_fields=["expense"])
 
+        # به‌روزرسانی تاریخ سرویس و سررسید بعدی
         plan.last_service_date = service_date
         plan.next_due_date = service_date + timedelta(
             days=plan.interval_days
@@ -419,6 +423,7 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
             ]
         )
 
+        # ثبت سابقه سرویس در تاریخچه دارایی
         AssetHistory.objects.create(
             asset=asset,
             action="PREVENTIVE_SERVICE",

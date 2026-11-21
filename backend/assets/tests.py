@@ -1393,7 +1393,55 @@ class PreventiveMaintenanceAPITests(TestCase):
             ).exists()
         )
 
-        # بررسی جلوگیری از جعل هویت ثبت‌کننده سرویس
+    # بررسی ثبت سرویس بدون ایجاد هزینه در صورت صفر بودن مبلغ
+    def test_record_service_with_zero_cost_does_not_create_expense(self):
+        self.client.force_authenticate(self.manager)
+        today = timezone.localdate()
+        expenses_before = Expense.objects.count()
+
+        response = self.client.post(
+            reverse(
+                "preventive-maintenance-plan-record-service",
+                args=[self.plan.pk],
+            ),
+            {
+                "description": "Free preventive maintenance",
+                "cost": "0",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        self.plan.refresh_from_db()
+        record = PreventiveMaintenanceRecord.objects.get(plan=self.plan)
+
+        self.assertEqual(record.serviced_on, today)
+        self.assertEqual(record.cost, Decimal("0"))
+        self.assertIsNone(record.expense)
+
+        self.assertEqual(self.plan.last_service_date, today)
+        self.assertEqual(
+            self.plan.next_due_date,
+            today + timedelta(days=self.plan.interval_days),
+        )
+        self.assertEqual(
+            self.plan.last_generated_due_date,
+            self.plan.next_due_date,
+        )
+
+        # اطمینان از اینکه برای سرویس رایگان هزینه‌ای ایجاد نشده است
+        self.assertEqual(Expense.objects.count(), expenses_before)
+
+        # اطمینان از ثبت سابقه سرویس در تاریخچه دارایی
+        self.assertTrue(
+            AssetHistory.objects.filter(
+                asset=self.asset,
+                action="PREVENTIVE_SERVICE",
+            ).exists()
+        )
+
+    # بررسی جلوگیری از جعل هویت ثبت‌کننده سرویس
     def test_record_service_uses_authenticated_user_as_performed_by(self):
         self.client.force_authenticate(self.maintenance)
 
