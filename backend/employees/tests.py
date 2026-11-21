@@ -478,7 +478,38 @@ class EmployeeAPITests(TestCase):
         self.assertTrue(self.employee.is_active)
         self.assertTrue(response.data["is_active"])
 
-        # بررسی فعال شدن هم‌زمان پروفایل و حساب کاربری کارمند
+    # بررسی جلوگیری از غیرفعال کردن پروفایل کارمندی متصل به حساب خود مدیر
+    def test_manager_cannot_deactivate_own_employee_account(self):
+        self_employee = Employee.objects.create(
+            user=self.manager,
+            first_name="Manager",
+            last_name="User",
+            role=User.Role.MANAGER,
+            phone="09123334444",
+            position="Hotel Manager",
+        )
+
+        self_url = reverse(
+            "employee-toggle-status",
+            kwargs={"pk": self_employee.pk},
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(self_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self_employee.refresh_from_db()
+        self.manager.refresh_from_db()
+
+        self.assertTrue(self_employee.is_active)
+        self.assertTrue(self.manager.is_active)
+
+    # بررسی فعال شدن هم‌زمان پروفایل و حساب کاربری کارمند
     def test_manager_can_reactivate_linked_employee_account(self):
         user = User.objects.create_user(
             username="reactivated_employee",

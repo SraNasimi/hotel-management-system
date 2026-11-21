@@ -1,7 +1,7 @@
 from django.db import transaction
 from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
@@ -56,6 +56,10 @@ class EmployeeViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def toggle_status(self, request, pk=None):
         employee = self.get_object()
+        if employee.user_id == request.user.id:
+            raise PermissionDenied(
+                "You cannot change the status of your own employee account."
+            )
 
         employee.is_active = not employee.is_active
         employee.save(update_fields=["is_active"])

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
 
@@ -18,28 +19,35 @@ export default function RoomsPage() {
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
+  const [currentUserRole, setCurrentUserRole] = useState("");
+
+  // دریافت نقش کاربر از توکن ورود
+  useEffect(() => {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) return;
+
+    try {
+      const decoded = jwtDecode<{ role?: string }>(token);
+      setCurrentUserRole(decoded.role ?? "");
+    } catch {
+      setCurrentUserRole("");
+    }
+  }, []);
 
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [roomTypeFilter, setRoomTypeFilter] = useState("");
 
-    // اعمال فیلتر وضعیت اتاق در صورت ورود از داشبورد
+  // اعمال فیلتر وضعیت اتاق در صورت ورود از داشبورد
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const requestedStatus = params.get("status");
 
-    const validStatuses = [
-      "AVAILABLE",
-      "OCCUPIED",
-      "CLEANING",
-      "MAINTENANCE",
-    ];
+    const validStatuses = ["AVAILABLE", "OCCUPIED", "CLEANING", "MAINTENANCE"];
 
-    if (
-      requestedStatus &&
-      validStatuses.includes(requestedStatus)
-    ) {
+    if (requestedStatus && validStatuses.includes(requestedStatus)) {
       setStatusFilter(requestedStatus);
       setShowFilters(true);
     }
@@ -60,9 +68,7 @@ export default function RoomsPage() {
 
         if (isMounted) {
           showGlobalError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load rooms."
+            error instanceof Error ? error.message : "Failed to load rooms.",
           );
         }
       } finally {
@@ -95,11 +101,7 @@ export default function RoomsPage() {
 
   const roomTypeOptions = useMemo(() => {
     return Array.from(
-      new Set(
-        rooms
-          .map((room) => room.room_type)
-          .filter(Boolean)
-      )
+      new Set(rooms.map((room) => room.room_type).filter(Boolean)),
     ).sort();
   }, [rooms]);
 
@@ -111,26 +113,16 @@ export default function RoomsPage() {
         !normalizedSearch ||
         room.number.toLowerCase().includes(normalizedSearch);
 
-      const matchesStatus =
-        !statusFilter ||
-        room.status === statusFilter;
+      const matchesStatus = !statusFilter || room.status === statusFilter;
 
       const matchesRoomType =
-        !roomTypeFilter ||
-        room.room_type === roomTypeFilter;
+        !roomTypeFilter || room.room_type === roomTypeFilter;
 
-      return (
-        matchesSearch &&
-        matchesStatus &&
-        matchesRoomType
-      );
+      return matchesSearch && matchesStatus && matchesRoomType;
     });
   }, [rooms, search, statusFilter, roomTypeFilter]);
 
-  const hasFilters =
-    search ||
-    statusFilter ||
-    roomTypeFilter;
+  const hasFilters = search || statusFilter || roomTypeFilter;
 
   function clearFilters() {
     setSearch("");
@@ -146,13 +138,9 @@ export default function RoomsPage() {
       <div className="mx-auto max-w-6xl">
         {/* Header */}
         <div className="mb-8">
-          <p className="mb-1 text-sm text-slate-500">
-            Hotel Operations
-          </p>
+          <p className="mb-1 text-sm text-slate-500">Hotel Operations</p>
 
-          <h1 className="text-3xl font-bold text-slate-800">
-            Rooms
-          </h1>
+          <h1 className="text-3xl font-bold text-slate-800">Rooms</h1>
 
           <p className="mt-2 text-slate-500">
             Manage hotel rooms and monitor their current status.
@@ -181,7 +169,8 @@ export default function RoomsPage() {
             <span className="text-sm text-slate-400">
               {showFilters ? "⌃" : "⌄"}
             </span>
-          </button>{showFilters && (
+          </button>
+          {showFilters && (
             <div className="border-t border-slate-100 px-5 py-5">
               <div className="grid gap-4 md:grid-cols-3">
                 {/* Search */}
@@ -193,9 +182,7 @@ export default function RoomsPage() {
                   <input
                     type="text"
                     value={search}
-                    onChange={(event) =>
-                      setSearch(event.target.value)
-                    }
+                    onChange={(event) => setSearch(event.target.value)}
                     placeholder="Search room..."
                     className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   />
@@ -209,9 +196,7 @@ export default function RoomsPage() {
 
                   <select
                     value={statusFilter}
-                    onChange={(event) =>
-                      setStatusFilter(event.target.value)
-                    }
+                    onChange={(event) => setStatusFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
                     <option value="">All Statuses</option>
@@ -230,9 +215,7 @@ export default function RoomsPage() {
 
                   <select
                     value={roomTypeFilter}
-                    onChange={(event) =>
-                      setRoomTypeFilter(event.target.value)
-                    }
+                    onChange={(event) => setRoomTypeFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
                     <option value="">All Room Types</option>
@@ -284,19 +267,18 @@ export default function RoomsPage() {
         )}
 
         {/* No Filter Results */}
-        {!loading &&
-          rooms.length > 0 &&
-          filteredRooms.length === 0 && (
-            <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
-              <div className="mb-3 text-4xl">🔍</div><h2 className="text-lg font-semibold text-slate-800">
-                No rooms match your filters
-              </h2>
+        {!loading && rooms.length > 0 && filteredRooms.length === 0 && (
+          <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
+            <div className="mb-3 text-4xl">🔍</div>
+            <h2 className="text-lg font-semibold text-slate-800">
+              No rooms match your filters
+            </h2>
 
-              <p className="mt-2 text-sm text-slate-500">
-                Try changing or clearing the selected filters.
-              </p>
-            </div>
-          )}
+            <p className="mt-2 text-sm text-slate-500">
+              Try changing or clearing the selected filters.
+            </p>
+          </div>
+        )}
 
         {/* Rooms */}
         {!loading && filteredRooms.length > 0 && (
@@ -317,9 +299,7 @@ export default function RoomsPage() {
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <p className="text-sm text-slate-400">
-                        Room
-                      </p>
+                      <p className="text-sm text-slate-400">Room</p>
 
                       <h2 className="mt-1 text-2xl font-bold text-slate-800">
                         {room.number}
@@ -338,9 +318,7 @@ export default function RoomsPage() {
 
                   <div className="mt-6 grid grid-cols-3 gap-4 border-t border-slate-100 pt-5">
                     <div>
-                      <p className="text-xs text-slate-400">
-                        Type
-                      </p>
+                      <p className="text-xs text-slate-400">Type</p>
 
                       <p className="mt-1 text-sm font-medium text-slate-700">
                         {room.room_type}
@@ -348,9 +326,7 @@ export default function RoomsPage() {
                     </div>
 
                     <div>
-                      <p className="text-xs text-slate-400">
-                        Floor
-                      </p>
+                      <p className="text-xs text-slate-400">Floor</p>
 
                       <p className="mt-1 text-sm font-medium text-slate-700">
                         {room.floor}
@@ -358,25 +334,25 @@ export default function RoomsPage() {
                     </div>
 
                     <div>
-                      <p className="text-xs text-slate-400">
-                        Capacity
-                      </p>
+                      <p className="text-xs text-slate-400">Capacity</p>
 
                       <p className="mt-1 text-sm font-medium text-slate-700">
                         {room.capacity}
                       </p>
                     </div>
                   </div>
-
                   {/* View Details */}
-                  <div className="mt-5 border-t border-slate-100 pt-4">
-                    <a
-                      href={`/rooms/${room.id}`}
-                      className="block w-full rounded-xl bg-slate-900 px-4 py-2.5 text-center text-sm font-medium text-white transition hover:bg-slate-800"
-                    >
-                      View Details
-                    </a>
-                  </div>
+                  {(currentUserRole === "MANAGER" ||
+                    currentUserRole === "RECEPTION") && (
+                    <div className="mt-5 border-t border-slate-100 pt-4">
+                      <a
+                        href={`/rooms/${room.id}`}
+                        className="block w-full rounded-xl bg-slate-900 px-4 py-2.5 text-center text-sm font-medium text-white transition hover:bg-slate-800"
+                      >
+                        View Details
+                      </a>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

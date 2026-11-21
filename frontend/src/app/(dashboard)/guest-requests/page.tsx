@@ -97,7 +97,6 @@ export default function GuestRequestsPage() {
   const [activeTab, setActiveTab] = useState<RequestTab>("ACTIVE");
 
   const [showFilters, setShowFilters] = useState(false);
-  const [guestFilter, setGuestFilter] = useState("");
   const [roomFilter, setRoomFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
@@ -321,9 +320,6 @@ export default function GuestRequestsPage() {
     const source = activeTab === "ACTIVE" ? activeRequests : historyRequests;
 
     return source.filter((request) => {
-      const matchesGuest =
-        !guestFilter || String(request.guest) === guestFilter;
-
       const matchesRoom = !roomFilter || String(request.room) === roomFilter;
 
       const matchesPriority =
@@ -338,19 +334,12 @@ export default function GuestRequestsPage() {
 
       const matchesDate = !dateFilter || relevantDate?.startsWith(dateFilter);
 
-      return (
-        matchesGuest &&
-        matchesRoom &&
-        matchesPriority &&
-        matchesDate &&
-        matchesStatus
-      );
+      return matchesRoom && matchesPriority && matchesDate && matchesStatus;
     });
   }, [
     activeTab,
     activeRequests,
     historyRequests,
-    guestFilter,
     roomFilter,
     priorityFilter,
     dateFilter,
@@ -358,11 +347,10 @@ export default function GuestRequestsPage() {
   ]);
 
   const hasFilters = Boolean(
-    guestFilter || roomFilter || priorityFilter || dateFilter || statusFilter,
+    roomFilter || priorityFilter || dateFilter || statusFilter,
   );
 
   function clearFilters() {
-    setGuestFilter("");
     setRoomFilter("");
     setPriorityFilter("");
     setDateFilter("");
@@ -509,29 +497,6 @@ export default function GuestRequestsPage() {
         {showFilters && (
           <div className="border-t border-slate-100 px-5 py-5">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <div>
-                <label
-                  htmlFor="guest-filter"
-                  className="mb-1.5 block text-xs font-medium text-slate-600"
-                >
-                  Guest
-                </label>
-                <select
-                  id="guest-filter"
-                  value={guestFilter}
-                  onChange={(event) => setGuestFilter(event.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
-                >
-                  <option value="">All Guests</option>
-                  {guests.map((guest) => (
-                    <option key={guest.id} value={guest.id}>
-                      {`${guest.first_name} ${guest.last_name}`.trim() ||
-                        `Guest #${guest.id}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               <div>
                 <label
                   htmlFor="room-filter"

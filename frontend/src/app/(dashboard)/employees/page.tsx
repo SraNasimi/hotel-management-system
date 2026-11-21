@@ -107,8 +107,11 @@ export default function EmployeesPage() {
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [copySuccess, setCopySuccess] = useState(false);
 
   const [search, setSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("ALL");
@@ -134,7 +137,7 @@ export default function EmployeesPage() {
   const [form, setForm] = useState({
     first_name: "",
     last_name: "",
-    role: "RECEPTION",
+    role: "",
     phone: "",
     national_id: "",
     department: "",
@@ -148,9 +151,10 @@ export default function EmployeesPage() {
     try {
       setLoading(true);
 
-      const [employeesData, usersData] = await Promise.all([
+      const [employeesData, usersData, currentUserData] = await Promise.all([
         apiFetch("/employees/"),
         apiFetch("/users/"),
+        apiFetch("/users/me/"),
       ]);
 
       setEmployees(
@@ -162,6 +166,7 @@ export default function EmployeesPage() {
       setUsers(
         getListData<User>(usersData as User[] | PaginatedResponse<User>),
       );
+      setCurrentUserId((currentUserData as User).id);
     } catch (err) {
       showGlobalError(getErrorMessage(err, "Failed to load employees."));
     } finally {
@@ -195,12 +200,13 @@ export default function EmployeesPage() {
 
   function openAddModal() {
     setError("");
+    setSuccessMessage("");
     setEditingEmployee(null);
 
     setForm({
       first_name: "",
       last_name: "",
-      role: "RECEPTION",
+      role: "",
       phone: "",
       national_id: "",
       department: "",
@@ -215,6 +221,7 @@ export default function EmployeesPage() {
 
   function openEditModal(employee: Employee) {
     setError("");
+    setSuccessMessage("");
     setEditingEmployee(employee);
 
     setForm({
@@ -305,6 +312,7 @@ export default function EmployeesPage() {
 
         closeModal();
         await loadData();
+        setSuccessMessage("Employee information updated successfully.");
       } else {
         const result = (await apiFetch("/employees/", {
           method: "POST",
@@ -319,6 +327,7 @@ export default function EmployeesPage() {
 
         if (result.activation_code) {
           setActivationCodeTitle("Employee Registered");
+          setCopySuccess(false);
           setActivationCode(result.activation_code);
           setShowActivationCode(true);
         } else {
@@ -340,6 +349,7 @@ export default function EmployeesPage() {
       return;
     }
 
+    setCopySuccess(false);
     setActivationCodeTitle("Activation Code");
     setActivationCode(employee.activation_code);
     setShowActivationCode(true);
@@ -369,13 +379,14 @@ export default function EmployeesPage() {
   async function copyActivationCode() {
     try {
       await navigator.clipboard.writeText(activationCode);
+      setCopySuccess(true);
     } catch {
+      setCopySuccess(false);
       showGlobalError(
         "Could not copy the code. Please select and copy it manually.",
       );
     }
   }
-
   const departments = Array.from(
     new Set(
       employees
@@ -443,6 +454,14 @@ export default function EmployeesPage() {
           Add Employee
         </button>
       </header>
+      {successMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+        >
+          {successMessage}
+        </div>
+      )}
 
       <section
         aria-label="Employee summary"
@@ -636,6 +655,13 @@ export default function EmployeesPage() {
                 <tbody className="divide-y divide-gray-100">
                   {filteredEmployees.map((employee) => {
                     const employeeName = getEmployeeName(employee);
+                    const isCurrentUser = employee.user === currentUserId;
+                    console.log("Employee check:", {
+  employeeId: employee.id,
+  employeeUserId: employee.user,
+  currentUserId,
+  isCurrentUser,
+});
 
                     return (
                       <tr
@@ -717,21 +743,23 @@ export default function EmployeesPage() {
                               </button>
                             )}
 
-                            <button
-                              type="button"
-                              disabled={actionLoading}
-                              onClick={() => {
-                                setEmployeeForStatus(employee);
-                                setShowStatusModal(true);
-                              }}
-                              className={`whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold ${
-                                employee.is_active
-                                  ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
-                                  : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                              }`}
-                            >
-                              {employee.is_active ? "Deactivate" : "Rehire"}
-                            </button>
+                            {!isCurrentUser && (
+                              <button
+                                type="button"
+                                disabled={actionLoading}
+                                onClick={() => {
+                                  setEmployeeForStatus(employee);
+                                  setShowStatusModal(true);
+                                }}
+                                className={`whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold ${
+                                  employee.is_active
+                                    ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                                    : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                }`}
+                              >
+                                {employee.is_active ? "Deactivate" : "Rehire"}
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -858,6 +886,8 @@ export default function EmployeesPage() {
                   disabled={Boolean(editingEmployee?.user)}
                   className={inputClass}
                 >
+                  <option value="">Select System Role</option>
+
                   {EMPLOYEE_ROLES.map((role) => (
                     <option key={role.value} value={role.value}>
                       {role.label}
@@ -1080,12 +1110,21 @@ export default function EmployeesPage() {
                 onClick={() => {
                   setShowActivationCode(false);
                   setActivationCode("");
+                  setCopySuccess(false);
                 }}
                 className={`${secondaryButtonClass} flex-1`}
               >
                 Close
               </button>
             </div>
+            {copySuccess && (
+              <p
+                role="status"
+                className="mt-3 text-center text-sm font-medium text-emerald-700"
+              >
+                Activation code copied successfully.
+              </p>
+            )}
           </div>
         </div>
       )}

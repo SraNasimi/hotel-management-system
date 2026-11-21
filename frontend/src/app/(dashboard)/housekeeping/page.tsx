@@ -169,6 +169,7 @@ export default function HousekeepingPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
 
   const [userRole, setUserRole] = useState("");
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -223,6 +224,7 @@ export default function HousekeepingPage() {
       const currentUser = currentUserData as CurrentUser;
 
       setUserRole(currentUser.role);
+      setCurrentUserId(currentUser.id);
       setTasks(getList<HousekeepingTask>(tasksData));
       setRooms(getList<Room>(roomsData));
 
@@ -502,11 +504,20 @@ export default function HousekeepingPage() {
 
   const historyTasks = useMemo(
     () =>
-      allDisplayTasks.filter(
-        ({ task }) =>
-          task.status === "COMPLETED" || task.status === "CANCELLED",
-      ),
-    [allDisplayTasks],
+      allDisplayTasks.filter(({ task }) => {
+        const isHistory =
+          task.status === "COMPLETED" || task.status === "CANCELLED";
+
+        if (!isHistory) return false;
+
+        // محدود کردن تاریخچه کارمند خانه‌داری به وظایف قبلاً اختصاص‌یافته به خودش
+        if (userRole === "HOUSEKEEPING") {
+          return task.assigned_to === currentUserId;
+        }
+
+        return true;
+      }),
+    [allDisplayTasks, userRole, currentUserId],
   );
 
   const displayedTasks = useMemo(() => {
@@ -549,13 +560,14 @@ export default function HousekeepingPage() {
   const completedTodayCount = useMemo(() => {
     const today = new Date().toLocaleDateString("en-CA");
 
-    return tasks.filter(
-      (task) =>
+    // شمارش وظایف تکمیل‌شده امروز از هر دو نوع وظیفه
+    return allDisplayTasks.filter(
+      ({ task }) =>
         task.status === "COMPLETED" &&
         task.completed_at &&
         new Date(task.completed_at).toLocaleDateString("en-CA") === today,
     ).length;
-  }, [tasks]);
+  }, [allDisplayTasks]);
 
   function clearFilters() {
     setRoomFilter("");
