@@ -90,6 +90,9 @@ export default function GuestRequestsPage() {
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [successMessage, setSuccessMessage] = useState("");
+
+  const [cancelRequestId, setCancelRequestId] = useState<number | null>(null);
 
   const [role, setRole] = useState("");
   const canCancel = role === "MANAGER" || role === "RECEPTION";
@@ -165,12 +168,19 @@ export default function GuestRequestsPage() {
   async function handleAction(id: number, action: "start" | "complete") {
     try {
       setActionLoading(id);
+      setSuccessMessage("");
 
       await apiFetch(`/guest-requests/${id}/${action}/`, {
         method: "POST",
       });
 
       await loadData();
+
+      setSuccessMessage(
+        action === "start"
+          ? "Guest request started successfully."
+          : "Guest request completed successfully.",
+      );
     } catch (error) {
       showGlobalError(getErrorMessage(error, "Failed to update request."));
     } finally {
@@ -178,8 +188,19 @@ export default function GuestRequestsPage() {
     }
   }
 
-  async function cancelRequest(id: number) {
-    if (!canCancel) return;
+  function cancelRequest(id: number) {
+    if (!canCancel || actionLoading !== null) return;
+
+    setSuccessMessage("");
+    setCancelRequestId(id);
+  }
+
+  async function confirmCancelRequest() {
+    if (cancelRequestId === null || !canCancel || actionLoading !== null) {
+      return;
+    }
+
+    const id = cancelRequestId;
 
     try {
       setActionLoading(id);
@@ -188,7 +209,11 @@ export default function GuestRequestsPage() {
         method: "POST",
       });
 
+      setCancelRequestId(null);
+
       await loadData();
+
+      setSuccessMessage("Guest request cancelled successfully.");
     } catch (error) {
       showGlobalError(getErrorMessage(error, "Failed to cancel request."));
     } finally {
@@ -362,6 +387,16 @@ export default function GuestRequestsPage() {
 
   return (
     <div className="space-y-6">
+      {successMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700"
+        >
+          {successMessage}
+        </div>
+      )}
+
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Guest Requests</h1>
@@ -777,23 +812,18 @@ export default function GuestRequestsPage() {
                               <button
                                 type="button"
                                 disabled={actionLoading === request.id}
-                                onClick={() => void cancelRequest(request.id)}
+                                onClick={() => cancelRequest(request.id)}
                                 className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-50"
                               >
-                                {actionLoading === request.id
-                                  ? "Processing..."
-                                  : "Cancel"}
+                                Cancel
                               </button>
                             )}
                         </div>
                       ) : (
                         <div className="whitespace-nowrap text-sm text-slate-600">
-                          {formatDateTime(
-                            request.completed_at ||
-                              (request.status === "CANCELLED"
-                                ? request.created_at
-                                : null),
-                          )}
+                          {request.status === "COMPLETED"
+                            ? formatDateTime(request.completed_at)
+                            : "—"}
                         </div>
                       )}
                     </td>
@@ -819,6 +849,52 @@ export default function GuestRequestsPage() {
           </div>
         )}
       </div>
+
+      {/* Cancel Confirmation Modal */}
+      {cancelRequestId !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-request-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="cancel-request-title"
+              className="text-lg font-semibold text-slate-900"
+            >
+              Cancel Guest Request
+            </h2>
+
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Are you sure you want to cancel this guest request? This action
+              cannot be undone.
+            </p>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={actionLoading !== null}
+                onClick={() => setCancelRequestId(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Keep Request
+              </button>
+
+              <button
+                type="button"
+                disabled={actionLoading !== null}
+                onClick={() => void confirmCancelRequest()}
+                className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {actionLoading === cancelRequestId
+                  ? "Cancelling..."
+                  : "Confirm Cancel"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

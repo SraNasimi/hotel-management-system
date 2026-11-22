@@ -10,8 +10,14 @@ class ReservationSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         if self.instance:
+            # هویت مهمان یک رزرو پس از ایجاد آن نباید تغییر کند.
+            if "guest" in attrs and attrs["guest"] != self.instance.guest:
+                raise serializers.ValidationError({
+                    "guest": "The guest of an existing reservation cannot be changed."
+                })
+
             reservation_data = {
-                "guest": attrs.get("guest", self.instance.guest),
+                "guest": self.instance.guest,
                 "room": attrs.get("room", self.instance.room),
                 "check_in": attrs.get("check_in", self.instance.check_in),
                 "check_out": attrs.get("check_out", self.instance.check_out),

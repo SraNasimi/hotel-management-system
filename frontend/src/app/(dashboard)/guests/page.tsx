@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -43,8 +42,7 @@ function getList<T>(data: T[] | ListResponse<T>): T[] {
 
 function getGuestName(guest: Guest) {
   return (
-    `${guest.first_name} ${guest.last_name}`.trim() ||
-    `Guest #${guest.id}`
+    `${guest.first_name} ${guest.last_name}`.trim() || `Guest #${guest.id}`
   );
 }
 
@@ -63,7 +61,7 @@ function formatDate(value?: string) {
     ? new Date(
         Number(dateOnly[1]),
         Number(dateOnly[2]) - 1,
-        Number(dateOnly[3])
+        Number(dateOnly[3]),
       )
     : new Date(value);
 
@@ -108,15 +106,14 @@ export default function GuestsPage() {
   const [guests, setGuests] = useState<Guest[]>([]);
   const [reservations, setReservations] = useState<ReservationSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [successMessage, setSuccessMessage] = useState("");
 
   const [activeTab, setActiveTab] = useState<GuestTab>("ALL");
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingGuest, setEditingGuest] = useState<Guest | null>(null);
 
-  const [expandedGuests, setExpandedGuests] = useState<Set<number>>(
-    new Set()
-  );
+  const [expandedGuests, setExpandedGuests] = useState<Set<number>>(new Set());
 
   const [nameSearch, setNameSearch] = useState("");
   const [roomSearch, setRoomSearch] = useState("");
@@ -143,7 +140,7 @@ export default function GuestsPage() {
       showGlobalError(
         error instanceof Error
           ? error.message
-          : "An unexpected error occurred."
+          : "An unexpected error occurred.",
       );
     } finally {
       setLoading(false);
@@ -168,12 +165,29 @@ export default function GuestsPage() {
     grouped.forEach((items) => {
       items.sort(
         (a, b) =>
-          new Date(b.check_in).getTime() -
-          new Date(a.check_in).getTime()
+          new Date(b.check_in).getTime() - new Date(a.check_in).getTime(),
       );
     });
 
     return grouped;
+  }, [reservations]);
+
+  const roomOptions = useMemo(() => {
+    const rooms = new Set<string>();
+
+    reservations.forEach((reservation) => {
+      const roomNumber = String(
+        reservation.room_number ?? reservation.room ?? "",
+      ).trim();
+
+      if (roomNumber) {
+        rooms.add(roomNumber);
+      }
+    });
+
+    return Array.from(rooms).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true }),
+    );
   }, [reservations]);
 
   const guestReservationStatuses = useMemo(() => {
@@ -193,9 +207,9 @@ export default function GuestsPage() {
   const activeGuests = useMemo(
     () =>
       guests.filter((guest) =>
-        guestReservationStatuses.get(guest.id)?.has("CHECKED_IN")
+        guestReservationStatuses.get(guest.id)?.has("CHECKED_IN"),
       ),
-    [guests, guestReservationStatuses]
+    [guests, guestReservationStatuses],
   );
 
   const historyGuests = useMemo(
@@ -203,12 +217,11 @@ export default function GuestsPage() {
       guests.filter((guest) => {
         const statuses = guestReservationStatuses.get(guest.id);
 
-        return (
-          statuses?.has("CHECKED_OUT") &&
-          !statuses.has("CHECKED_IN")
+        return Boolean(
+          statuses && statuses.size > 0 && !statuses.has("CHECKED_IN"),
         );
       }),
-    [guests, guestReservationStatuses]
+    [guests, guestReservationStatuses],
   );
 
   const tabGuests = useMemo(() => {
@@ -221,25 +234,17 @@ export default function GuestsPage() {
   const visibleReservationsByGuest = useMemo(() => {
     const result = new Map<number, ReservationSummary[]>();
 
-    const roomQuery = roomSearch.trim().toLowerCase();
+    const roomQuery = roomSearch.trim();
     const hasReservationFilters = Boolean(roomQuery || stayDateFilter);
 
     tabGuests.forEach((guest) => {
       let stays = guestReservations.get(guest.id) || [];
 
-      if (activeTab === "ACTIVE") {
-        stays = stays.filter((r) => r.status === "CHECKED_IN");
-      } else if (activeTab === "HISTORY") {
-        stays = stays.filter((r) => r.status === "CHECKED_OUT");
-      }
-
       if (hasReservationFilters) {
         stays = stays.filter((reservation) => {
           const matchesRoom =
             !roomQuery ||
-            String(reservation.room_number ?? reservation.room)
-              .toLowerCase()
-              .includes(roomQuery);
+            String(reservation.room_number ?? reservation.room) === roomQuery;
 
           const matchesStayDate =
             !stayDateFilter ||
@@ -254,13 +259,7 @@ export default function GuestsPage() {
     });
 
     return result;
-  }, [
-    tabGuests,
-    guestReservations,
-    activeTab,
-    roomSearch,
-    stayDateFilter,
-  ]);
+  }, [tabGuests, guestReservations, roomSearch, stayDateFilter]);
 
   function getVisibleReservations(guestId: number) {
     return visibleReservationsByGuest.get(guestId) || [];
@@ -269,21 +268,17 @@ export default function GuestsPage() {
   // Filter guest profiles by name and matching stays.
   const filteredGuests = useMemo(() => {
     const nameQuery = nameSearch.trim().toLowerCase();
-    const hasReservationFilters = Boolean(
-      roomSearch.trim() || stayDateFilter
-    );
+    const hasReservationFilters = Boolean(roomSearch.trim() || stayDateFilter);
 
     return tabGuests.filter((guest) => {
       const matchesName =
-        !nameQuery ||
-        getGuestName(guest).toLowerCase().includes(nameQuery);
+        !nameQuery || getGuestName(guest).toLowerCase().includes(nameQuery);
 
       if (!matchesName) return false;
 
       if (!hasReservationFilters) return true;
 
-      const matchingStays =
-        visibleReservationsByGuest.get(guest.id) || [];
+      const matchingStays = visibleReservationsByGuest.get(guest.id) || [];
 
       return matchingStays.length > 0;
     });
@@ -295,10 +290,7 @@ export default function GuestsPage() {
     stayDateFilter,
   ]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredGuests.length / PAGE_SIZE)
-  );
+  const totalPages = Math.max(1, Math.ceil(filteredGuests.length / PAGE_SIZE));
 
   const safePage = Math.min(currentPage, totalPages);
 
@@ -307,19 +299,17 @@ export default function GuestsPage() {
     return filteredGuests.slice(start, start + PAGE_SIZE);
   }, [filteredGuests, safePage]);
 
-  const guestsWithContact = guests.filter(
-    (guest) => Boolean(guest.phone?.trim() || guest.email?.trim())
+  const guestsWithContact = guests.filter((guest) =>
+    Boolean(guest.phone?.trim() || guest.email?.trim()),
   ).length;
 
   const nationalityCount = new Set(
     guests
       .map((guest) => guest.nationality?.trim().toLowerCase())
-      .filter(Boolean)
+      .filter(Boolean),
   ).size;
 
-  const hasFilters = Boolean(
-    nameSearch || roomSearch || stayDateFilter
-  );
+  const hasFilters = Boolean(nameSearch || roomSearch || stayDateFilter);
 
   function resetFilters() {
     setNameSearch("");
@@ -353,10 +343,7 @@ export default function GuestsPage() {
     setEditingGuest(null);
   }
 
-  function updateFilter(
-    setter: (value: string) => void,
-    value: string
-  ) {
+  function updateFilter(setter: (value: string) => void, value: string) {
     setter(value);
     setCurrentPage(1);
   }
@@ -364,7 +351,15 @@ export default function GuestsPage() {
   return (
     <main className="min-w-0 p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl space-y-6">
-
+        {successMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700"
+          >
+            {successMessage}
+          </div>
+        )}
         {/* Header */}
         <header className="flex flex-col gap-4 border-b border-gray-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -440,9 +435,7 @@ export default function GuestsPage() {
                 </div>
               </div>
 
-              <p className="mt-3 text-sm text-gray-500">
-                {item.detail}
-              </p>
+              <p className="mt-3 text-sm text-gray-500">{item.detail}</p>
             </article>
           ))}
         </section>
@@ -452,9 +445,21 @@ export default function GuestsPage() {
           <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
             <div className="flex flex-wrap gap-2 p-3">
               {[
-                { id: "ALL" as const, label: "All Guests", count: guests.length },
-                { id: "ACTIVE" as const, label: "Active", count: activeGuests.length },
-                { id: "HISTORY" as const, label: "History", count: historyGuests.length },
+                {
+                  id: "ALL" as const,
+                  label: "All Guests",
+                  count: guests.length,
+                },
+                {
+                  id: "ACTIVE" as const,
+                  label: "Active",
+                  count: activeGuests.length,
+                },
+                {
+                  id: "HISTORY" as const,
+                  label: "History",
+                  count: historyGuests.length,
+                },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -534,16 +539,22 @@ export default function GuestsPage() {
                       Room Number
                     </label>
 
-                    <input
+                    <select
                       id="guest-room-search"
-                      type="text"
                       value={roomSearch}
                       onChange={(event) =>
                         updateFilter(setRoomSearch, event.target.value)
                       }
-                      placeholder="Search room..."
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                    />
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                    >
+                      <option value="">All Rooms</option>
+
+                      {roomOptions.map((roomNumber) => (
+                        <option key={roomNumber} value={roomNumber}>
+                          Room {roomNumber}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Stay Date */}
@@ -599,9 +610,7 @@ export default function GuestsPage() {
             <div className="text-3xl text-gray-400">⌕</div>
 
             <h2 className="mt-3 text-lg font-semibold text-gray-900">
-              {guests.length === 0
-                ? "No guests found"
-                : "No matching guests"}
+              {guests.length === 0 ? "No guests found" : "No matching guests"}
             </h2>
 
             <p className="mt-2 text-sm text-gray-500">
@@ -664,9 +673,7 @@ export default function GuestsPage() {
                           </p>
                           <p className="mt-1 text-xs text-gray-500">
                             {guest.phone || "No phone number"}
-                            {guest.nationality
-                              ? ` · ${guest.nationality}`
-                              : ""}
+                            {guest.nationality ? ` · ${guest.nationality}` : ""}
                           </p>
                           <p className="mt-1 text-xs text-gray-400">
                             Guest #{guest.id}
@@ -677,7 +684,7 @@ export default function GuestsPage() {
                       <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                         <span className="rounded-lg bg-gray-100 px-3 py-2 text-xs font-medium text-gray-600">
                           {stays.length}{" "}
-                          {stays.length === 1 ? "stay" : "stays"}
+                          {stays.length === 1 ? "reservation" : "reservations"}
                         </span>
 
                         <button
@@ -757,13 +764,15 @@ export default function GuestsPage() {
                                   >
                                     <td className="whitespace-nowrap px-4 py-3 text-sm font-semibold text-gray-800">
                                       Room{" "}
-                                      {reservation.room_number ?? reservation.room ?? "—"}
+                                      {reservation.room_number ??
+                                        reservation.room ??
+                                        "—"}
                                     </td>
 
                                     <td className="whitespace-nowrap px-4 py-3">
                                       <span
                                         className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${getStatusStyle(
-                                          reservation.status
+                                          reservation.status,
                                         )}`}
                                       >
                                         {getStatusLabel(reservation.status)}
@@ -814,7 +823,9 @@ export default function GuestsPage() {
                           </div>
 
                           <div>
-                            <p className="text-xs text-gray-400">Profile added</p>
+                            <p className="text-xs text-gray-400">
+                              Profile added
+                            </p>
                             <p className="mt-1 text-sm text-gray-700">
                               {formatDate(guest.created_at)}
                             </p>
@@ -838,12 +849,12 @@ export default function GuestsPage() {
                   {"–"}
                   <span className="font-semibold text-gray-800">
                     {Math.min(safePage * PAGE_SIZE, filteredGuests.length)}
-                  </span>
-                  {" "}of{" "}
+                  </span>{" "}
+                  of{" "}
                   <span className="font-semibold text-gray-800">
                     {filteredGuests.length}
-                  </span>
-                  {" "}guests
+                  </span>{" "}
+                  guests
                 </p>
 
                 <div className="flex items-center gap-2">
@@ -867,9 +878,7 @@ export default function GuestsPage() {
                     type="button"
                     disabled={safePage === totalPages}
                     onClick={() => {
-                      setCurrentPage((page) =>
-                        Math.min(totalPages, page + 1)
-                      );
+                      setCurrentPage((page) => Math.min(totalPages, page + 1));
                       setExpandedGuests(new Set());
                     }}
                     className="rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
@@ -888,6 +897,12 @@ export default function GuestsPage() {
         <AddGuestForm
           guest={editingGuest ?? undefined}
           onSuccess={() => {
+            setSuccessMessage(
+              editingGuest
+                ? "Guest updated successfully."
+                : "Guest added successfully.",
+            );
+
             closeGuestForm();
             void loadGuests();
           }}

@@ -125,14 +125,11 @@ export default function TasksPage() {
   const [assignedTo, setAssignedTo] = useState("");
   const [dueDate, setDueDate] = useState("");
 
-  const [completingTaskId, setCompletingTaskId] = useState<number | null>(
-    null
-  );
+  const [completingTaskId, setCompletingTaskId] = useState<number | null>(null);
 
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
-
 
   const [activeTab, setActiveTab] = useState<TaskTab>("ACTIVE");
 
@@ -145,7 +142,8 @@ export default function TasksPage() {
 
   const loadTasks = useCallback(async () => {
     try {
-      setLoading(true);const data = await apiFetch("/tasks/");
+      setLoading(true);
+      const data = await apiFetch("/tasks/");
       setTasks(getList<Task>(data as Task[] | PaginatedResponse<Task>));
     } catch (err) {
       showGlobalError(getErrorMessage(err, "Failed to load tasks."));
@@ -156,7 +154,7 @@ export default function TasksPage() {
 
   const loadUsers = useCallback(async () => {
     try {
-      const data = await apiFetch("/users/");
+      const data = await apiFetch("/users/task-assignees/");
       setUsers(getList<User>(data as User[] | PaginatedResponse<User>));
     } catch (err) {
       showGlobalError(getErrorMessage(err, "Failed to load users."));
@@ -186,7 +184,7 @@ export default function TasksPage() {
 
       void loadTasks();
 
-      if (role === "MANAGER") {
+      if (role === "MANAGER" || role === "RECEPTION") {
         void loadUsers();
       }
     } catch {
@@ -252,7 +250,7 @@ export default function TasksPage() {
       });
 
       setTasks((previous) =>
-        previous.map((task) => (task.id === taskId ? updatedTask : task))
+        previous.map((task) => (task.id === taskId ? updatedTask : task)),
       );
     } catch (err) {
       showGlobalError(getErrorMessage(err, "Failed to complete task."));
@@ -260,7 +258,6 @@ export default function TasksPage() {
       setCompletingTaskId(null);
     }
   };
-
 
   const handleEditTask = async () => {
     if (!editingTask) return;
@@ -283,8 +280,8 @@ export default function TasksPage() {
 
       setTasks((previous) =>
         previous.map((task) =>
-          task.id === editingTask.id ? updatedTask : task
-        )
+          task.id === editingTask.id ? updatedTask : task,
+        ),
       );
 
       setEditingTask(null);
@@ -294,14 +291,15 @@ export default function TasksPage() {
     } finally {
       setSavingEdit(false);
     }
-  };const activeTasks = useMemo(
+  };
+  const activeTasks = useMemo(
     () => tasks.filter((task) => task.status !== "COMPLETED"),
-    [tasks]
+    [tasks],
   );
 
   const historyTasks = useMemo(
     () => tasks.filter((task) => task.status === "COMPLETED"),
-    [tasks]
+    [tasks],
   );
 
   const displayedTasks = useMemo(() => {
@@ -319,8 +317,7 @@ export default function TasksPage() {
         !priorityFilter || task.priority === priorityFilter;
 
       const matchesAssignedTo =
-        !assignedToFilter ||
-        String(task.assigned_to) === assignedToFilter;
+        !assignedToFilter || String(task.assigned_to) === assignedToFilter;
 
       const dateValue =
         activeTab === "ACTIVE" ? task.due_date : task.completed_at;
@@ -329,10 +326,7 @@ export default function TasksPage() {
         !dateFilter || Boolean(dateValue?.startsWith(dateFilter));
 
       return (
-        matchesSearch &&
-        matchesPriority &&
-        matchesAssignedTo &&
-        matchesDate
+        matchesSearch && matchesPriority && matchesAssignedTo && matchesDate
       );
     });
   }, [
@@ -346,7 +340,7 @@ export default function TasksPage() {
   ]);
 
   const hasFilters = Boolean(
-    search.trim() || priorityFilter || assignedToFilter || dateFilter
+    search.trim() || priorityFilter || assignedToFilter || dateFilter,
   );
 
   const clearFilters = () => {
@@ -390,9 +384,7 @@ export default function TasksPage() {
         {/* Header */}
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="mb-1 text-sm text-slate-500">
-              Hotel Operations
-            </p>
+            <p className="mb-1 text-sm text-slate-500">Hotel Operations</p>
 
             <h1 className="text-2xl font-bold text-slate-800 sm:text-3xl">
               Tasks
@@ -428,7 +420,8 @@ export default function TasksPage() {
             <span className="font-bold">!</span>
             <p>{error}</p>
           </div>
-        )}{/* Tabs */}
+        )}
+        {/* Tabs */}
         <div className="mb-6 flex gap-2 border-b border-slate-200">
           <button
             type="button"
@@ -523,7 +516,8 @@ export default function TasksPage() {
                   <select
                     value={priorityFilter}
                     onChange={(event) => setPriorityFilter(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100">
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  >
                     <option value="">All Priorities</option>
                     <option value="LOW">Low</option>
                     <option value="MEDIUM">Medium</option>
@@ -618,7 +612,8 @@ export default function TasksPage() {
                   : activeTab === "ACTIVE"
                     ? "No active tasks"
                     : "No task history"}
-              </h3><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
+              </h3>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
                 {hasFilters
                   ? "Try changing your search or clearing the selected filters."
                   : activeTab === "ACTIVE"
@@ -652,7 +647,7 @@ export default function TasksPage() {
 
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${getPriorityStyle(
-                            task.priority
+                            task.priority,
                           )}`}
                         >
                           {formatLabel(task.priority)}
@@ -660,7 +655,7 @@ export default function TasksPage() {
 
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${getStatusStyle(
-                            task.status
+                            task.status,
                           )}`}
                         >
                           {formatLabel(task.status)}
@@ -694,9 +689,7 @@ export default function TasksPage() {
                         </div>
                       ) : (
                         <div className="lg:text-right">
-                          <p className="text-xs text-slate-400">
-                            Completed
-                          </p>
+                          <p className="text-xs text-slate-400">Completed</p>
 
                           <p className="mt-1 text-sm font-medium text-slate-700">
                             {formatDateTime(task.completed_at)}
@@ -705,16 +698,19 @@ export default function TasksPage() {
                       )}
 
                       {activeTab === "ACTIVE" && (
-                        <div className="flex flex-wrap gap-2 lg:justify-end"><button
-                            type="button"
-                            onClick={() => void handleCompleteTask(task.id)}
-                            disabled={completingTaskId !== null}
-                            className="rounded-xl bg-green-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {completingTaskId === task.id
-                              ? "Completing..."
-                              : "Complete"}
-                          </button>
+                        <div className="flex flex-wrap gap-2 lg:justify-end">
+                          {currentUserRole !== "RECEPTION" && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCompleteTask(task.id)}
+                              disabled={completingTaskId !== null}
+                              className="rounded-xl bg-green-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {completingTaskId === task.id
+                                ? "Completing..."
+                                : "Complete"}
+                            </button>
+                          )}
 
                           {currentUserRole === "MANAGER" && (
                             <>
@@ -730,7 +726,6 @@ export default function TasksPage() {
                               >
                                 Edit
                               </button>
-
                             </>
                           )}
                         </div>
@@ -793,7 +788,8 @@ export default function TasksPage() {
                   className="mb-1.5 block text-sm font-medium text-slate-700"
                 >
                   Title <span className="text-red-500">*</span>
-                </label><input
+                </label>
+                <input
                   id="task-title"
                   type="text"
                   value={title}
@@ -887,7 +883,8 @@ export default function TasksPage() {
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 />
               </div>
-            </div><div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            </div>
+            <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
                 onClick={closeAddModal}

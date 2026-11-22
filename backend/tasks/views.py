@@ -39,12 +39,7 @@ class TaskPermission(BasePermission):
             return True
 
         if user.role == "RECEPTION":
-            return (
-                obj.created_by_id == user.id
-                and obj.review_id is not None
-                and obj.asset_id is not None
-                and obj.skill_id is not None
-            )
+            return obj.created_by_id == user.id
 
         return obj.assigned_to_id == user.id
 
@@ -67,10 +62,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         if user.role == "RECEPTION":
             return Task.objects.filter(
-                created_by=user,
-                review__isnull=False,
-                asset__isnull=False,
-                skill__isnull=False,
+                created_by=user
             ).order_by("-created_at", "-id")
 
         return Task.objects.filter(

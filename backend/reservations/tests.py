@@ -1101,6 +1101,65 @@ class ReservationAPITests(APITestCase):
             original_number,
         )
 
+        # بررسی ممنوعیت تغییر مهمان رزرو موجود با درخواست PATCH
+    def test_cannot_change_guest_of_existing_reservation_with_patch(self):
+        another_guest = self.create_guest(first_name="Reza")
+
+        original_guest_id = self.reservation.guest_id
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.patch(
+            self.detail_url,
+            {"guest": another_guest.id},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.guest_id,
+            original_guest_id,
+        )
+
+    # بررسی ممنوعیت تغییر مهمان رزرو موجود با درخواست PUT
+    def test_cannot_change_guest_of_existing_reservation_with_put(self):
+        another_guest = self.create_guest(first_name="Reza")
+
+        original_guest_id = self.reservation.guest_id
+
+        self.authenticate_as(self.reception)
+
+        response = self.client.put(
+            self.detail_url,
+            {
+                "guest": another_guest.id,
+                "room": self.room.id,
+                "check_in": str(self.today + timedelta(days=1)),
+                "check_out": str(self.today + timedelta(days=4)),
+                "number_of_guests": 2,
+                "notes": "Updated reservation",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.guest_id,
+            original_guest_id,
+        )
+
     # بررسی رد ویرایش رزرو در صورت ایجاد تداخل تاریخ با رزرو دیگر
     def test_update_to_overlapping_dates_is_rejected(self):
         another_guest = self.create_guest()

@@ -1,14 +1,7 @@
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
-
-interface Guest {
-  id: number;
-  first_name: string;
-  last_name: string;
-}
 
 interface Room {
   id: number;
@@ -22,6 +15,7 @@ interface Room {
 interface Reservation {
   id: number;
   guest: number;
+  guest_name: string;
   room: number;
   check_in: string;
   check_out: string;
@@ -80,7 +74,6 @@ export default function AddReservationForm({
   onCancel,
   reservation,
 }: AddReservationFormProps) {
-  const [guests, setGuests] = useState<Guest[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -95,17 +88,14 @@ export default function AddReservationForm({
   });
 
   const [selecting, setSelecting] = useState<"CHECK_IN" | "CHECK_OUT">(
-    "CHECK_IN"
+    "CHECK_IN",
   );
 
   const [form, setForm] = useState({
-    guest: reservation ? String(reservation.guest) : "",
     room: reservation ? String(reservation.room) : "",
     check_in: reservation?.check_in ?? "",
     check_out: reservation?.check_out ?? "",
-    number_of_guests: reservation
-      ? String(reservation.number_of_guests)
-      : "1",
+    number_of_guests: reservation ? String(reservation.number_of_guests) : "1",
     notes: reservation?.notes ?? "",
   });
 
@@ -124,16 +114,12 @@ export default function AddReservationForm({
       try {
         setLoadingData(true);
 
-        const [guestsData, roomsData] = await Promise.all([
-          apiFetch("/guests/"),
-          apiFetch("/rooms/"),
-        ]);
+        const roomsData = await apiFetch("/rooms/");
 
-        setGuests(guestsData.results ?? guestsData);
         setRooms(roomsData.results ?? roomsData);
       } catch (error) {
         console.error(error);
-        setError("Failed to load guests and rooms.");
+        setError("Failed to load rooms.");
       } finally {
         setLoadingData(false);
       }
@@ -145,7 +131,7 @@ export default function AddReservationForm({
   function handleChange(
     event: React.ChangeEvent<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-    >
+    >,
   ) {
     const { name, value } = event.target;
 
@@ -157,9 +143,7 @@ export default function AddReservationForm({
     setError("");
   }
 
-  function handleGuestChange(
-    event: React.ChangeEvent<HTMLInputElement>
-  ) {
+  function handleGuestChange(event: React.ChangeEvent<HTMLInputElement>) {
     const { name, value } = event.target;
 
     setGuestData((previous) => ({
@@ -177,9 +161,7 @@ export default function AddReservationForm({
       const date = parseDate(form.check_in);
 
       if (date) {
-        setCalendarMonth(
-          new Date(date.getFullYear(), date.getMonth(), 1)
-        );
+        setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
       }
     }
   }
@@ -222,11 +204,7 @@ export default function AddReservationForm({
   function changeMonth(amount: number) {
     setCalendarMonth(
       (previous) =>
-        new Date(
-          previous.getFullYear(),
-          previous.getMonth() + amount,
-          1
-        )
+        new Date(previous.getFullYear(), previous.getMonth() + amount, 1),
     );
   }
 
@@ -241,9 +219,7 @@ export default function AddReservationForm({
     const startOffset = firstDay.getDay();
 
     for (let i = 0; i < startOffset; i++) {
-      days.push(
-        new Date(year, month, i - startOffset + 1)
-      );
+      days.push(new Date(year, month, i - startOffset + 1));
     }
 
     for (let day = 1; day <= lastDay.getDate(); day++) {
@@ -251,12 +227,9 @@ export default function AddReservationForm({
     }
 
     while (days.length % 7 !== 0) {
-      const nextDay =
-        days.length - (startOffset + lastDay.getDate()) + 1;
+      const nextDay = days.length - (startOffset + lastDay.getDate()) + 1;
 
-      days.push(
-        new Date(year, month + 1, nextDay)
-      );
+      days.push(new Date(year, month + 1, nextDay));
     }
 
     return days;
@@ -264,85 +237,66 @@ export default function AddReservationForm({
 
   const today = formatDate(new Date());
 
-  const selectedGuest = guests.find(
-    (guest) => String(guest.id) === form.guest
-  );
+  const selectedRoom = rooms.find((room) => String(room.id) === form.room);
 
-  const selectedRoom = rooms.find(
-    (room) => String(room.id) === form.room
-  );
+  function validateStep(step: number) {
+    setError("");
 
-
-function validateStep(step: number) {
-  setError("");
-
-  if (step === 1) {
-    if (reservation) {
-      if (!form.guest) {
-        setError("Please select a guest.");
-        return false;
-      }
-    } else {
+    if (step === 1 && !reservation) {
       if (
         !guestData.first_name.trim() ||
         !guestData.last_name.trim() ||
         !guestData.phone.trim()
       ) {
         setError(
-          "Please enter the guest's first name, last name, and phone number."
+          "Please enter the guest's first name, last name, and phone number.",
         );
         return false;
       }
     }
+
+    if (step === 2) {
+      if (!form.room) {
+        setError("Please select a room.");
+        return false;
+      }
+
+      if (!form.check_in || !form.check_out) {
+        setError("Please select both check-in and check-out dates.");
+        return false;
+      }
+
+      if (form.check_out <= form.check_in) {
+        setError("Check-out date must be after check-in date.");
+        return false;
+      }
+
+      const numberOfGuests = Number(form.number_of_guests);
+
+      if (
+        !form.number_of_guests ||
+        !Number.isInteger(numberOfGuests) ||
+        numberOfGuests < 1
+      ) {
+        setError("Number of guests must be a whole number of at least 1.");
+        return false;
+      }
+
+      if (selectedRoom && numberOfGuests > selectedRoom.capacity) {
+        setError(
+          `This room can accommodate a maximum of ${selectedRoom.capacity} guests. Please reduce the number of guests.`,
+        );
+        return false;
+      }
+    }
+
+    return true;
   }
-
-  if (step === 2) {
-    if (!form.room) {
-      setError("Please select a room.");
-      return false;
-    }
-
-    if (!form.check_in || !form.check_out) {
-      setError(
-        "Please select both check-in and check-out dates."
-      );
-      return false;
-    }
-
-    if (form.check_out <= form.check_in) {
-      setError(
-        "Check-out date must be after check-in date."
-      );
-      return false;
-    }
-
-    const numberOfGuests = Number(form.number_of_guests);
-
-    if (
-      !form.number_of_guests ||
-      !Number.isInteger(numberOfGuests) ||
-      numberOfGuests < 1
-    ) {
-      setError("Number of guests must be a whole number of at least 1.");
-      return false;
-    }
-
-    if (
-      selectedRoom &&
-      numberOfGuests > selectedRoom.capacity
-    ) {
-      setError(
-        `This room can accommodate a maximum of ${selectedRoom.capacity} guests. Please reduce the number of guests.`
-      );
-      return false;
-    }
-  }
-
-  return true;
-}
 
   function goToNextStep() {
-    if (!validateStep(currentStep)) return;
+    if (!validateStep(currentStep)) {
+      return;
+    }
 
     setCurrentStep((previous) => Math.min(previous + 1, 3));
     setError("");
@@ -355,88 +309,79 @@ function validateStep(step: number) {
     setShowCalendar(false);
   }
 
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
 
-async function handleSubmit(event: React.FormEvent) {
-  event.preventDefault();
+    // Prevent reservation submission before the final step.
+    if (currentStep !== 3) {
+      return;
+    }
 
-  // Prevent reservation submission before the final step.
-  if (currentStep !== 3) {
-    return;
+    if (!validateStep(1) || !validateStep(2)) {
+      setCurrentStep(
+        !reservation &&
+          (!guestData.first_name.trim() ||
+            !guestData.last_name.trim() ||
+            !guestData.phone.trim())
+          ? 1
+          : 2,
+      );
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError("");
+
+      const commonPayload = {
+        room: Number(form.room),
+        check_in: form.check_in,
+        check_out: form.check_out,
+        number_of_guests: Number(form.number_of_guests),
+        notes: form.notes,
+      };
+
+      const payload = reservation
+        ? commonPayload
+        : {
+            ...commonPayload,
+            guest_data: {
+              first_name: guestData.first_name.trim(),
+              last_name: guestData.last_name.trim(),
+              phone: guestData.phone.trim(),
+              email: guestData.email.trim(),
+              national_id: guestData.national_id.trim(),
+              nationality: guestData.nationality.trim(),
+              notes: guestData.notes.trim(),
+            },
+          };
+
+      await apiFetch(
+        reservation ? `/reservations/${reservation.id}/` : "/reservations/",
+        {
+          method: reservation ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        },
+      );
+
+      onSuccess();
+    } catch (error) {
+      console.error("Reservation submission failed:", error);
+
+      const fallbackMessage = reservation
+        ? "Failed to update reservation. Please check the selected dates and room availability."
+        : "Failed to create reservation. Please check the guest information, selected dates, and room availability.";
+
+      const errorMessage =
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : fallbackMessage;
+
+      setError(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   }
-
-  if (!validateStep(1) || !validateStep(2)) {
-    setCurrentStep(
-      !reservation &&
-        (
-          !guestData.first_name.trim() ||
-          !guestData.last_name.trim() ||
-          !guestData.phone.trim()
-        )
-        ? 1
-        : 2
-    );
-    return;
-  }
-
-  try {
-    setLoading(true);
-    setError("");
-
-    const commonPayload = {
-      room: Number(form.room),
-      check_in: form.check_in,
-      check_out: form.check_out,
-      number_of_guests: Number(form.number_of_guests),
-      notes: form.notes,
-    };
-
-    const payload = reservation
-      ? {
-          ...commonPayload,
-          guest: Number(form.guest),
-        }
-      : {
-          ...commonPayload,
-          guest_data: {
-            first_name: guestData.first_name.trim(),
-            last_name: guestData.last_name.trim(),
-            phone: guestData.phone.trim(),
-            email: guestData.email.trim(),
-            national_id: guestData.national_id.trim(),
-            nationality: guestData.nationality.trim(),
-            notes: guestData.notes.trim(),
-          },
-        };
-
-    await apiFetch(
-      reservation
-        ? `/reservations/${reservation.id}/`
-        : "/reservations/",
-      {
-        method: reservation ? "PATCH" : "POST",
-        body: JSON.stringify(payload),
-      }
-    );
-
-    onSuccess();
-  } catch (error) {
-    console.error("Reservation submission failed:", error);
-
-    const fallbackMessage = reservation
-      ? "Failed to update reservation. Please check the selected dates and room availability."
-      : "Failed to create reservation. Please check the guest information, selected dates, and room availability.";
-
-    const errorMessage =
-      error instanceof Error && error.message.trim()
-        ? error.message
-        : fallbackMessage;
-
-    setError(errorMessage);
-  } finally {
-    setLoading(false);
-  }
-}
-
 
   const steps = [
     { number: 1, label: "Guest Information" },
@@ -470,9 +415,7 @@ async function handleSubmit(event: React.FormEvent) {
       </div>
 
       {loadingData ? (
-        <p className="text-sm text-slate-500">
-          Loading guests and rooms...
-        </p>
+        <p className="text-sm text-slate-500">Loading rooms...</p>
       ) : (
         <form onSubmit={handleSubmit}>
           {/* Step Indicator */}
@@ -551,7 +494,7 @@ async function handleSubmit(event: React.FormEvent) {
 
                 <p className="mt-1 text-sm text-slate-500">
                   {reservation
-                    ? "Select the guest for this reservation."
+                    ? "Guest information is read-only and cannot be changed."
                     : "Enter the guest's details. Existing guests will be matched automatically."}
                 </p>
               </div>
@@ -562,21 +505,9 @@ async function handleSubmit(event: React.FormEvent) {
                     Guest
                   </label>
 
-                  <select
-                    name="guest"
-                    value={form.guest}
-                    onChange={handleChange}
-                    required
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
-                  >
-                    <option value="">Select guest</option>
-
-                    {guests.map((guest) => (
-                      <option key={guest.id} value={guest.id}>
-                        {guest.first_name} {guest.last_name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+                    {reservation.guest_name || "—"}
+                  </div>
                 </div>
               ) : (
                 <>
@@ -681,9 +612,9 @@ async function handleSubmit(event: React.FormEvent) {
                   </div>
 
                   <div className="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700">
-                    If this guest already exists, the system will connect
-                    the reservation to the existing guest record instead
-                    of creating a duplicate.
+                    If this guest already exists, the system will connect the
+                    reservation to the existing guest record instead of creating
+                    a duplicate.
                   </div>
 
                   <div>
@@ -751,9 +682,7 @@ async function handleSubmit(event: React.FormEvent) {
                       >
                         Room {room.number} — {room.room_type ?? ""} —{" "}
                         {room.price_per_night} / night
-                        {room.status !== "AVAILABLE"
-                          ? ` (${room.status})`
-                          : ""}
+                        {room.status !== "AVAILABLE" ? ` (${room.status})` : ""}
                       </option>
                     ))}
                   </select>
@@ -898,8 +827,7 @@ async function handleSubmit(event: React.FormEvent) {
                               type="button"
                               disabled={disabled}
                               onClick={() => selectDate(value)}
-                              className={
-                                `h-9 rounded-lg text-sm transition
+                              className={`h-9 rounded-lg text-sm transition
                                 ${
                                   !isCurrentMonth
                                     ? "text-slate-200"
@@ -913,11 +841,8 @@ async function handleSubmit(event: React.FormEvent) {
                                     : ""
                                 }
                                 ${
-                                  inRange
-                                    ? "bg-slate-100 text-slate-800"
-                                    : ""
-                                }`
-                              }
+                                  inRange ? "bg-slate-100 text-slate-800" : ""
+                                }`}
                             >
                               {day.getDate()}
                             </button>
@@ -977,24 +902,24 @@ async function handleSubmit(event: React.FormEvent) {
                     Guest Information
                   </h4>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCurrentStep(1);
-                      setError("");
-                    }}
-                    className="text-xs font-semibold text-slate-600 hover:text-slate-900"
-                  >
-                    Edit
-                  </button>
+                  {!reservation && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentStep(1);
+                        setError("");
+                      }}
+                      className="text-xs font-semibold text-slate-600 hover:text-slate-900"
+                    >
+                      Edit
+                    </button>
+                  )}
                 </div>
 
                 {reservation ? (
                   <div>
                     <p className="font-medium text-slate-800">
-                      {selectedGuest
-                        ? `${selectedGuest.first_name} ${selectedGuest.last_name}`
-                        : "No guest selected"}
+                      {reservation.guest_name || "—"}
                     </p>
                   </div>
                 ) : (
@@ -1067,9 +992,7 @@ async function handleSubmit(event: React.FormEvent) {
                   </div>
 
                   <div>
-                    <p className="text-xs text-slate-400">
-                      Number of Guests
-                    </p>
+                    <p className="text-xs text-slate-400">Number of Guests</p>
                     <p className="mt-1 font-medium text-slate-800">
                       {form.number_of_guests}
                     </p>
@@ -1090,18 +1013,14 @@ async function handleSubmit(event: React.FormEvent) {
                   </div>
 
                   <div>
-                    <p className="text-xs text-slate-400">
-                      Price per Night
-                    </p>
+                    <p className="text-xs text-slate-400">Price per Night</p>
                     <p className="mt-1 font-medium text-slate-800">
                       {selectedRoom?.price_per_night ?? "—"}
                     </p>
                   </div>
 
                   <div>
-                    <p className="text-xs text-slate-400">
-                      Reservation Notes
-                    </p>
+                    <p className="text-xs text-slate-400">Reservation Notes</p>
                     <p className="mt-1 whitespace-pre-wrap text-slate-700">
                       {form.notes || "—"}
                     </p>
@@ -1111,8 +1030,8 @@ async function handleSubmit(event: React.FormEvent) {
 
               {!reservation && (
                 <div className="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700">
-                  The system will check whether this guest already exists
-                  before creating a new guest profile.
+                  The system will check whether this guest already exists before
+                  creating a new guest profile.
                 </div>
               )}
             </div>
@@ -1146,7 +1065,10 @@ async function handleSubmit(event: React.FormEvent) {
               {currentStep < 3 ? (
                 <button
                   type="button"
-                  onClick={goToNextStep}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    goToNextStep();
+                  }}
                   className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
                 >
                   Next →

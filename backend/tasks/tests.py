@@ -244,8 +244,8 @@ class TaskAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 4)
 
-    # بررسی محدود بودن فهرست پذیرش به وظایف مرتبط با Review، Asset و Skill
-    def test_reception_sees_only_valid_review_tasks(self):
+    # بررسی امکان مشاهده تمام وظایف ایجادشده توسط پذیرش، مستقل از نوع ارتباط آن‌ها
+    def test_reception_sees_all_created_tasks(self):
         from guests.models import Guest
         from reviews.models import Review
         from rooms.models import Room
@@ -301,8 +301,10 @@ class TaskAPITests(TestCase):
 
         task_ids = {item["id"] for item in response.data}
 
-        self.assertEqual(task_ids, {valid_task.id})
-        self.assertNotIn(self.reception_task.id, task_ids)
+        self.assertEqual(
+            task_ids,
+            {self.reception_task.id, valid_task.id},
+        )
 
     # بررسی جلوگیری از تغییر وضعیت و تکمیل وظیفه قابل مشاهده توسط پذیرش
     def test_reception_cannot_update_or_complete_visible_task(self):
@@ -777,7 +779,7 @@ class TaskAPITests(TestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_404_NOT_FOUND,
+            status.HTTP_403_FORBIDDEN,
         )
 
         task.refresh_from_db()
@@ -800,7 +802,7 @@ class TaskAPITests(TestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_404_NOT_FOUND,
+            status.HTTP_403_FORBIDDEN,
         )
 
         task.refresh_from_db()
@@ -1312,6 +1314,27 @@ class TaskAPITests(TestCase):
         )
         self.assertIsNone(self.housekeeping_task.completed_at)
 
+        # بررسی مشاهده وظیفه ایجادشده توسط پذیرش بدون ارتباط با Review، Asset یا Skill
+    def test_reception_sees_created_task_without_related_objects(self):
+        task = Task.objects.create(
+            title="Independent reception task",
+            created_by=self.reception,
+            assigned_to=self.housekeeping,
+        )
+
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        task_ids = {item["id"] for item in response.data}
+
+        self.assertIn(task.id, task_ids)
+
+        # وظایف ایجادشده توسط سایر کاربران نباید برای پذیرش نمایش داده شوند.
+        self.assertNotIn(self.manager_task.id, task_ids)
+        self.assertNotIn(self.housekeeping_task.id, task_ids)
 
 class TaskCompletionConcurrencyTests(TransactionTestCase):
 

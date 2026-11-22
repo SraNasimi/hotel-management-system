@@ -27,20 +27,20 @@ export default function AddGuestForm({
   guest,
 }: AddGuestFormProps) {
   const [form, setForm] = useState({
-  first_name: guest?.first_name || "",
-  last_name: guest?.last_name || "",
-  phone: guest?.phone || "",
-  email: guest?.email || "",
-  national_id: guest?.national_id || "",
-  nationality: guest?.nationality || "",
-  notes: guest?.notes || "",
-});
+    first_name: guest?.first_name || "",
+    last_name: guest?.last_name || "",
+    phone: guest?.phone || "",
+    email: guest?.email || "",
+    national_id: guest?.national_id || "",
+    nationality: guest?.nationality || "",
+    notes: guest?.notes || "",
+  });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   function handleChange(
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) {
     setForm({
       ...form,
@@ -52,7 +52,7 @@ export default function AddGuestForm({
     e.preventDefault();
     setError("");
 
-    if (!form.first_name  ||!form.last_name || !form.phone) {
+    if (!form.first_name || !form.last_name || !form.phone) {
       setError("First name, last name, and phone are required.");
       return;
     }
@@ -60,13 +60,10 @@ export default function AddGuestForm({
     try {
       setLoading(true);
 
-      await apiFetch(
-    guest ? `/guests/${guest.id}/` : "/guests/",
-  {
-    method: guest ? "PATCH" : "POST",
-    body: JSON.stringify(form),
-  }
-);
+      await apiFetch(guest ? `/guests/${guest.id}/` : "/guests/", {
+        method: guest ? "PATCH" : "POST",
+        body: JSON.stringify(form),
+      });
 
       onSuccess();
     } catch (error) {
@@ -86,7 +83,9 @@ export default function AddGuestForm({
           </h2>
 
           <p className="text-sm text-slate-500 mt-1">
-            Add a new guest to the hotel system.
+            {guest
+              ? "Update guest information."
+              : "Add a new guest to the hotel system."}
           </p>
         </div>
 
@@ -151,7 +150,8 @@ export default function AddGuestForm({
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 National ID
-              </label><input
+              </label>
+              <input
                 type="text"
                 name="national_id"
                 value={form.national_id}

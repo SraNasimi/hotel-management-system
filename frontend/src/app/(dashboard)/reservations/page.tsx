@@ -17,7 +17,6 @@ interface Reservation {
   total_amount: string;
   status: string;
   notes: string;
-  created_at: string;
 }
 
 interface ReservationResponse {
@@ -92,6 +91,7 @@ export default function ReservationsPage() {
   const { showGlobalError } = useGlobalError();
 
   const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [successMessage, setSuccessMessage] = useState("");
   const [loading, setLoading] = useState(true);
 
   const [showAddForm, setShowAddForm] = useState(false);
@@ -113,7 +113,7 @@ export default function ReservationsPage() {
   const [roomFilter, setRoomFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [dateFilterType, setDateFilterType] = useState<
-    "CHECK_IN" | "CHECK_OUT" | "CREATED"
+    "CHECK_IN" | "CHECK_OUT"
   >("CHECK_IN");
 
   // اعمال فیلتر تاریخ رزرو هنگام ورود از داشبورد
@@ -122,7 +122,6 @@ export default function ReservationsPage() {
 
     const checkIn = params.get("check_in");
     const checkOut = params.get("check_out");
-    const createdAt = params.get("created_at");
 
     if (checkIn) {
       setDateFilter(checkIn);
@@ -131,10 +130,6 @@ export default function ReservationsPage() {
     } else if (checkOut) {
       setDateFilter(checkOut);
       setDateFilterType("CHECK_OUT");
-      setShowFilters(true);
-    } else if (createdAt) {
-      setDateFilter(createdAt);
-      setDateFilterType("CREATED");
       setShowFilters(true);
     }
   }, []);
@@ -170,17 +165,20 @@ export default function ReservationsPage() {
       action: string,
       endpoint: string,
       fallbackMessage: string,
+      successText: string,
     ) => {
       const key = `${id}-${action}`;
 
       try {
         setActionLoading(key);
+        setSuccessMessage("");
 
         await apiFetch(endpoint, {
           method: "POST",
         });
 
         await loadReservations();
+        setSuccessMessage(successText);
       } catch (error) {
         console.error(error);
         showGlobalError(
@@ -201,6 +199,7 @@ export default function ReservationsPage() {
       "check-in",
       `/reservations/${id}/check-in/`,
       "Failed to check in guest.",
+      "Guest checked in successfully.",
     );
   }
 
@@ -210,6 +209,7 @@ export default function ReservationsPage() {
       "confirm",
       `/reservations/${id}/confirm/`,
       "Failed to confirm reservation.",
+      "Reservation confirmed successfully.",
     );
   }
 
@@ -219,12 +219,14 @@ export default function ReservationsPage() {
       "check-out",
       `/reservations/${id}/check-out/`,
       "Failed to check out guest.",
+      "Guest checked out successfully.",
     );
   }
 
   async function handleCancelReservation(id: number) {
     try {
       setCancelling(true);
+      setSuccessMessage("");
 
       await apiFetch(`/reservations/${id}/cancel/`, {
         method: "POST",
@@ -234,6 +236,7 @@ export default function ReservationsPage() {
       setReservationToCancel(null);
 
       await loadReservations();
+      setSuccessMessage("Reservation cancelled successfully.");
     } catch (error) {
       console.error(error);
 
@@ -300,17 +303,12 @@ export default function ReservationsPage() {
       const matchesRoom =
         !roomFilter || String(reservation.room) === roomFilter;
 
-      const createdDate = reservation.created_at
-        ? reservation.created_at.split("T")[0]
-        : "";
-
       const matchesDate =
         !dateFilter ||
         (dateFilterType === "CHECK_IN" &&
           reservation.check_in === dateFilter) ||
         (dateFilterType === "CHECK_OUT" &&
-          reservation.check_out === dateFilter) ||
-        (dateFilterType === "CREATED" && createdDate === dateFilter);
+          reservation.check_out === dateFilter);
 
       return matchesGuest && matchesRoom && matchesDate;
     });
@@ -380,6 +378,24 @@ export default function ReservationsPage() {
   return (
     <main className="min-h-full bg-slate-50/50 p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl">
+        {successMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+          >
+            <p>{successMessage}</p>
+
+            <button
+              type="button"
+              onClick={() => setSuccessMessage("")}
+              aria-label="Dismiss success message"
+              className="font-semibold text-emerald-700 hover:text-emerald-900"
+            >
+              ×
+            </button>
+          </div>
+        )}
         {/* Header */}
         <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -452,6 +468,12 @@ export default function ReservationsPage() {
                 <AddReservationForm
                   reservation={reservationToEdit ?? undefined}
                   onSuccess={() => {
+                    setSuccessMessage(
+                      reservationToEdit
+                        ? "Reservation updated successfully."
+                        : "Reservation created successfully.",
+                    );
+
                     closeReservationForm();
                     void loadReservations();
                   }}
@@ -679,17 +701,13 @@ export default function ReservationsPage() {
                     value={dateFilterType}
                     onChange={(event) =>
                       setDateFilterType(
-                        event.target.value as
-                          | "CHECK_IN"
-                          | "CHECK_OUT"
-                          | "CREATED",
+                        event.target.value as "CHECK_IN" | "CHECK_OUT",
                       )
                     }
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                   >
                     <option value="CHECK_IN">Check-in Date</option>
                     <option value="CHECK_OUT">Check-out Date</option>
-                    <option value="CREATED">Created Date</option>
                   </select>
                 </div>
 
@@ -845,9 +863,11 @@ export default function ReservationsPage() {
                       Status
                     </th>
 
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Actions
-                    </th>
+                    {activeTab === "ACTIVE" && (
+                      <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Actions
+                      </th>
+                    )}
                   </tr>
                 </thead>
 
@@ -936,8 +956,8 @@ export default function ReservationsPage() {
                         </td>
 
                         {/* Actions */}
-                        <td className="px-5 py-4">
-                          {activeTab === "ACTIVE" ? (
+                        {activeTab === "ACTIVE" && (
+                          <td className="px-5 py-4">
                             <div className="flex flex-wrap items-center gap-2">
                               {reservation.status === "PENDING" && (
                                 <>
@@ -1028,12 +1048,8 @@ export default function ReservationsPage() {
                                 </button>
                               )}
                             </div>
-                          ) : (
-                            <span className="text-xs text-slate-400">
-                              No actions
-                            </span>
-                          )}
-                        </td>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
