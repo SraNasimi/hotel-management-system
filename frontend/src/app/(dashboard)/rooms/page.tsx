@@ -105,6 +105,12 @@ export default function RoomsPage() {
     ).sort();
   }, [rooms]);
 
+  const roomNumberOptions = useMemo(() => {
+    return Array.from(
+      new Set(rooms.map((room) => room.number).filter(Boolean)),
+    ).sort((a, b) => Number(a) - Number(b));
+  }, [rooms]);
+
   const filteredRooms = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
 
@@ -173,21 +179,25 @@ export default function RoomsPage() {
           {showFilters && (
             <div className="border-t border-slate-100 px-5 py-5">
               <div className="grid gap-4 md:grid-cols-3">
-                {/* Search */}
+                {/* Room Number */}
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">
                     Room Number
                   </label>
 
-                  <input
-                    type="text"
+                  <select
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search room..."
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
-                  />
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                  >
+                    <option value="">All rooms</option>
+                    {roomNumberOptions.map((number) => (
+                      <option key={number} value={number}>
+                        {number}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-
                 {/* Status */}
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">

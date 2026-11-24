@@ -104,6 +104,8 @@ class ValidationError extends Error {
   }
 }
 
+const inputClass =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100";
 // ==================== Component ====================
 
 export default function InventoryPage() {
@@ -147,11 +149,20 @@ export default function InventoryPage() {
   const [foodCategory, setFoodCategory] = useState("");
   const [foodStockStatus, setFoodStockStatus] = useState("");
   const [foodExpiryStatus, setFoodExpiryStatus] = useState("");
+  const [inventoryTab, setInventoryTab] = useState<"ACTIVE" | "HISTORY">(
+    "ACTIVE",
+  );
+  const [foodTab, setFoodTab] = useState<"ACTIVE" | "HISTORY">("ACTIVE");
 
   // ==================== User and tasks ====================
 
   const [userRole, setUserRole] = useState("");
   const [generalTasks, setGeneralTasks] = useState<GeneralTask[]>([]);
+  const [taskSearch, setTaskSearch] = useState("");
+  const [taskPriorityFilter, setTaskPriorityFilter] = useState("");
+  const [taskStatusFilter, setTaskStatusFilter] = useState("");
+  const [taskTab, setTaskTab] = useState<"ACTIVE" | "HISTORY">("ACTIVE");
+  const [taskFiltersOpen, setTaskFiltersOpen] = useState(false);
 
   // ==================== General inventory form ====================
 
@@ -334,6 +345,31 @@ export default function InventoryPage() {
       setTasksLoading(false);
     }
   }, [userRole, showError]);
+
+  const filteredGeneralTasks = generalTasks.filter((task) => {
+    const matchesTab =
+      taskTab === "ACTIVE"
+        ? task.status === "PENDING" || task.status === "IN_PROGRESS"
+        : task.status === "COMPLETED" || task.status === "CANCELLED";
+
+    const searchTerm = taskSearch.trim().toLowerCase();
+
+    const matchesSearch =
+      !searchTerm ||
+      [
+        task.title,
+        task.description,
+        task.room_number ?? "",
+        task.assigned_to_name ?? "",
+      ].some((value) => value.toLowerCase().includes(searchTerm));
+
+    const matchesPriority =
+      !taskPriorityFilter || task.priority === taskPriorityFilter;
+
+    const matchesStatus = !taskStatusFilter || task.status === taskStatusFilter;
+
+    return matchesTab && matchesSearch && matchesPriority && matchesStatus;
+  });
 
   const handleStartTask = async (id: number) => {
     try {
@@ -535,9 +571,9 @@ export default function InventoryPage() {
     return inventoryItems.filter((item) => {
       const matchesSearch =
         !search ||
-        item.name.toLowerCase().includes(search) ||
-        item.category.toLowerCase().includes(search) ||
-        item.description?.toLowerCase().includes(search);
+        [item.name, item.category, item.description ?? ""].some((value) =>
+          value.toLowerCase().includes(search),
+        );
 
       const matchesCategory =
         !inventoryCategory || item.category === inventoryCategory;
@@ -549,10 +585,19 @@ export default function InventoryPage() {
 
       const matchesStatus = !inventoryStatus || status === inventoryStatus;
 
-      return matchesSearch && matchesCategory && matchesStatus;
-    });
-  }, [inventoryItems, inventorySearch, inventoryCategory, inventoryStatus]);
+      const quantity = Number(item.quantity);
+      const matchesTab =
+        inventoryTab === "ACTIVE" ? quantity > 0 : quantity <= 0;
 
+      return matchesSearch && matchesCategory && matchesStatus && matchesTab;
+    });
+  }, [
+    inventoryItems,
+    inventorySearch,
+    inventoryCategory,
+    inventoryStatus,
+    inventoryTab,
+  ]);
   // ==================== Filtered food stock ====================
 
   const filteredFoodStocks = useMemo(() => {
@@ -561,15 +606,15 @@ export default function InventoryPage() {
     return foodStocks.filter((stock) => {
       const matchesSearch =
         !search ||
-        stock.food_name.toLowerCase().includes(search) ||
-        stock.food_category.toLowerCase().includes(search) ||
-        stock.description?.toLowerCase().includes(search);
+        [stock.food_name, stock.food_category, stock.description ?? ""].some(
+          (value) => value.toLowerCase().includes(search),
+        );
 
       const matchesCategory =
         !foodCategory || stock.food_category === foodCategory;
 
       const stockStatus = getStockStatus(
-        getFoodTotalQuantity(stock.item),
+        Number(stock.quantity),
         Number(stock.minimum_quantity),
       );
 
@@ -581,15 +626,30 @@ export default function InventoryPage() {
       const matchesExpiryStatus =
         !foodExpiryStatus || expiryStatus === foodExpiryStatus;
 
+      const quantity = Number(stock.quantity);
+      const isExpired = expiryStatus === "EXPIRED";
+
+      const matchesTab =
+        foodTab === "ACTIVE"
+          ? quantity > 0 && !isExpired
+          : quantity <= 0 || isExpired;
+
       return (
         matchesSearch &&
         matchesCategory &&
         matchesStockStatus &&
-        matchesExpiryStatus
+        matchesExpiryStatus &&
+        matchesTab
       );
     });
-  }, [foodStocks, foodSearch, foodCategory, foodStockStatus, foodExpiryStatus]);
-
+  }, [
+    foodStocks,
+    foodSearch,
+    foodCategory,
+    foodStockStatus,
+    foodExpiryStatus,
+    foodTab,
+  ]);
   // ==================== Summary values ====================
 
   const totalInventoryItems = inventoryItems.length;
@@ -797,6 +857,10 @@ export default function InventoryPage() {
     setSuccessMessage("");
 
     if (!stockMovementItem) return;
+    if (!stockMovementQuantity.trim()) {
+      setErrorMessage("Please enter a quantity greater than zero.");
+      return;
+    }
 
     try {
       const quantity = parsePositiveNumber(stockMovementQuantity, "Quantity");
@@ -890,6 +954,13 @@ export default function InventoryPage() {
     const isEditing = Boolean(editingFoodStock);
 
     try {
+      if (!foodForm.item.trim()) {
+        throw new ValidationError("Please select a food item.");
+      }
+
+      if (!isEditing && !foodForm.quantity.trim()) {
+        throw new ValidationError("Please enter a quantity greater than zero.");
+      }
       const item = parsePositiveNumber(foodForm.item, "Food item");
 
       if (!foodForm.expiration_date.trim()) {
@@ -1007,6 +1078,10 @@ export default function InventoryPage() {
     setSuccessMessage("");
 
     if (!foodMovementItem) return;
+    if (!foodMovementQuantity.trim()) {
+      setErrorMessage("Please enter a quantity greater than zero.");
+      return;
+    }
 
     try {
       const quantity = parsePositiveNumber(foodMovementQuantity, "Quantity");
@@ -1331,8 +1406,9 @@ export default function InventoryPage() {
         {/* ==================== Inventory Tasks ==================== */}
 
         {isInventoryStaff && (
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <>
+            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              {" "}
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
                   My Inventory Tasks
@@ -1342,7 +1418,6 @@ export default function InventoryPage() {
                   Tasks assigned to the inventory team.
                 </p>
               </div>
-
               <button
                 type="button"
                 onClick={() => void loadTasks()}
@@ -1353,121 +1428,290 @@ export default function InventoryPage() {
               </button>
             </div>
 
-            {tasksLoading && generalTasks.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                Loading tasks...
+            {/* Active / History Tabs */}
+            <div className="mb-6 border-b border-slate-200">
+              <div
+                className="flex gap-6"
+                role="tablist"
+                aria-label="Inventory task categories"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={taskTab === "ACTIVE"}
+                  onClick={() => setTaskTab("ACTIVE")}
+                  className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
+                    taskTab === "ACTIVE"
+                      ? "border-slate-900 text-slate-900"
+                      : "border-transparent text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Active
+                  <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+                    {
+                      generalTasks.filter(
+                        (task) =>
+                          task.status === "PENDING" ||
+                          task.status === "IN_PROGRESS",
+                      ).length
+                    }
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={taskTab === "HISTORY"}
+                  onClick={() => setTaskTab("HISTORY")}
+                  className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
+                    taskTab === "HISTORY"
+                      ? "border-slate-900 text-slate-900"
+                      : "border-transparent text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  History
+                  <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+                    {
+                      generalTasks.filter(
+                        (task) =>
+                          task.status === "COMPLETED" ||
+                          task.status === "CANCELLED",
+                      ).length
+                    }
+                  </span>
+                </button>
               </div>
-            ) : generalTasks.length === 0 ? (
-              <div className="p-8 text-center">
-                <p className="font-medium text-slate-700">
-                  No inventory tasks found.
-                </p>
+            </div>
 
-                <p className="mt-1 text-sm text-slate-500">
-                  Assigned tasks will appear here.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[850px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-5 py-4 font-semibold">Task</th>
+            {/* Search & Filter */}
+            <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <button
+                type="button"
+                onClick={() => setTaskFiltersOpen((previous) => !previous)}
+                aria-expanded={taskFiltersOpen}
+                className="flex w-full items-center justify-between px-5 py-4 text-left"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-slate-700">
+                    🔍 Search & Filter
+                  </span>
 
-                      <th className="px-5 py-4 font-semibold">Priority</th>
+                  {(taskSearch || taskStatusFilter || taskPriorityFilter) && (
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                      Active
+                    </span>
+                  )}
+                </div>
 
-                      <th className="px-5 py-4 font-semibold">Status</th>
+                <span className="text-sm text-slate-400">
+                  {taskFiltersOpen ? "⌃" : "⌄"}
+                </span>
+              </button>
 
-                      <th className="px-5 py-4 font-semibold">Assigned To</th>
-
-                      <th className="px-5 py-4 text-right font-semibold">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-
-                  <tbody className="divide-y divide-slate-100">
-                    {generalTasks.map((task) => (
-                      <tr
-                        key={task.id}
-                        className="transition hover:bg-slate-50"
+              {taskFiltersOpen && (
+                <div className="border-t border-slate-100 px-5 py-5">
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div>
+                      <label
+                        htmlFor="inventory-task-search"
+                        className="mb-1.5 block text-xs font-medium text-slate-600"
                       >
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-slate-900">
-                            {task.title}
-                          </p>
+                        Search
+                      </label>
+                      <input
+                        id="inventory-task-search"
+                        type="search"
+                        value={taskSearch}
+                        onChange={(event) => setTaskSearch(event.target.value)}
+                        placeholder="Search tasks..."
+                        className={inputClass}
+                      />
+                    </div>
 
-                          {task.description && (
-                            <p className="mt-1 max-w-sm whitespace-normal text-xs text-slate-500">
-                              {task.description}
-                            </p>
-                          )}
+                    <div>
+                      <label
+                        htmlFor="inventory-task-status"
+                        className="mb-1.5 block text-xs font-medium text-slate-600"
+                      >
+                        Status
+                      </label>
+                      <select
+                        id="inventory-task-status"
+                        value={taskStatusFilter}
+                        onChange={(event) =>
+                          setTaskStatusFilter(event.target.value)
+                        }
+                        className={inputClass}
+                      >
+                        <option value="">All Statuses</option>
+                        <option value="PENDING">Pending</option>
+                        <option value="IN_PROGRESS">In Progress</option>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="CANCELLED">Cancelled</option>
+                      </select>
+                    </div>
 
-                          {task.room_number && (
-                            <p className="mt-1 text-xs text-slate-400">
-                              Room: {task.room_number}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-5 py-4">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getTaskPriorityClass(
-                              task.priority,
-                            )}`}
-                          >
-                            {task.priority.replaceAll("_", " ")}
-                          </span>
-                        </td>
+                    <div>
+                      <label
+                        htmlFor="inventory-task-priority"
+                        className="mb-1.5 block text-xs font-medium text-slate-600"
+                      >
+                        Priority
+                      </label>
+                      <select
+                        id="inventory-task-priority"
+                        value={taskPriorityFilter}
+                        onChange={(event) =>
+                          setTaskPriorityFilter(event.target.value)
+                        }
+                        className={inputClass}
+                      >
+                        <option value="">All Priorities</option>
+                        <option value="LOW">Low</option>
+                        <option value="MEDIUM">Medium</option>
+                        <option value="HIGH">High</option>
+                        <option value="URGENT">Urgent</option>
+                      </select>
+                    </div>
+                  </div>
 
-                        <td className="px-5 py-4">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getTaskStatusClass(
-                              task.status,
-                            )}`}
-                          >
-                            {getTaskStatusLabel(task.status)}
-                          </span>
-                        </td>
+                  {(taskSearch || taskStatusFilter || taskPriorityFilter) && (
+                    <div className="mt-4 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTaskSearch("");
+                          setTaskStatusFilter("");
+                          setTaskPriorityFilter("");
+                        }}
+                        className="inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium transition border border-slate-200 text-slate-600 hover:bg-slate-50"
+                      >
+                        Clear Filters
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              {tasksLoading && generalTasks.length === 0 ? (
+                <div className="p-8 text-center text-sm text-slate-500">
+                  Loading tasks...
+                </div>
+              ) : filteredGeneralTasks.length === 0 ? (
+                <div className="p-8 text-center">
+                  <p className="font-medium text-slate-700">
+                    No inventory tasks found.
+                  </p>
 
-                        <td className="px-5 py-4 text-slate-600">
-                          {task.assigned_to_name || "Unassigned"}
-                        </td>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Assigned tasks will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[850px] text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-5 py-4 font-semibold">Task</th>
 
-                        <td className="px-5 py-4">
-                          <div className="flex justify-end gap-2">
-                            {task.status === "PENDING" && (
-                              <button
-                                type="button"
-                                onClick={() => void handleStartTask(task.id)}
-                                className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                              >
-                                Start
-                              </button>
-                            )}
+                        <th className="px-5 py-4 font-semibold">Priority</th>
 
-                            {task.status === "IN_PROGRESS" && (
-                              <button
-                                type="button"
-                                onClick={() => void handleCompleteTask(task.id)}
-                                className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
-                              >
-                                Complete
-                              </button>
-                            )}
-                          </div>
-                        </td>
+                        <th className="px-5 py-4 font-semibold">Status</th>
+
+                        <th className="px-5 py-4 font-semibold">Assigned To</th>
+
+                        <th className="px-5 py-4 text-right font-semibold">
+                          Actions
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredGeneralTasks.map((task) => (
+                        <tr
+                          key={task.id}
+                          className="transition hover:bg-slate-50"
+                        >
+                          <td className="px-5 py-4">
+                            <p className="font-semibold text-slate-900">
+                              {task.title}
+                            </p>
+
+                            {task.description && (
+                              <p className="mt-1 max-w-sm whitespace-normal text-xs text-slate-500">
+                                {task.description}
+                              </p>
+                            )}
+
+                            {task.room_number && (
+                              <p className="mt-1 text-xs text-slate-400">
+                                Room: {task.room_number}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getTaskPriorityClass(
+                                task.priority,
+                              )}`}
+                            >
+                              {task.priority.replaceAll("_", " ")}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getTaskStatusClass(
+                                task.status,
+                              )}`}
+                            >
+                              {getTaskStatusLabel(task.status)}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-600">
+                            {task.assigned_to_name || "Unassigned"}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <div className="flex justify-end gap-2">
+                              {task.status === "PENDING" && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleStartTask(task.id)}
+                                  className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                                >
+                                  Start
+                                </button>
+                              )}
+
+                              {task.status === "IN_PROGRESS" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCompleteTask(task.id)
+                                  }
+                                  className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                >
+                                  Complete
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </>
         )}
 
         {/* ==================== General Inventory ==================== */}
 
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <>
           {/* Header */}
           <div className="flex flex-col gap-4 border-b border-slate-200 p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
@@ -1480,27 +1724,7 @@ export default function InventoryPage() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="search"
-                value={inventorySearch}
-                onChange={(event) => setInventorySearch(event.target.value)}
-                placeholder="Search inventory..."
-                className="min-w-[180px] rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              />
-
-              <button
-                type="button"
-                onClick={() => setInventoryFiltersOpen((previous) => !previous)}
-                className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                  inventoryFiltersOpen || inventoryCategory || inventoryStatus
-                    ? "border-blue-300 bg-blue-50 text-blue-700"
-                    : "border-slate-300 text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {inventoryFiltersOpen ? "Hide Filters" : "Filters"}
-              </button>
-
+            <div className="flex items-center">
               <button
                 type="button"
                 onClick={() => void loadInventory()}
@@ -1510,221 +1734,324 @@ export default function InventoryPage() {
               </button>
             </div>
           </div>
-
-          {/* Filters */}
-          {inventoryFiltersOpen && (
-            <div className="grid grid-cols-1 gap-4 border-b border-slate-200 bg-slate-50 p-5 sm:grid-cols-2 lg:grid-cols-3">
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Category
-                </label>
-
-                <select
-                  value={inventoryCategory}
-                  onChange={(event) => setInventoryCategory(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                >
-                  <option value="">All categories</option>
-
-                  {inventoryCategories.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Stock Status
-                </label>
-
-                <select
-                  value={inventoryStatus}
-                  onChange={(event) => setInventoryStatus(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                >
-                  <option value="">All statuses</option>
-                  <option value="IN_STOCK">In Stock</option>
-                  <option value="LOW_STOCK">Low Stock</option>
-                  <option value="OUT_OF_STOCK">Out of Stock</option>
-                </select>
-              </div>
-              <div className="flex items-end">
-                <button
-                  type="button"
-                  onClick={resetInventoryFilters}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-                >
-                  Reset Filters
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Result count */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-            <p className="text-sm text-slate-500">
-              Showing{" "}
-              <span className="font-semibold text-slate-700">
-                {filteredInventoryItems.length}
-              </span>{" "}
-              of {inventoryItems.length} items
-            </p>
-
-            {(inventorySearch || inventoryCategory || inventoryStatus) && (
+          {/* Inventory Tabs */}
+          <div className="mb-6 border-b border-slate-200">
+            <div
+              className="flex gap-6"
+              role="tablist"
+              aria-label="Inventory status"
+            >
               <button
                 type="button"
-                onClick={resetInventoryFilters}
-                className="text-xs font-semibold text-blue-600 hover:text-blue-800"
+                role="tab"
+                id="inventory-active-tab"
+                aria-selected={inventoryTab === "ACTIVE"}
+                aria-controls="inventory-tab-panel"
+                onClick={() => setInventoryTab("ACTIVE")}
+                className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
+                  inventoryTab === "ACTIVE"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
               >
-                Clear filters
+                Active
+                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+                  {
+                    inventoryItems.filter((item) => Number(item.quantity) > 0)
+                      .length
+                  }
+                </span>
               </button>
-            )}
+
+              <button
+                type="button"
+                role="tab"
+                id="inventory-history-tab"
+                aria-selected={inventoryTab === "HISTORY"}
+                aria-controls="inventory-tab-panel"
+                onClick={() => setInventoryTab("HISTORY")}
+                className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
+                  inventoryTab === "HISTORY"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                History
+                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+                  {
+                    inventoryItems.filter((item) => Number(item.quantity) <= 0)
+                      .length
+                  }
+                </span>
+              </button>
+            </div>
           </div>
 
-          {/* Inventory table */}
-          {filteredInventoryItems.length === 0 ? (
-            <div className="p-10 text-center">
-              <p className="font-semibold text-slate-700">
-                No inventory items found.
-              </p>
+          {/* Search & Filter */}
+          <section className="mx-5 my-5 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <button
+              type="button"
+              onClick={() => setInventoryFiltersOpen((previous) => !previous)}
+              aria-expanded={inventoryFiltersOpen}
+              className="flex w-full items-center justify-between px-5 py-4 text-left"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-slate-700">
+                  🔍 Search & Filter
+                </span>
 
-              <p className="mt-1 text-sm text-slate-500">
-                Try changing your search or filters.
-              </p>
+                {(inventorySearch || inventoryCategory || inventoryStatus) && (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                    Active
+                  </span>
+                )}
+              </div>
 
-              {isManager && (
-                <button
-                  type="button"
-                  onClick={openAddInventoryForm}
-                  className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
-                >
-                  Add Inventory Item
-                </button>
-              )}
+              <span className="text-sm text-slate-400">
+                {inventoryFiltersOpen ? "⌃" : "⌄"}
+              </span>
+            </button>
+
+            {inventoryFiltersOpen && (
+              <div className="border-t border-slate-100 px-5 py-5">
+                <div className="grid gap-4 md:grid-cols-3">
+                  <div>
+                    <label
+                      htmlFor="inventory-search"
+                      className="mb-1.5 block text-xs font-medium text-slate-600"
+                    >
+                      Search
+                    </label>
+                    <input
+                      id="inventory-search"
+                      type="search"
+                      value={inventorySearch}
+                      onChange={(event) =>
+                        setInventorySearch(event.target.value)
+                      }
+                      placeholder="Search inventory..."
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="inventory-category"
+                      className="mb-1.5 block text-xs font-medium text-slate-600"
+                    >
+                      Category
+                    </label>
+                    <select
+                      id="inventory-category"
+                      value={inventoryCategory}
+                      onChange={(event) =>
+                        setInventoryCategory(event.target.value)
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">All categories</option>
+                      {inventoryCategories.map((category) => (
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="inventory-status"
+                      className="mb-1.5 block text-xs font-medium text-slate-600"
+                    >
+                      Stock Status
+                    </label>
+                    <select
+                      id="inventory-status"
+                      value={inventoryStatus}
+                      onChange={(event) =>
+                        setInventoryStatus(event.target.value)
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">All statuses</option>
+                      <option value="IN_STOCK">In Stock</option>
+                      <option value="LOW_STOCK">Low Stock</option>
+                      <option value="OUT_OF_STOCK">Out of Stock</option>
+                    </select>
+                  </div>
+                </div>
+
+                {(inventorySearch || inventoryCategory || inventoryStatus) && (
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={resetInventoryFilters}
+                      className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                    >
+                      Clear Filters
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            {/* Result count */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
+              <p className="text-sm text-slate-500">
+                Showing{" "}
+                <span className="font-semibold text-slate-700">
+                  {filteredInventoryItems.length}
+                </span>{" "}
+                of {inventoryItems.length} items
+              </p>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1050px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-5 py-4 font-semibold">Item</th>
-                    <th className="px-5 py-4 font-semibold">Category</th>
-                    <th className="px-5 py-4 font-semibold">Quantity</th>
-                    <th className="px-5 py-4 font-semibold">Minimum</th>
-                    <th className="px-5 py-4 font-semibold">Unit Price</th>
-                    <th className="px-5 py-4 font-semibold">Status</th>
-                    <th className="px-5 py-4 text-right font-semibold">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
 
-                <tbody className="divide-y divide-slate-100">
-                  {filteredInventoryItems.map((item) => {
-                    const status = getStockStatus(
-                      Number(item.quantity),
-                      Number(item.minimum_quantity),
-                    );
+            {/* Inventory table */}
+            {filteredInventoryItems.length === 0 ? (
+              <div className="p-10 text-center">
+                <p className="font-semibold text-slate-700">
+                  No inventory items found.
+                </p>
 
-                    return (
-                      <tr
-                        key={item.id}
-                        className="transition hover:bg-slate-50"
-                      >
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-slate-900">
-                            {item.name}
-                          </p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Try changing your search or filters.
+                </p>
 
-                          {item.description && (
-                            <p className="mt-1 max-w-xs whitespace-normal text-xs text-slate-500">
-                              {item.description}
+                {isManager && (
+                  <button
+                    type="button"
+                    onClick={openAddInventoryForm}
+                    className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+                  >
+                    Add Inventory Item
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1050px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-5 py-4 font-semibold">Item</th>
+                      <th className="px-5 py-4 font-semibold">Category</th>
+                      <th className="px-5 py-4 font-semibold">Quantity</th>
+                      <th className="px-5 py-4 font-semibold">Minimum</th>
+                      <th className="px-5 py-4 font-semibold">Unit Price</th>
+                      <th className="px-5 py-4 font-semibold">Status</th>
+                      <th className="px-5 py-4 text-right font-semibold">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredInventoryItems.map((item) => {
+                      const status = getStockStatus(
+                        Number(item.quantity),
+                        Number(item.minimum_quantity),
+                      );
+
+                      return (
+                        <tr
+                          key={item.id}
+                          className="transition hover:bg-slate-50"
+                        >
+                          <td className="px-5 py-4">
+                            <p className="font-semibold text-slate-900">
+                              {item.name}
                             </p>
-                          )}
-                        </td>
 
-                        <td className="px-5 py-4 text-slate-600">
-                          {item.category || "—"}
-                        </td>
-                        <td className="px-5 py-4">
-                          <span
-                            className={`font-semibold ${
-                              status === "OUT_OF_STOCK"
-                                ? "text-red-600"
-                                : status === "LOW_STOCK"
-                                  ? "text-yellow-700"
-                                  : "text-slate-900"
-                            }`}
-                          >
-                            {item.quantity}
-                          </span>{" "}
-                          <span className="text-xs text-slate-500">
-                            {item.unit}
-                          </span>
-                        </td>
-
-                        <td className="px-5 py-4 text-slate-600">
-                          {item.minimum_quantity} {item.unit}
-                        </td>
-
-                        <td className="px-5 py-4 text-slate-600">
-                          {formatCurrency(item.unit_price)}
-                        </td>
-
-                        <td className="px-5 py-4">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStockStatusClass(
-                              status,
-                            )}`}
-                          >
-                            {getStockStatusLabel(status)}
-                          </span>
-                        </td>
-
-                        <td className="px-5 py-4">
-                          <div className="flex flex-wrap justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openStockMovement(item, "IN")}
-                              className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                            >
-                              Stock
-                            </button>
-
-                            {isManager && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => openEditInventoryForm(item)}
-                                  className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                                >
-                                  Edit
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => setInventoryItemToDelete(item)}
-                                  className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
-                                >
-                                  Delete
-                                </button>
-                              </>
+                            {item.description && (
+                              <p className="mt-1 max-w-xs whitespace-normal text-xs text-slate-500">
+                                {item.description}
+                              </p>
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-600">
+                            {item.category || "—"}
+                          </td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`font-semibold ${
+                                status === "OUT_OF_STOCK"
+                                  ? "text-red-600"
+                                  : status === "LOW_STOCK"
+                                    ? "text-yellow-700"
+                                    : "text-slate-900"
+                              }`}
+                            >
+                              {item.quantity}
+                            </span>{" "}
+                            <span className="text-xs text-slate-500">
+                              {item.unit}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-600">
+                            {item.minimum_quantity} {item.unit}
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-600">
+                            {formatCurrency(item.unit_price)}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStockStatusClass(
+                                status,
+                              )}`}
+                            >
+                              {getStockStatusLabel(status)}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <div className="flex flex-wrap justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openStockMovement(item, "IN")}
+                                className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                              >
+                                Stock
+                              </button>
+
+                              {isManager && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditInventoryForm(item)}
+                                    className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                                  >
+                                    Edit
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setInventoryItemToDelete(item)
+                                    }
+                                    className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                                  >
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
         {/* ==================== Food Inventory ==================== */}
 
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <>
           <div className="flex flex-col gap-4 border-b border-slate-200 p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="text-lg font-bold text-slate-900">
@@ -1737,29 +2064,6 @@ export default function InventoryPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="search"
-                value={foodSearch}
-                onChange={(event) => setFoodSearch(event.target.value)}
-                placeholder="Search food..."
-                className="min-w-[180px] rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-              />
-
-              <button
-                type="button"
-                onClick={() => setFoodFiltersOpen((previous) => !previous)}
-                className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                  foodFiltersOpen ||
-                  foodCategory ||
-                  foodStockStatus ||
-                  foodExpiryStatus
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                    : "border-slate-300 text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {foodFiltersOpen ? "Hide Filters" : "Filters"}
-              </button>
-
               <button
                 type="button"
                 onClick={() => {
@@ -1772,249 +2076,351 @@ export default function InventoryPage() {
             </div>
           </div>
 
-          {/* Food filters */}
-
-          {foodFiltersOpen && (
-            <div className="grid grid-cols-1 gap-4 border-b border-slate-200 bg-slate-50 p-5 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Category
-                </label>
-
-                <select
-                  value={foodCategory}
-                  onChange={(event) => setFoodCategory(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
-                >
-                  <option value="">All categories</option>
-
-                  {foodCategories.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Stock Status
-                </label>
-
-                <select
-                  value={foodStockStatus}
-                  onChange={(event) => setFoodStockStatus(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
-                >
-                  <option value="">All statuses</option>
-                  <option value="IN_STOCK">In Stock</option>
-                  <option value="LOW_STOCK">Low Stock</option>
-                  <option value="OUT_OF_STOCK">Out of Stock</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Expiration Status
-                </label>
-
-                <select
-                  value={foodExpiryStatus}
-                  onChange={(event) => setFoodExpiryStatus(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
-                >
-                  <option value="">All expiration statuses</option>
-                  <option value="VALID">Valid</option>
-                  <option value="EXPIRING_SOON">Expiring Soon</option>
-                  <option value="EXPIRED">Expired</option>
-                </select>
-              </div>
-
-              <div className="flex items-end">
-                <button
-                  type="button"
-                  onClick={resetFoodFilters}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-                >
-                  Reset Filters
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Food inventory count */}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-            <p className="text-sm text-slate-500">
-              Showing{" "}
-              <span className="font-semibold text-slate-700">
-                {filteredFoodStocks.length}
-              </span>{" "}
-              of {foodStocks.length} food stock records
-            </p>
-
-            {(foodSearch ||
-              foodCategory ||
-              foodStockStatus ||
-              foodExpiryStatus) && (
+          {/* Food Inventory Tabs */}
+          <div className="mb-6 border-b border-slate-200">
+            <div
+              className="flex gap-6"
+              role="tablist"
+              aria-label="Food inventory status"
+            >
               <button
                 type="button"
-                onClick={resetFoodFilters}
-                className="text-xs font-semibold text-emerald-600 hover:text-emerald-800"
+                role="tab"
+                id="food-inventory-active-tab"
+                aria-selected={foodTab === "ACTIVE"}
+                aria-controls="food-inventory-tab-panel"
+                onClick={() => setFoodTab("ACTIVE")}
+                className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
+                  foodTab === "ACTIVE"
+                    ? "border-emerald-600 text-emerald-700"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
               >
-                Clear filters
+                Active
+                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+                  {
+                    foodStocks.filter(
+                      (stock) =>
+                        Number(stock.quantity) > 0 &&
+                        getExpiryStatus(stock.expiration_date) !== "EXPIRED",
+                    ).length
+                  }
+                </span>
               </button>
-            )}
+
+              <button
+                type="button"
+                role="tab"
+                id="food-inventory-history-tab"
+                aria-selected={foodTab === "HISTORY"}
+                aria-controls="food-inventory-tab-panel"
+                onClick={() => setFoodTab("HISTORY")}
+                className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
+                  foodTab === "HISTORY"
+                    ? "border-emerald-600 text-emerald-700"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                History
+                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+                  {
+                    foodStocks.filter(
+                      (stock) =>
+                        Number(stock.quantity) <= 0 ||
+                        getExpiryStatus(stock.expiration_date) === "EXPIRED",
+                    ).length
+                  }
+                </span>
+              </button>
+            </div>
           </div>
 
-          {/* Food inventory table */}
+          {/* Food Search & Filter */}
+          <section className="mx-5 my-5 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <button
+              type="button"
+              onClick={() => setFoodFiltersOpen((previous) => !previous)}
+              aria-expanded={foodFiltersOpen}
+              className="flex w-full items-center justify-between px-5 py-4 text-left"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-slate-700">
+                  🔍 Search & Filter
+                </span>
+                {(foodSearch ||
+                  foodCategory ||
+                  foodStockStatus ||
+                  foodExpiryStatus) && (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                    Active
+                  </span>
+                )}
+              </div>
+              <span className="text-sm text-slate-400">
+                {foodFiltersOpen ? "⌃" : "⌄"}
+              </span>
+            </button>
 
-          {filteredFoodStocks.length === 0 ? (
-            <div className="p-10 text-center">
-              <p className="font-semibold text-slate-700">
-                No food stock records found.
+            {foodFiltersOpen && (
+              <div className="border-t border-slate-100 px-5 py-5">
+                <div className="grid gap-4 md:grid-cols-4">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Search
+                    </label>
+                    <input
+                      type="search"
+                      value={foodSearch}
+                      onChange={(event) => setFoodSearch(event.target.value)}
+                      placeholder="Search food..."
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Category
+                    </label>
+                    <select
+                      value={foodCategory}
+                      onChange={(event) => setFoodCategory(event.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="">All categories</option>
+                      {foodCategories.map((category) => (
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Stock Status
+                    </label>
+                    <select
+                      value={foodStockStatus}
+                      onChange={(event) =>
+                        setFoodStockStatus(event.target.value)
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">All statuses</option>
+                      <option value="IN_STOCK">In Stock</option>
+                      <option value="LOW_STOCK">Low Stock</option>
+                      <option value="OUT_OF_STOCK">Out of Stock</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                      Expiration Status
+                    </label>
+                    <select
+                      value={foodExpiryStatus}
+                      onChange={(event) =>
+                        setFoodExpiryStatus(event.target.value)
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">All expiration statuses</option>
+                      <option value="VALID">Valid</option>
+                      <option value="EXPIRING_SOON">Expiring Soon</option>
+                      <option value="EXPIRED">Expired</option>
+                    </select>
+                  </div>
+                </div>
+
+                {(foodSearch ||
+                  foodCategory ||
+                  foodStockStatus ||
+                  foodExpiryStatus) && (
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={resetFoodFilters}
+                      className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                    >
+                      Clear Filters
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            {/* Food inventory count */}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
+              <p className="text-sm text-slate-500">
+                Showing{" "}
+                <span className="font-semibold text-slate-700">
+                  {filteredFoodStocks.length}
+                </span>{" "}
+                of {foodStocks.length} food stock records
               </p>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Try changing your search or filters.
-              </p>
-
-              <button
-                type="button"
-                onClick={openAddFoodForm}
-                className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
-              >
-                Add Food Stock
-              </button>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1150px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-5 py-4 font-semibold">Food</th>
 
-                    <th className="px-5 py-4 font-semibold">Category</th>
+            {/* Food inventory table */}
 
-                    <th className="px-5 py-4 font-semibold">Batch Quantity</th>
+            {filteredFoodStocks.length === 0 ? (
+              <div className="p-10 text-center">
+                <p className="font-semibold text-slate-700">
+                  No food stock records found.
+                </p>
 
-                    <th className="px-5 py-4 font-semibold">Total Quantity</th>
+                <p className="mt-1 text-sm text-slate-500">
+                  Try changing your search or filters.
+                </p>
 
-                    <th className="px-5 py-4 font-semibold">Expiration Date</th>
+                <button
+                  type="button"
+                  onClick={openAddFoodForm}
+                  className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                >
+                  Add Food Stock
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-5 py-4 font-semibold">Food</th>
 
-                    <th className="px-5 py-4 font-semibold">Stock Status</th>
+                      <th className="px-5 py-4 font-semibold">Category</th>
 
-                    <th className="px-5 py-4 font-semibold">Expiry Status</th>
-                    <th className="px-5 py-4 text-right font-semibold">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
+                      <th className="px-5 py-4 font-semibold">
+                        Batch Quantity
+                      </th>
 
-                <tbody className="divide-y divide-slate-100">
-                  {filteredFoodStocks.map((stock) => {
-                    const totalQuantity = getFoodTotalQuantity(stock.item);
+                      <th className="px-5 py-4 font-semibold">
+                        Total Quantity
+                      </th>
 
-                    const stockStatus = getStockStatus(
-                      totalQuantity,
-                      Number(stock.minimum_quantity),
-                    );
+                      <th className="px-5 py-4 font-semibold">
+                        Expiration Date
+                      </th>
 
-                    const expiryStatus = getExpiryStatus(stock.expiration_date);
+                      <th className="px-5 py-4 font-semibold">Stock Status</th>
 
-                    return (
-                      <tr
-                        key={stock.id}
-                        className="transition hover:bg-slate-50"
-                      >
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-slate-900">
-                            {stock.food_name}
-                          </p>
+                      <th className="px-5 py-4 font-semibold">Expiry Status</th>
+                      <th className="px-5 py-4 text-right font-semibold">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
 
-                          {stock.description && (
-                            <p className="mt-1 max-w-xs whitespace-normal text-xs text-slate-500">
-                              {stock.description}
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredFoodStocks.map((stock) => {
+                      const stockStatus = getStockStatus(
+                        Number(stock.quantity),
+                        Number(stock.minimum_quantity),
+                      );
+
+                      const expiryStatus = getExpiryStatus(
+                        stock.expiration_date,
+                      );
+
+                      return (
+                        <tr
+                          key={stock.id}
+                          className="transition hover:bg-slate-50"
+                        >
+                          <td className="px-5 py-4">
+                            <p className="font-semibold text-slate-900">
+                              {stock.food_name}
                             </p>
-                          )}
-                        </td>
 
-                        <td className="px-5 py-4 text-slate-600">
-                          {stock.food_category || "—"}
-                        </td>
+                            {stock.description && (
+                              <p className="mt-1 max-w-xs whitespace-normal text-xs text-slate-500">
+                                {stock.description}
+                              </p>
+                            )}
+                          </td>
 
-                        <td className="px-5 py-4 font-medium text-slate-800">
-                          {stock.quantity} {stock.food_unit}
-                        </td>
+                          <td className="px-5 py-4 text-slate-600">
+                            {stock.food_category || "—"}
+                          </td>
 
-                        <td className="px-5 py-4 font-semibold text-slate-900">
-                          {totalQuantity} {stock.food_unit}
-                        </td>
+                          <td className="px-5 py-4 font-medium text-slate-800">
+                            {stock.quantity} {stock.food_unit}
+                          </td>
 
-                        <td className="px-5 py-4 text-slate-600">
-                          {formatDate(stock.expiration_date)}
-                        </td>
+                          <td className="px-5 py-4 font-semibold text-slate-900">
+                            {stock.quantity} {stock.food_unit}
+                          </td>
 
-                        <td className="px-5 py-4">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStockStatusClass(
-                              stockStatus,
-                            )}`}
-                          >
-                            {getStockStatusLabel(stockStatus)}
-                          </span>
-                        </td>
+                          <td className="px-5 py-4 text-slate-600">
+                            {formatDate(stock.expiration_date)}
+                          </td>
 
-                        <td className="px-5 py-4">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getExpiryStatusClass(
-                              expiryStatus,
-                            )}`}
-                          >
-                            {getExpiryStatusLabel(expiryStatus)}
-                          </span>
-                        </td>
-
-                        <td className="px-5 py-4">
-                          <div className="flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => openFoodMovement(stock, "IN")}
-                              className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStockStatusClass(
+                                stockStatus,
+                              )}`}
                             >
-                              Stock
-                            </button>
+                              {getStockStatusLabel(stockStatus)}
+                            </span>
+                          </td>
 
-                            {isManager && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => openEditFoodForm(stock)}
-                                  className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                                >
-                                  Edit
-                                </button>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getExpiryStatusClass(
+                                expiryStatus,
+                              )}`}
+                            >
+                              {getExpiryStatusLabel(expiryStatus)}
+                            </span>
+                          </td>
 
-                                {!stock.has_movements && (
+                          <td className="px-5 py-4">
+                            <div className="flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => openFoodMovement(stock, "IN")}
+                                className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                              >
+                                Stock
+                              </button>
+
+                              {isManager && (
+                                <>
                                   <button
                                     type="button"
-                                    onClick={() => setFoodStockToDelete(stock)}
-                                    className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                                    onClick={() => openEditFoodForm(stock)}
+                                    className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                                   >
-                                    Delete
+                                    Edit
                                   </button>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+
+                                  {!stock.has_movements && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setFoodStockToDelete(stock)
+                                      }
+                                      className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
         {/* ==================== General Inventory Form ==================== */}
         {showInventoryForm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
@@ -2274,7 +2680,6 @@ export default function InventoryPage() {
                   </label>
 
                   <select
-                    required
                     value={foodForm.item}
                     onChange={(event) =>
                       setFoodForm((previous) => ({
@@ -2315,9 +2720,7 @@ export default function InventoryPage() {
                     </label>
 
                     <input
-                      required={!editingFoodStock}
                       type="number"
-                      min="0.01"
                       step="any"
                       value={foodForm.quantity}
                       readOnly={Boolean(editingFoodStock)}
@@ -2348,7 +2751,6 @@ export default function InventoryPage() {
                     </label>
 
                     <input
-                      required
                       type="date"
                       value={foodForm.expiration_date}
                       onChange={(event) =>
@@ -2479,9 +2881,7 @@ export default function InventoryPage() {
                   </label>
 
                   <input
-                    required
                     type="number"
-                    min="0.01"
                     step="any"
                     value={stockMovementQuantity}
                     onChange={(event) =>
@@ -2610,9 +3010,7 @@ export default function InventoryPage() {
                   </label>
 
                   <input
-                    required
                     type="number"
-                    min="0.01"
                     step="any"
                     value={foodMovementQuantity}
                     onChange={(event) =>
