@@ -12,6 +12,16 @@ from .models import (
 
 
 class AssetSerializer(serializers.ModelSerializer):
+    can_delete = serializers.SerializerMethodField()
+
+    def get_can_delete(self, obj):
+        if obj.status != Asset.Status.RETIRED:
+            return False
+
+        return not (
+            obj.preventive_maintenance_plans.exists()
+            or obj.preventive_maintenance_records.exists()
+        )
     room_number = serializers.SerializerMethodField()
 
     def get_room_number(self, obj):
@@ -31,6 +41,7 @@ class AssetSerializer(serializers.ModelSerializer):
             "maintenance_skill",
             "location",
             "status",
+            "can_delete",
             "purchase_date",
             "purchase_price",
             "description",

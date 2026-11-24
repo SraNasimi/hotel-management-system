@@ -322,6 +322,37 @@ class AssetAPITests(TestCase):
         response = self.client.get(self.assets_url)
         self.assertEqual(response.status_code, 200)
 
+    # بررسی وضعیت قابلیت حذف دارایی در خروجی API
+    def test_asset_list_includes_can_delete_field(self):
+        self.client.force_authenticate(self.manager)
+
+        # دارایی فعال نباید قابل حذف باشد.
+        response = self.client.get(self.assets_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data[0]["can_delete"])
+
+        # دارایی بازنشسته بدون سوابق نگهداری باید قابل حذف باشد.
+        self.asset.status = Asset.Status.RETIRED
+        self.asset.save(update_fields=["status"])
+
+        response = self.client.get(self.assets_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data[0]["can_delete"])
+
+        # وجود برنامه نگهداری باید قابلیت حذف را غیرفعال کند.
+        PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Monthly maintenance",
+            interval_days=30,
+            next_due_date=timezone.localdate() + timedelta(days=30),
+        )
+
+        response = self.client.get(self.assets_url)
+
+        self.assertFalse(response.data[0]["can_delete"])
+
     # بررسی امکان ساخت دارایی توسط مدیر
     def test_manager_can_create_asset(self):
         self.client.force_authenticate(self.manager)
@@ -514,7 +545,53 @@ class AssetAPITests(TestCase):
         self.assertIsNone(history.asset)
         self.assertEqual(history.asset_code_snapshot, "AC-201")
         self.assertEqual(history.asset_name_snapshot, "Room AC")
-    
+
+    # بررسی جلوگیری از حذف دارایی بازنشسته دارای برنامه نگهداری پیشگیرانه
+    def test_retired_asset_with_maintenance_plan_cannot_be_deleted(self):
+        self.asset.status = Asset.Status.RETIRED
+        self.asset.save(update_fields=["status"])
+
+        plan = PreventiveMaintenancePlan.objects.create(
+            asset=self.asset,
+            title="Monthly maintenance",
+            interval_days=30,
+            next_due_date=timezone.localdate() + timedelta(days=30),
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.delete(
+            reverse("asset-detail", args=[self.asset.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(Asset.objects.filter(pk=self.asset.pk).exists())
+        self.assertTrue(
+            PreventiveMaintenancePlan.objects.filter(pk=plan.pk).exists()
+        )
+
+    # بررسی جلوگیری از حذف دارایی بازنشسته دارای سابقه سرویس
+    def test_retired_asset_with_service_record_cannot_be_deleted(self):
+        self.asset.status = Asset.Status.RETIRED
+        self.asset.save(update_fields=["status"])
+
+        record = PreventiveMaintenanceRecord.objects.create(
+            asset=self.asset,
+            serviced_on=timezone.localdate(),
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.delete(
+            reverse("asset-detail", args=[self.asset.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(Asset.objects.filter(pk=self.asset.pk).exists())
+        self.assertTrue(
+            PreventiveMaintenanceRecord.objects.filter(pk=record.pk).exists()
+        )
+
     # بررسی به‌روزرسانی وضعیت اتاق پس از حذف دارایی بازنشسته
     def test_deleting_retired_asset_refreshes_room_status(self):
         self.asset.status = Asset.Status.UNDER_MAINTENANCE

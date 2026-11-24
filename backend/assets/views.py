@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
+from django.db.models.deletion import ProtectedError
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -223,12 +224,35 @@ class AssetViewSet(viewsets.ModelViewSet):
                 "Only retired assets can be deleted."
             )
 
+        has_maintenance_plans = (
+            instance.preventive_maintenance_plans.exists()
+        )
+        has_maintenance_records = (
+            instance.preventive_maintenance_records.exists()
+        )
+
+        if has_maintenance_plans or has_maintenance_records:
+            raise ValidationError({
+                "detail": (
+                    "This asset cannot be deleted because it has "
+                    "preventive maintenance plans or service records."
+                )
+            })
+
         old_room = instance.room
-        instance.delete()
+
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise ValidationError({
+                "detail": (
+                    "This asset cannot be deleted because it has "
+                    "protected maintenance records."
+                )
+            })
 
         if old_room:
             refresh_room_status(old_room)
-
 
 class AssetHistoryViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = AssetHistory.objects.select_related(
