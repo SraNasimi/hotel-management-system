@@ -80,8 +80,12 @@ class FoodItem(models.Model):
         )
 
     def is_low_stock(self):
-        return self.total_quantity() <= self.minimum_quantity
+        total = self.total_quantity()
 
+        return (
+            total > 0
+            and total <= self.minimum_quantity
+        )
 
 class FoodStock(models.Model):
 

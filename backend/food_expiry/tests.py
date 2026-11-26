@@ -85,6 +85,13 @@ class FoodExpiryModelTests(TestCase):
     def test_is_not_low_stock_when_quantity_above_minimum(self):
         self.assertFalse(self.item.is_low_stock())
 
+    # بررسی اینکه مجموع موجودی صفر به‌عنوان موجودی کم شناخته نشود
+    def test_is_not_low_stock_when_total_quantity_is_zero(self):
+        self.stock.delete()
+
+        self.assertEqual(self.item.total_quantity(), Decimal("0"))
+        self.assertFalse(self.item.is_low_stock())
+
     # بررسی جلوگیری از حذف غذایی که آیتم انبار دارد
     def test_food_cannot_be_deleted_while_food_item_exists(self):
         from django.db.models import ProtectedError

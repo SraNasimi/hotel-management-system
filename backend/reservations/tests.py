@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -15,6 +16,8 @@ from rooms.models import Room
 from reservations.models import Reservation
 from housekeeping.models import HousekeepingTask
 from hotel_timeline.models import TimelineEvent
+from inventory.models import InventoryItem
+from food_expiry.models import Food, FoodItem, FoodStock
 from threading import Event, Thread
 from queue import Queue
 from django.db import close_old_connections, transaction
@@ -3246,3 +3249,179 @@ class ReservationConcurrencyTests(TransactionTestCase):
         )
 
         self.assertEqual(overlapping_reservations.count(), 1)
+
+class DashboardReservationCountTests(APITestCase):
+    """بررسی صحت شمارش ورود و خروج مهمان‌ها در داشبورد."""
+
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            username="dashboard_test_manager",
+            password="TestPass123!",
+            role="MANAGER",
+        )
+
+        # ایجاد مهمان آزمایشی
+        self.guest = Guest.objects.create(
+            first_name="Dashboard",
+            last_name="Test",
+            phone="09111112222",
+        )
+
+        # دریافت تاریخ امروز بر اساس منطقه زمانی پروژه
+        self.today = timezone.localdate()
+        self.room_counter = 900
+
+        # احراز هویت با حساب مدیر
+        self.client.force_authenticate(user=self.manager)
+
+    def create_dashboard_reservation(
+        self,
+        reservation_status,
+        check_in,
+        check_out,
+    ):
+        # ایجاد اتاق جداگانه برای جلوگیری از تداخل رزروهای آزمایشی
+        self.room_counter += 1
+
+        room = Room.objects.create(
+            number=str(self.room_counter),
+            floor=9,
+            room_type="DOUBLE",
+            capacity=2,
+            price_per_night=500000,
+            status=Room.RoomStatus.AVAILABLE,
+        )
+
+        # ایجاد رزرو با وضعیت و تاریخ‌های موردنظر
+        return Reservation.objects.create(
+            guest=self.guest,
+            room=room,
+            check_in=check_in,
+            check_out=check_out,
+            number_of_guests=1,
+            status=reservation_status,
+        )
+
+    def test_dashboard_counts_only_checked_in_reservations(self):
+        """فقط رزروهای دارای وضعیت CHECKED_IN باید شمارش شوند."""
+
+        # وضعیت‌های مختلف برای رزروهایی که تاریخ ورودشان امروز است
+        arrival_statuses = [
+            Reservation.Status.CHECKED_IN,
+            Reservation.Status.PENDING,
+            Reservation.Status.CONFIRMED,
+            Reservation.Status.CANCELLED,
+            Reservation.Status.CHECKED_OUT,
+        ]
+
+        # وضعیت‌های مختلف برای رزروهایی که تاریخ خروجشان امروز است
+        departure_statuses = [
+            Reservation.Status.CHECKED_IN,
+            Reservation.Status.PENDING,
+            Reservation.Status.CONFIRMED,
+            Reservation.Status.CANCELLED,
+            Reservation.Status.CHECKED_OUT,
+        ]
+
+        # ایجاد رزروهای آزمایشی ورود امروز
+        for reservation_status in arrival_statuses:
+            self.create_dashboard_reservation(
+                reservation_status=reservation_status,
+                check_in=self.today,
+                check_out=self.today + timedelta(days=1),
+            )
+
+        # ایجاد رزروهای آزمایشی خروج امروز
+        for reservation_status in departure_statuses:
+            self.create_dashboard_reservation(
+                reservation_status=reservation_status,
+                check_in=self.today - timedelta(days=1),
+                check_out=self.today,
+            )
+
+        # ارسال درخواست به API داشبورد
+        response = self.client.get("/api/dashboard/")
+
+        # بررسی موفقیت پاسخ API
+        self.assertEqual(response.status_code, 200)
+
+        today_data = response.data["hotel_status"]["today"]
+
+        # بررسی شمارش صحیح ورود و خروج مهمان‌ها
+        self.assertEqual(today_data["check_ins"], 1)
+        self.assertEqual(today_data["check_outs"], 1)
+
+    def test_dashboard_counts_low_stock_from_both_inventories(self):
+        # ایجاد کالای کم‌موجودی در انبار عمومی
+        InventoryItem.objects.create(
+            name="Dashboard Test General Item",
+            category="Test",
+            quantity="2.00",
+            minimum_quantity="5.00",
+        )
+
+        # ایجاد ماده غذایی کم‌موجودی در انبار مواد غذایی
+        food = Food.objects.create(
+            name="Dashboard Test Food",
+            category="Test",
+        )
+
+        food_item = FoodItem.objects.create(
+            food=food,
+            minimum_quantity="5.00",
+        )
+
+        FoodStock.objects.create(
+            item=food_item,
+            quantity="2.00",
+            expiration_date=self.today + timedelta(days=30),
+        )
+
+        response = self.client.get("/api/dashboard/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["needs_attention"]["low_stock"],
+            2,
+        )
+
+    def test_inventory_dashboard_counts_low_stock_from_both_inventories(self):
+        # ایجاد کاربر با نقش انباردار
+        inventory_user = User.objects.create_user(
+            username="dashboard_test_inventory",
+            password="TestPass123!",
+            role="INVENTORY",
+        )
+
+        # ایجاد کالای کم‌موجودی در انبار عمومی
+        InventoryItem.objects.create(
+            name="Dashboard Test General Item",
+            category="Test",
+            quantity="2.00",
+            minimum_quantity="5.00",
+        )
+
+        # ایجاد ماده غذایی کم‌موجودی در انبار مواد غذایی
+        food = Food.objects.create(
+            name="Dashboard Test Food",
+            category="Test",
+        )
+
+        food_item = FoodItem.objects.create(
+            food=food,
+            minimum_quantity="5.00",
+        )
+
+        FoodStock.objects.create(
+            item=food_item,
+            quantity="2.00",
+            expiration_date=self.today + timedelta(days=30),
+        )
+
+        # ارسال درخواست با حساب انباردار
+        self.client.force_authenticate(user=inventory_user)
+        response = self.client.get("/api/dashboard/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["inventory"]["low_stock"], 2)
+        self.assertEqual(response.data["needs_attention"]["low_stock"], 2)

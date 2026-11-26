@@ -12,6 +12,7 @@ from reservations.models import Reservation
 from housekeeping.models import HousekeepingTask
 from maintenance.models import MaintenanceTicket
 from inventory.models import InventoryItem
+from food_expiry.models import FoodItem
 from guest_requests.models import GuestRequest
 from expenses.models import Expense
 from notifications.models import Notification
@@ -96,10 +97,12 @@ class DashboardView(APIView):
 
         today_status = {
             "check_ins": Reservation.objects.filter(
-                check_in=today
+                check_in=today,
+                status=Reservation.Status.CHECKED_IN,
             ).count(),
             "check_outs": Reservation.objects.filter(
-                check_out=today
+                check_out=today,
+                status=Reservation.Status.CHECKED_IN,
             ).count(),
             "new_reservations": Reservation.objects.filter(
                 created_at__date=today
@@ -224,10 +227,20 @@ class DashboardView(APIView):
 
         if role == "INVENTORY":
             inventory_items = InventoryItem.objects.all()
-            low_stock_count = sum(
+            general_low_stock_count = sum(
                 1
                 for item in inventory_items
                 if item.is_low_stock()
+            )
+
+            food_low_stock_count = sum(
+                1
+                for item in FoodItem.objects.prefetch_related("stocks")
+                if item.is_low_stock()
+            )
+
+            low_stock_count = (
+                general_low_stock_count + food_low_stock_count
             )
 
             data = {
@@ -507,10 +520,20 @@ class DashboardView(APIView):
         # MANAGER RESPONSE
         # =========================================================
 
-        low_stock_count = sum(
+        general_low_stock_count = sum(
             1
             for item in InventoryItem.objects.all()
             if item.is_low_stock()
+        )
+
+        food_low_stock_count = sum(
+            1
+            for item in FoodItem.objects.prefetch_related("stocks")
+            if item.is_low_stock()
+        )
+
+        low_stock_count = (
+            general_low_stock_count + food_low_stock_count
         )
 
         data = {
@@ -592,7 +615,7 @@ class DashboardView(APIView):
                     "expenses": total_expenses,
                     "net_revenue": net_revenue,},
                 "reservations": {
-                    "total": reservations.count(),
+                    "total": active_reservations.count(),
                     "completed": reservations.filter(
                         status=Reservation.Status.CHECKED_OUT
                     ).count(),

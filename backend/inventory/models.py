@@ -62,8 +62,10 @@ class InventoryItem(models.Model):
         return self.name
 
     def is_low_stock(self):
-        return self.quantity <= self.minimum_quantity
-
+        return (
+            self.quantity > 0
+            and self.quantity <= self.minimum_quantity
+        )
 
 class StockMovement(models.Model):
 

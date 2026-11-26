@@ -107,14 +107,18 @@ export default function ReservationsPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<ReservationTab>("ACTIVE");
+  const [activePage, setActivePage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
+
+  const PAGE_SIZE = 10;
+
+  const currentPage = activeTab === "ACTIVE" ? activePage : historyPage;
 
   const [showFilters, setShowFilters] = useState(false);
   const [guestSearch, setGuestSearch] = useState("");
   const [roomFilter, setRoomFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
-  const [dateFilterType, setDateFilterType] = useState<
-    "CHECK_IN" | "CHECK_OUT"
-  >("CHECK_IN");
+  const [statusFilter, setStatusFilter] = useState("");
 
   // اعمال فیلتر تاریخ رزرو هنگام ورود از داشبورد
   useEffect(() => {
@@ -122,14 +126,18 @@ export default function ReservationsPage() {
 
     const checkIn = params.get("check_in");
     const checkOut = params.get("check_out");
+    const status = params.get("status");
+    const reservationId = params.get("reservation_id");
 
-    if (checkIn) {
-      setDateFilter(checkIn);
-      setDateFilterType("CHECK_IN");
+    const date = checkIn || checkOut;
+
+    if (date) {
+      setDateFilter(date);
       setShowFilters(true);
-    } else if (checkOut) {
-      setDateFilter(checkOut);
-      setDateFilterType("CHECK_OUT");
+    }
+
+    if (status) {
+      setStatusFilter(status);
       setShowFilters(true);
     }
   }, []);
@@ -305,12 +313,13 @@ export default function ReservationsPage() {
 
       const matchesDate =
         !dateFilter ||
-        (dateFilterType === "CHECK_IN" &&
-          reservation.check_in === dateFilter) ||
-        (dateFilterType === "CHECK_OUT" &&
-          reservation.check_out === dateFilter);
+        reservation.check_in === dateFilter ||
+        reservation.check_out === dateFilter;
 
-      return matchesGuest && matchesRoom && matchesDate;
+      const matchesStatus =
+        !statusFilter || reservation.status === statusFilter;
+
+      return matchesGuest && matchesRoom && matchesDate && matchesStatus;
     });
   }, [
     activeTab,
@@ -319,8 +328,28 @@ export default function ReservationsPage() {
     guestSearch,
     roomFilter,
     dateFilter,
-    dateFilterType,
+    statusFilter,
   ]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(displayedReservations.length / PAGE_SIZE),
+  );
+
+  const paginatedReservations = displayedReservations.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      if (activeTab === "ACTIVE") {
+        setActivePage(totalPages);
+      } else {
+        setHistoryPage(totalPages);
+      }
+    }
+  }, [activeTab, currentPage, totalPages]);
 
   const roomOptions = useMemo(() => {
     const rooms = reservations.map((reservation) => ({
@@ -337,13 +366,20 @@ export default function ReservationsPage() {
     );
   }, [reservations]);
 
-  const hasFilters = Boolean(guestSearch.trim() || roomFilter || dateFilter);
-
+  const hasFilters = Boolean(
+    guestSearch.trim() || roomFilter || dateFilter || statusFilter,
+  );
   function clearFilters() {
     setGuestSearch("");
     setRoomFilter("");
     setDateFilter("");
-    setDateFilterType("CHECK_IN");
+    setStatusFilter("");
+
+    if (activeTab === "ACTIVE") {
+      setActivePage(1);
+    } else {
+      setHistoryPage(1);
+    }
 
     // حذف فیلترهای ارسال‌شده از داشبورد از آدرس صفحه
     window.history.replaceState({}, "", window.location.pathname);
@@ -656,7 +692,14 @@ export default function ReservationsPage() {
                     id="reservation-guest-search"
                     type="text"
                     value={guestSearch}
-                    onChange={(event) => setGuestSearch(event.target.value)}
+                    onChange={(event) => {
+                      setGuestSearch(event.target.value);
+                      if (activeTab === "ACTIVE") {
+                        setActivePage(1);
+                      } else {
+                        setHistoryPage(1);
+                      }
+                    }}
                     placeholder="Search guest name..."
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                   />
@@ -674,7 +717,14 @@ export default function ReservationsPage() {
                   <select
                     id="reservation-room-filter"
                     value={roomFilter}
-                    onChange={(event) => setRoomFilter(event.target.value)}
+                    onChange={(event) => {
+                      setRoomFilter(event.target.value);
+                      if (activeTab === "ACTIVE") {
+                        setActivePage(1);
+                      } else {
+                        setHistoryPage(1);
+                      }
+                    }}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                   >
                     <option value="">All Rooms</option>
@@ -687,27 +737,34 @@ export default function ReservationsPage() {
                   </select>
                 </div>
 
-                {/* Date Filter */}
+                {/* Status Filter */}
                 <div>
                   <label
-                    htmlFor="reservation-date-type-filter"
+                    htmlFor="reservation-status-filter"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
                   >
-                    Date Type
+                    Status
                   </label>
 
                   <select
-                    id="reservation-date-type-filter"
-                    value={dateFilterType}
-                    onChange={(event) =>
-                      setDateFilterType(
-                        event.target.value as "CHECK_IN" | "CHECK_OUT",
-                      )
-                    }
+                    id="reservation-status-filter"
+                    value={statusFilter}
+                    onChange={(event) => {
+                      setStatusFilter(event.target.value);
+                      if (activeTab === "ACTIVE") {
+                        setActivePage(1);
+                      } else {
+                        setHistoryPage(1);
+                      }
+                    }}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                   >
-                    <option value="CHECK_IN">Check-in Date</option>
-                    <option value="CHECK_OUT">Check-out Date</option>
+                    <option value="">All Statuses</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="CONFIRMED">Confirmed</option>
+                    <option value="CHECKED_IN">Checked In</option>
+                    <option value="CHECKED_OUT">Checked Out</option>
+                    <option value="CANCELLED">Cancelled</option>
                   </select>
                 </div>
 
@@ -723,7 +780,14 @@ export default function ReservationsPage() {
                     id="reservation-date-filter"
                     type="date"
                     value={dateFilter}
-                    onChange={(event) => setDateFilter(event.target.value)}
+                    onChange={(event) => {
+                      setDateFilter(event.target.value);
+                      if (activeTab === "ACTIVE") {
+                        setActivePage(1);
+                      } else {
+                        setHistoryPage(1);
+                      }
+                    }}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                   />
                 </div>
@@ -757,7 +821,7 @@ export default function ReservationsPage() {
               <p className="mt-1 text-xs text-slate-500">
                 {loading
                   ? "Loading reservations..."
-                  : `Showing ${displayedReservations.length.toLocaleString(
+                  : `Showing ${paginatedReservations.length.toLocaleString(
                       "en-US",
                     )} of ${
                       activeTab === "ACTIVE"
@@ -872,7 +936,7 @@ export default function ReservationsPage() {
                 </thead>
 
                 <tbody className="divide-y divide-slate-100">
-                  {displayedReservations.map((reservation) => {
+                  {paginatedReservations.map((reservation) => {
                     const isBusy = (action: string) =>
                       actionLoading === `${reservation.id}-${action}`;
 
@@ -1060,12 +1124,54 @@ export default function ReservationsPage() {
 
           {/* Table Footer */}
           {!loading && displayedReservations.length > 0 && (
-            <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-3">
+            <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/50 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500">
-                {displayedReservations.length.toLocaleString("en-US")}{" "}
-                reservation
-                {displayedReservations.length !== 1 ? "s" : ""} displayed
+                Showing{" "}
+                {((currentPage - 1) * PAGE_SIZE + 1).toLocaleString("en-US")}
+                {"–"}
+                {Math.min(
+                  currentPage * PAGE_SIZE,
+                  displayedReservations.length,
+                ).toLocaleString("en-US")}{" "}
+                of {displayedReservations.length.toLocaleString("en-US")}{" "}
+                reservations
               </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeTab === "ACTIVE") {
+                      setActivePage((page) => Math.max(1, page - 1));
+                    } else {
+                      setHistoryPage((page) => Math.max(1, page - 1));
+                    }
+                  }}
+                  disabled={currentPage === 1}
+                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Previous
+                </button>
+
+                <span className="text-xs text-slate-600">
+                  Page {currentPage} of {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeTab === "ACTIVE") {
+                      setActivePage((page) => Math.min(totalPages, page + 1));
+                    } else {
+                      setHistoryPage((page) => Math.min(totalPages, page + 1));
+                    }
+                  }}
+                  disabled={currentPage === totalPages}
+                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           )}
         </section>

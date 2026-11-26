@@ -142,6 +142,9 @@ export default function InventoryPage() {
     if (requestedStatus === "LOW_STOCK") {
       setInventoryStatus("LOW_STOCK");
       setInventoryFiltersOpen(true);
+
+      setFoodStockStatus("LOW_STOCK");
+      setFoodFiltersOpen(true);
     }
   }, []);
 
@@ -603,6 +606,18 @@ export default function InventoryPage() {
   const filteredFoodStocks = useMemo(() => {
     const search = foodSearch.trim().toLowerCase();
 
+    const lowFoodItemIds = new Set(
+      foodItems
+        .filter(
+          (item) =>
+            getStockStatus(
+              getFoodTotalQuantity(item.id),
+              Number(item.minimum_quantity),
+            ) === "LOW_STOCK",
+        )
+        .map((item) => item.id),
+    );
+
     return foodStocks.filter((stock) => {
       const matchesSearch =
         !search ||
@@ -619,7 +634,10 @@ export default function InventoryPage() {
       );
 
       const matchesStockStatus =
-        !foodStockStatus || stockStatus === foodStockStatus;
+        !foodStockStatus ||
+        (foodStockStatus === "LOW_STOCK"
+          ? lowFoodItemIds.has(stock.item)
+          : stockStatus === foodStockStatus);
 
       const expiryStatus = getExpiryStatus(stock.expiration_date);
 
@@ -644,6 +662,7 @@ export default function InventoryPage() {
     });
   }, [
     foodStocks,
+    foodItems,
     foodSearch,
     foodCategory,
     foodStockStatus,
@@ -1339,7 +1358,7 @@ export default function InventoryPage() {
             </p>
 
             <p className="mt-2 text-xs text-slate-400">
-              Items at or below minimum quantity
+              Items with quantity above zero and at or below minimum quantity
             </p>
           </div>
 

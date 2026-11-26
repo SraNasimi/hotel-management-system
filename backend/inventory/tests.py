@@ -66,6 +66,13 @@ class InventoryItemModelTests(TestCase):
     def test_is_not_low_stock_when_quantity_is_above_minimum(self):
         self.assertFalse(self.item.is_low_stock())
 
+    # بررسی اینکه موجودی صفر به‌عنوان کالای کم‌موجودی شناخته نشود
+    def test_is_not_low_stock_when_quantity_is_zero(self):
+        self.item.quantity = Decimal("0.00")
+        self.item.minimum_quantity = Decimal("10.00")
+
+        self.assertFalse(self.item.is_low_stock())
+
     # بررسی جلوگیری از ذخیره موجودی منفی با اعتبارسنجی مدل
     def test_negative_quantity_fails_model_validation(self):
         self.item.quantity = Decimal("-1.00")

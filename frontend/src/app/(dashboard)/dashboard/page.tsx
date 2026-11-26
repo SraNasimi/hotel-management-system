@@ -6,6 +6,7 @@ import { getDashboard } from "@/lib/dashboard";
 import type { DashboardData } from "@/lib/dashboard";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
 import RoleDashboard from "./RoleDashboard";
+import { useRouter } from "next/navigation";
 
 function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -57,6 +58,7 @@ const inputClass =
   "w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-gray-400 focus:ring-2 focus:ring-gray-200";
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { showGlobalError } = useGlobalError();
 
   const [today, setToday] = useState("");
@@ -308,11 +310,14 @@ export default function DashboardPage() {
           </div>
 
           <p className="mt-3 break-words text-xs text-gray-400">
-            {formatNumber(todayActivity.new_reservations)} new reservations
+            Actual guest arrivals today
           </p>
         </Link>
 
-        <Link href={`/reservations?check_out=${today}`} className={cardClass}>
+        <Link
+          href={`/reservations?check_out=${today}&status=CHECKED_IN`}
+          className={cardClass}
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm text-gray-500">Check-outs Today</p>
@@ -364,7 +369,7 @@ export default function DashboardPage() {
               </p>
             </Link>
             <Link
-              href={`/reservations?check_out=${today}`}
+              href={`/reservations?check_out=${today}&status=CHECKED_IN`}
               className="min-w-0 rounded-xl bg-orange-50 p-3 transition hover:bg-orange-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600 sm:p-4"
             >
               <p className="text-xs text-orange-700">Check-outs</p>
@@ -541,7 +546,11 @@ export default function DashboardPage() {
               {upcomingReservations.map((reservation) => (
                 <tr
                   key={reservation.id}
-                  className="border-t border-gray-100 transition hover:bg-gray-50"
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`Open reservation ${reservation.id}`}
+                  onClick={() => router.push("/reservations")}
+                  className="cursor-pointer border-t border-gray-100 transition hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-500"
                 >
                   <td className="max-w-[200px] break-words px-4 py-4 font-medium text-gray-900 sm:px-5">
                     {reservation.guest}
