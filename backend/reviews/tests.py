@@ -322,37 +322,38 @@ class ReviewAPITests(TestCase):
         response = self.client.get(self.review_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-    # بررسی ممنوع بودن دسترسی خانه‌داری به نظرات داخلی
-    def test_housekeeping_cannot_list_internal_reviews(self):
+    # بررسی دسترسی خانه‌داری به فهرست نظرات داخلی
+    def test_housekeeping_can_list_internal_reviews(self):
         self.client.force_authenticate(user=self.housekeeping)
         response = self.client.get(self.review_url)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-    # بررسی ممنوع بودن دسترسی تعمیرات به نظرات داخلی
-    def test_maintenance_cannot_list_internal_reviews(self):
+    # بررسی دسترسی تعمیرات به فهرست نظرات داخلی
+    def test_maintenance_can_list_internal_reviews(self):
         self.client.force_authenticate(user=self.maintenance)
         response = self.client.get(self.review_url)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-    # بررسی ممنوع بودن دسترسی انبار به فهرست نظرات داخلی
-    def test_inventory_cannot_list_internal_reviews(self):
+    # بررسی دسترسی انبار به فهرست نظرات داخلی
+    def test_inventory_can_list_internal_reviews(self):
         self.client.force_authenticate(user=self.inventory)
         response = self.client.get(self.review_url)
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_403_FORBIDDEN,
+            status.HTTP_200_OK,
         )
 
-    # بررسی ممنوع بودن دسترسی انبار به جزئیات نظر داخلی
-    def test_inventory_cannot_view_internal_review_detail(self):
+    # بررسی دسترسی انبار به جزئیات نظر داخلی
+    def test_inventory_can_view_internal_review_detail(self):
         self.client.force_authenticate(user=self.inventory)
         response = self.client.get(self.detail_url)
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_403_FORBIDDEN,
+            status.HTTP_200_OK,
         )
+
 
     # بررسی نمایش اطلاعات تکمیلی نظر در پاسخ API
     def test_review_detail_contains_guest_and_room_information(self):
@@ -504,6 +505,34 @@ class ReviewAPITests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    # بررسی ممنوع بودن ثبت پاسخ توسط واحد تعمیرات
+    def test_maintenance_cannot_reply_to_review(self):
+        self.client.force_authenticate(user=self.maintenance)
+        response = self.client.post(
+            reverse("review-reply", args=[self.review.id]),
+            {"staff_reply": "Maintenance reply"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # بررسی ممنوع بودن ثبت پاسخ توسط واحد انبار
+    def test_inventory_cannot_reply_to_review(self):
+        self.client.force_authenticate(user=self.inventory)
+        response = self.client.post(
+            reverse("review-reply", args=[self.review.id]),
+            {"staff_reply": "Inventory reply"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
 
     # بررسی ممنوع بودن ساخت Task بدون عنوان
     def test_create_task_requires_title(self):

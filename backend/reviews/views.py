@@ -14,7 +14,7 @@ from rooms.qr import validate_room_qr_token
 from .models import Review
 from .serializers import ReviewSerializer, PublicReviewSerializer
 
-from users.permissions import IsManagerOrReception
+from users.permissions import IsManagerOrReception, IsStaffCanViewReviews
 from users.models import User
 
 from assets.models import Asset
@@ -177,7 +177,7 @@ class ReviewReplySerializer(serializers.Serializer):
 class ReviewViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Review.objects.all().order_by("-created_at", "-id")
     serializer_class = ReviewSerializer
-    permission_classes = [IsManagerOrReception]
+    permission_classes = [IsStaffCanViewReviews]
 
     def get_queryset(self):
         queryset = super().get_queryset()

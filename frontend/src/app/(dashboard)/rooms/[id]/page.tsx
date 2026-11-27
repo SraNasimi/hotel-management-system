@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -40,10 +39,33 @@ export default function RoomDetailsPage() {
   const [error, setError] = useState("");
   const [pageUrl, setPageUrl] = useState("");
   const [qrError, setQrError] = useState("");
+  const [qrPrintMessage, setQrPrintMessage] = useState("");
   const [currentUserRole, setCurrentUserRole] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState("");
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
+  const [selectedReviewId, setSelectedReviewId] = useState<number | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [replyLoading, setReplyLoading] = useState(false);
+
+  useEffect(() => {
+    function handlePrintMessage(event: MessageEvent) {
+      if (
+        event.origin !== window.location.origin ||
+        event.data !== "qr-print-dialog-closed"
+      ) {
+        return;
+      }
+
+      setQrPrintMessage("Print dialog closed.");
+    }
+
+    window.addEventListener("message", handlePrintMessage);
+
+    return () => {
+      window.removeEventListener("message", handlePrintMessage);
+    };
+  }, []);
 
   // دریافت نقش کاربر از توکن ورود
   useEffect(() => {
@@ -88,15 +110,13 @@ export default function RoomDetailsPage() {
         // دریافت QR فقط برای اتاق فعال
         if (loadedRoom.is_active) {
           try {
-            const qrData = await apiFetch(
-              `/rooms/${roomId}/qr-token/`
-            );
+            const qrData = await apiFetch(`/rooms/${roomId}/qr-token/`);
 
             if (cancelled) return;
 
             const guestUrl = new URL(
               `/guest/room/${roomId}`,
-              window.location.origin
+              window.location.origin,
             );
 
             guestUrl.searchParams.set("token", qrData.qr_token);
@@ -127,6 +147,41 @@ export default function RoomDetailsPage() {
     };
   }, [roomId]);
 
+  async function handleSaveReply() {
+    if (selectedReviewId === null || replyLoading) return;
+
+    const trimmedReply = replyText.trim();
+
+    if (!trimmedReply) return;
+
+    setReplyLoading(true);
+
+    try {
+      await apiFetch(`/reviews/${selectedReviewId}/reply/`, {
+        method: "POST",
+        body: JSON.stringify({
+          staff_reply: trimmedReply,
+        }),
+      });
+
+      const reviewsData = await apiFetch(`/reviews/?room=${roomId}`);
+
+      setRoom((previousRoom) =>
+        previousRoom ? { ...previousRoom, reviews: reviewsData } : previousRoom,
+      );
+
+      setSelectedReviewId(null);
+      setReplyText("");
+    } catch (error) {
+      console.error("Failed to save review reply:", error);
+      alert(
+        error instanceof Error ? error.message : "Failed to save review reply.",
+      );
+    } finally {
+      setReplyLoading(false);
+    }
+  }
+
   // تغییر وضعیت فعال بودن اتاق از طریق API اختصاصی
   async function updateRoomActivationStatus(): Promise<boolean> {
     if (!room || actionLoading) return false;
@@ -154,13 +209,11 @@ export default function RoomDetailsPage() {
 
       if (updatedRoom.is_active) {
         try {
-          const qrData = await apiFetch(
-            `/rooms/${room.id}/qr-token/`
-          );
+          const qrData = await apiFetch(`/rooms/${room.id}/qr-token/`);
 
           const guestUrl = new URL(
             `/guest/room/${room.id}`,
-            window.location.origin
+            window.location.origin,
           );
 
           guestUrl.searchParams.set("token", qrData.qr_token);
@@ -178,7 +231,7 @@ export default function RoomDetailsPage() {
       setActionError(
         error instanceof Error
           ? error.message
-          : "Failed to update room activation status."
+          : "Failed to update room activation status.",
       );
 
       return false;
@@ -202,11 +255,90 @@ export default function RoomDetailsPage() {
 
   // تأیید نهایی غیرفعال‌سازی اتاق
   async function confirmRoomDeactivation() {
-    const success = await updateRoomActivationStatus();
+    await updateRoomActivationStatus();
+    setShowDeactivateModal(false);
+  }
 
-    if (success) {
-      setShowDeactivateModal(false);
+  function handlePrintQRCode() {
+    if (!room || !pageUrl || !room.is_active) return;
+
+    setQrError("");
+    setQrPrintMessage("");
+
+    const printWindow = window.open("", "_blank", "width=600,height=700");
+
+    if (!printWindow) {
+      setQrError("Please allow pop-ups to print the QR code.");
+      return;
     }
+
+    const qrSvg = document.querySelector(".qr-print-area svg")?.outerHTML;
+
+    if (!qrSvg) {
+      printWindow.close();
+      setQrError("QR code could not be found.");
+      return;
+    }
+
+    printWindow.document.write(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <title>Room ${room.number} - Guest QR Code</title>
+        <style>
+          @page {
+            size: A4;
+            margin: 20mm;
+          }
+
+          body {
+            margin: 0;
+            padding: 40px 20px;
+            font-family: Arial, sans-serif;
+            text-align: center;
+          }
+
+          h2 {
+            margin-bottom: 30px;
+          }
+
+          svg {
+            width: 220px;
+            height: 220px;
+          }
+
+          .room-number {
+            margin-top: 24px;
+            font-size: 20px;
+            font-weight: bold;
+          }
+
+          .url {
+            margin-top: 16px;
+            font-size: 11px;
+            overflow-wrap: anywhere;
+          }
+        </style>
+      </head>
+      <body>
+        <h2>Guest QR Code</h2>
+        ${qrSvg}
+        <p class="room-number">Room ${room.number}</p>
+        <p class="url">${pageUrl}</p>
+      </body>
+    </html>
+  `);
+
+    printWindow.document.close();
+
+    printWindow.onload = () => {
+      printWindow.focus();
+
+      printWindow.print();
+
+      printWindow.close();
+      setQrPrintMessage("Print dialog closed.");
+    };
   }
 
   if (loading) {
@@ -239,11 +371,22 @@ export default function RoomDetailsPage() {
           }
 
           .qr-print-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            padding: 30px;
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 210mm !important;
+            height: auto !important;
+            min-height: 0 !important;
+            box-sizing: border-box !important;
+            margin: 0 !important;
+            padding: 15mm !important;
+            border: none !important;
+            box-shadow: none !important;
+            overflow: visible !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+            break-after: avoid !important;
+            page-break-after: avoid !important;
           }
 
           .no-print {
@@ -315,9 +458,7 @@ export default function RoomDetailsPage() {
 
             <div>
               <p className="text-sm text-gray-500">Floor</p>
-              <p className="mt-1 font-semibold text-gray-900">
-                {room.floor}
-              </p>
+              <p className="mt-1 font-semibold text-gray-900">{room.floor}</p>
             </div>
 
             <div>
@@ -345,9 +486,7 @@ export default function RoomDetailsPage() {
 
         {/* QR Code */}
         <section className="qr-print-area rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm">
-          <h2 className="text-xl font-bold text-gray-900">
-            Guest QR Code
-          </h2>
+          <h2 className="text-xl font-bold text-gray-900">Guest QR Code</h2>
 
           {!room.is_active ? (
             <div
@@ -366,12 +505,7 @@ export default function RoomDetailsPage() {
           ) : pageUrl ? (
             <div className="mt-5 flex flex-col items-center">
               <div className="rounded-xl border border-gray-200 bg-white p-4">
-                <QRCodeSVG
-                  value={pageUrl}
-                  size={220}
-                  level="H"
-                  includeMargin
-                />
+                <QRCodeSVG value={pageUrl} size={220} level="H" includeMargin />
               </div>
 
               <p className="mt-4 font-semibold text-gray-900">
@@ -381,27 +515,31 @@ export default function RoomDetailsPage() {
               <p className="mt-2 max-w-full break-all text-xs text-gray-500">
                 {pageUrl}
               </p>
+              {qrPrintMessage && (
+                <p
+                  role="status"
+                  className="mt-3 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-700"
+                >
+                  {qrPrintMessage}
+                </p>
+              )}
 
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={handlePrintQRCode}
                 className="no-print mt-5 rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white transition hover:bg-blue-700"
               >
                 Print QR Code
               </button>
             </div>
           ) : (
-            <p className="mt-5 text-sm text-gray-500">
-              Loading QR code...
-            </p>
+            <p className="mt-5 text-sm text-gray-500">Loading QR code...</p>
           )}
         </section>
 
         {/* Guest reviews */}
         <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold text-gray-900">
-            Guest Reviews
-          </h2>
+          <h2 className="text-xl font-bold text-gray-900">Guest Reviews</h2>
 
           {room.reviews.length === 0 ? (
             <p className="mt-5 rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
@@ -414,6 +552,7 @@ export default function RoomDetailsPage() {
                   key={review.id}
                   className="rounded-xl border border-gray-200 p-5"
                 >
+                  {/* Guest information */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-gray-900">
                       {review.guest_name}
@@ -425,10 +564,12 @@ export default function RoomDetailsPage() {
                     </span>
                   </div>
 
+                  {/* Review comment */}
                   <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-gray-700">
                     {review.comment}
                   </p>
 
+                  {/* Resolved issues */}
                   {review.resolved_issues.length > 0 && (
                     <div className="mt-3">
                       <p className="text-xs font-semibold text-gray-500">
@@ -440,11 +581,13 @@ export default function RoomDetailsPage() {
                     </div>
                   )}
 
+                  {/* Existing staff reply */}
                   {review.staff_reply && (
                     <div className="mt-4 rounded-lg bg-blue-50 p-4">
                       <p className="text-sm font-semibold text-blue-900">
                         Staff Reply
                       </p>
+
                       <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-blue-800">
                         {review.staff_reply}
                       </p>
@@ -457,6 +600,66 @@ export default function RoomDetailsPage() {
                     </div>
                   )}
 
+                  {/* Reply / Edit Reply - Manager and Reception only */}
+                  {(currentUserRole === "MANAGER" ||
+                    currentUserRole === "RECEPTION") && (
+                    <div className="mt-4">
+                      {selectedReviewId !== review.id ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedReviewId(review.id);
+                            setReplyText(review.staff_reply || "");
+                          }}
+                          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+                        >
+                          {review.staff_reply ? "Edit Reply" : "Reply"}
+                        </button>
+                      ) : (
+                        <div className="space-y-3">
+                          <textarea
+                            value={replyText}
+                            onChange={(event) =>
+                              setReplyText(event.target.value)
+                            }
+                            maxLength={2000}
+                            rows={4}
+                            placeholder="Write your reply to this review..."
+                            className="w-full rounded-lg border border-gray-300 p-3 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                          />
+
+                          <p className="text-right text-xs text-gray-500">
+                            {replyText.length}/2000
+                          </p>
+
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedReviewId(null);
+                                setReplyText("");
+                              }}
+                              disabled={replyLoading}
+                              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => void handleSaveReply()}
+                              disabled={replyLoading || !replyText.trim()}
+                              className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {replyLoading ? "Saving..." : "Save Reply"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Review date */}
                   <p className="mt-4 text-xs text-gray-400">
                     {new Date(review.created_at).toLocaleString()}
                   </p>
@@ -497,13 +700,13 @@ export default function RoomDetailsPage() {
               </h2>
 
               <p className="mt-3 text-sm leading-6 text-slate-600">
-                Are you sure you want to deactivate Room {room.number}?
-                Its current QR code will become invalid.
+                Are you sure you want to deactivate Room {room.number}? Its
+                current QR code will become invalid.
               </p>
 
               <p className="mt-2 text-xs leading-5 text-slate-500">
-                Existing reservations, guest requests, and historical
-                records will be preserved.
+                Existing reservations, guest requests, and historical records
+                will be preserved.
               </p>
             </div>
 

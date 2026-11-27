@@ -12,6 +12,7 @@ interface Room {
   floor: number;
   capacity: number;
   status: string;
+  is_active: boolean;
 }
 
 export default function RoomsPage() {
@@ -45,7 +46,13 @@ export default function RoomsPage() {
     const params = new URLSearchParams(window.location.search);
     const requestedStatus = params.get("status");
 
-    const validStatuses = ["AVAILABLE", "OCCUPIED", "CLEANING", "MAINTENANCE"];
+    const validStatuses = [
+      "AVAILABLE",
+      "OCCUPIED",
+      "CLEANING",
+      "MAINTENANCE",
+      "INACTIVE",
+    ];
 
     if (requestedStatus && validStatuses.includes(requestedStatus)) {
       setStatusFilter(requestedStatus);
@@ -90,6 +97,7 @@ export default function RoomsPage() {
     OCCUPIED: "bg-blue-100 text-blue-700",
     CLEANING: "bg-yellow-100 text-yellow-700",
     MAINTENANCE: "bg-red-100 text-red-700",
+    INACTIVE: "bg-slate-100 text-slate-600",
   };
 
   const statusLabels: Record<string, string> = {
@@ -97,6 +105,7 @@ export default function RoomsPage() {
     OCCUPIED: "Occupied",
     CLEANING: "Cleaning",
     MAINTENANCE: "Maintenance",
+    INACTIVE: "Inactive",
   };
 
   const roomTypeOptions = useMemo(() => {
@@ -119,7 +128,11 @@ export default function RoomsPage() {
         !normalizedSearch ||
         room.number.toLowerCase().includes(normalizedSearch);
 
-      const matchesStatus = !statusFilter || room.status === statusFilter;
+      const matchesStatus = !statusFilter
+        ? true
+        : statusFilter === "INACTIVE"
+          ? !room.is_active
+          : room.is_active && room.status === statusFilter;
 
       const matchesRoomType =
         !roomTypeFilter || room.room_type === roomTypeFilter;
@@ -214,6 +227,7 @@ export default function RoomsPage() {
                     <option value="OCCUPIED">Occupied</option>
                     <option value="CLEANING">Cleaning</option>
                     <option value="MAINTENANCE">Maintenance</option>
+                    <option value="INACTIVE">Inactive</option>
                   </select>
                 </div>
 
@@ -318,11 +332,15 @@ export default function RoomsPage() {
 
                     <span
                       className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        statusStyles[room.status] ||
-                        "bg-slate-100 text-slate-600"
+                        room.is_active
+                          ? statusStyles[room.status] ||
+                            "bg-slate-100 text-slate-600"
+                          : "bg-slate-100 text-slate-600"
                       }`}
                     >
-                      {statusLabels[room.status] || room.status}
+                      {room.is_active
+                        ? statusLabels[room.status] || room.status
+                        : "Inactive"}
                     </span>
                   </div>
 
