@@ -52,7 +52,11 @@ export default function AddGuestForm({
     e.preventDefault();
     setError("");
 
-    if (!form.first_name || !form.last_name || !form.phone) {
+    if (
+      !form.first_name.trim() ||
+      !form.last_name.trim() ||
+      !form.phone.trim()
+    ) {
       setError("First name, last name, and phone are required.");
       return;
     }
@@ -68,7 +72,7 @@ export default function AddGuestForm({
       onSuccess();
     } catch (error) {
       console.error(error);
-      setError("Failed to add guest.");
+      setError(guest ? "Failed to update guest." : "Failed to add guest.");
     } finally {
       setLoading(false);
     }

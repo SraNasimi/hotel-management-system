@@ -120,34 +120,34 @@ class GuestAPITests(APITestCase):
         self.guest.refresh_from_db()
         self.assertEqual(self.guest.phone, "09333333333")
 
-    # بررسی امکان حذف مهمانی که هیچ سابقه عملیاتی ندارد
-    def test_manager_can_delete_guest_without_history(self):
+    # بررسی ممنوعیت حذف مهمان بدون سابقه توسط مدیر
+    def test_manager_cannot_delete_guest_without_history(self):
         self.client.force_authenticate(user=self.manager)
 
         response = self.client.delete(self.detail_url)
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_204_NO_CONTENT,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
-        self.assertFalse(
-            Guest.objects.filter(id=self.guest.id).exists()
+        self.assertTrue(
+            Guest.objects.filter(pk=self.guest.pk).exists()
         )
 
-    # بررسی امکان حذف مهمان توسط پذیرش، در صورت نداشتن سابقه
-    def test_reception_can_delete_guest_without_history(self):
+    # بررسی ممنوعیت حذف مهمان بدون سابقه توسط پذیرش
+    def test_reception_cannot_delete_guest_without_history(self):
         self.client.force_authenticate(user=self.reception)
 
         response = self.client.delete(self.detail_url)
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_204_NO_CONTENT,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
-        self.assertFalse(
-            Guest.objects.filter(id=self.guest.id).exists()
+        self.assertTrue(
+            Guest.objects.filter(pk=self.guest.pk).exists()
         )
 
     # بررسی مرتب‌سازی مهمان‌ها بر اساس زمان ایجاد و شناسه
@@ -427,7 +427,7 @@ class GuestAPITests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_409_CONFLICT,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
         self.assertTrue(
@@ -460,7 +460,7 @@ class GuestAPITests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_409_CONFLICT,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
         self.assertTrue(
@@ -490,7 +490,7 @@ class GuestAPITests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_409_CONFLICT,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
         self.assertTrue(
@@ -554,7 +554,7 @@ class GuestAPITests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_409_CONFLICT,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
         self.assertTrue(
