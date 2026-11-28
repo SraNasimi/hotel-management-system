@@ -294,7 +294,10 @@ export default function DashboardPage() {
           </p>
         </Link>
 
-        <Link href={`/reservations?check_in=${today}`} className={cardClass}>
+        <Link
+          href={`/reservations?check_in=${today}&status=CHECKED_IN`}
+          className={cardClass}
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm text-gray-500">Check-ins Today</p>
@@ -380,7 +383,7 @@ export default function DashboardPage() {
             </Link>
 
             <Link
-              href={`/reservations?created_at=${today}`}
+              href="/reservations"
               className="min-w-0 rounded-xl bg-blue-50 p-3 transition hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:p-4"
             >
               <p className="text-xs text-blue-700">New</p>

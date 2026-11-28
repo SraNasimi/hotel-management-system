@@ -104,7 +104,9 @@ export default function ReservationsPage() {
   );
 
   const [cancelling, setCancelling] = useState(false);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionLoading, setActionLoading] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const [activeTab, setActiveTab] = useState<ReservationTab>("ACTIVE");
   const [activePage, setActivePage] = useState(1);
@@ -127,7 +129,6 @@ export default function ReservationsPage() {
     const checkIn = params.get("check_in");
     const checkOut = params.get("check_out");
     const status = params.get("status");
-    const reservationId = params.get("reservation_id");
 
     const date = checkIn || checkOut;
 
@@ -139,6 +140,9 @@ export default function ReservationsPage() {
     if (status) {
       setStatusFilter(status);
       setShowFilters(true);
+    }
+    if (status === "CHECKED_OUT" || status === "CANCELLED") {
+      setActiveTab("HISTORY");
     }
   }, []);
 
@@ -178,7 +182,7 @@ export default function ReservationsPage() {
       const key = `${id}-${action}`;
 
       try {
-        setActionLoading(key);
+        setActionLoading((previous) => new Set(previous).add(key));
         setSuccessMessage("");
 
         await apiFetch(endpoint, {
@@ -195,7 +199,11 @@ export default function ReservationsPage() {
             : fallbackMessage,
         );
       } finally {
-        setActionLoading(null);
+        setActionLoading((previous) => {
+          const next = new Set(previous);
+          next.delete(key);
+          return next;
+        });
       }
     },
     [loadReservations, showGlobalError],
@@ -382,7 +390,21 @@ export default function ReservationsPage() {
     }
 
     // حذف فیلترهای ارسال‌شده از داشبورد از آدرس صفحه
-    window.history.replaceState({}, "", window.location.pathname);
+    const params = new URLSearchParams(window.location.search);
+
+    params.delete("check_in");
+    params.delete("check_out");
+    params.delete("status");
+
+    const queryString = params.toString();
+
+    window.history.replaceState(
+      {},
+      "",
+      queryString
+        ? `${window.location.pathname}?${queryString}`
+        : window.location.pathname,
+    );
   }
 
   function openAddForm() {
@@ -938,10 +960,11 @@ export default function ReservationsPage() {
                 <tbody className="divide-y divide-slate-100">
                   {paginatedReservations.map((reservation) => {
                     const isBusy = (action: string) =>
-                      actionLoading === `${reservation.id}-${action}`;
+                      actionLoading.has(`${reservation.id}-${action}`);
 
-                    const anyActionLoading =
-                      actionLoading?.startsWith(`${reservation.id}-`) ?? false;
+                    const anyActionLoading = Array.from(actionLoading).some(
+                      (key) => key.startsWith(`${reservation.id}-`),
+                    );
 
                     return (
                       <tr

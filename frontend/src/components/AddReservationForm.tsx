@@ -10,6 +10,7 @@ interface Room {
   capacity: number;
   price_per_night: string;
   status: string;
+  is_active: boolean;
 }
 
 interface Reservation {
@@ -116,7 +117,13 @@ export default function AddReservationForm({
 
         const roomsData = await apiFetch("/rooms/");
 
-        setRooms(roomsData.results ?? roomsData);
+        const allRooms: Room[] = roomsData.results ?? roomsData;
+        setRooms(
+          allRooms.filter(
+            (room) =>
+              room.is_active || String(room.id) === String(reservation?.room),
+          ),
+        );
       } catch (error) {
         console.error(error);
         setError("Failed to load rooms.");
@@ -238,6 +245,24 @@ export default function AddReservationForm({
   const today = formatDate(new Date());
 
   const selectedRoom = rooms.find((room) => String(room.id) === form.room);
+  const numberOfNights =
+    form.check_in && form.check_out
+      ? Math.round(
+          (new Date(`${form.check_out}T00:00:00`).getTime() -
+            new Date(`${form.check_in}T00:00:00`).getTime()) /
+            (1000 * 60 * 60 * 24),
+        )
+      : 0;
+
+  const totalAmount =
+    selectedRoom && numberOfNights > 0
+      ? Number(selectedRoom.price_per_night) * numberOfNights
+      : null;
+
+  const formatAmount = (amount: number) =>
+    amount.toLocaleString("en-US", {
+      maximumFractionDigits: 2,
+    });
 
   function validateStep(step: number) {
     setError("");
@@ -1016,6 +1041,19 @@ export default function AddReservationForm({
                     <p className="text-xs text-slate-400">Price per Night</p>
                     <p className="mt-1 font-medium text-slate-800">
                       {selectedRoom?.price_per_night ?? "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-400">Number of Nights</p>
+                    <p className="mt-1 font-medium text-slate-800">
+                      {numberOfNights > 0 ? numberOfNights : "—"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-slate-400">Total Amount</p>
+                    <p className="mt-1 font-semibold text-slate-900">
+                      {totalAmount !== null ? formatAmount(totalAmount) : "—"}
                     </p>
                   </div>
 
