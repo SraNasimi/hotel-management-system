@@ -639,11 +639,15 @@ class GuestRequestAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(response.data["cancelled_at"])
         self.request.refresh_from_db()
         self.assertEqual(
             self.request.status,
             GuestRequest.Status.CANCELLED,
         )
+
+        self.assertIsNotNone(self.request.cancelled_at)
+        self.assertIsNone(self.request.completed_at)
 
     # تست جلوگیری از لغو درخواست توسط خانه‌داری
     def test_housekeeping_cannot_cancel_request(self):
@@ -689,6 +693,9 @@ class GuestRequestAPITests(APITestCase):
             self.request.status,
             GuestRequest.Status.CANCELLED,
         )
+
+        self.assertIsNotNone(self.request.cancelled_at)
+        self.assertIsNone(self.request.completed_at)
 
     # بررسی جلوگیری از شروع مجدد درخواست لغوشده توسط کارمند
     def test_employee_cannot_start_cancelled_request(self):

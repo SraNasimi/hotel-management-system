@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from .models import GuestRequest
 from .serializers import GuestRequestSerializer
+from django.utils import timezone
 
 
 class GuestRequestPermission(BasePermission):
@@ -221,8 +222,9 @@ class GuestRequestViewSet(
 
         guest_request.status = GuestRequest.Status.CANCELLED
         guest_request.completed_at = None
+        guest_request.cancelled_at = timezone.now()
         guest_request.save(
-            update_fields=["status", "completed_at"]
+            update_fields=["status", "completed_at", "cancelled_at"]
         )
 
         return Response(

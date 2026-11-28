@@ -17,6 +17,7 @@ interface GuestRequest {
   assigned_to: number | null;
   created_at: string;
   completed_at: string | null;
+  cancelled_at: string | null;
 }
 
 interface Guest {
@@ -98,6 +99,8 @@ export default function GuestRequestsPage() {
   const canCancel = role === "MANAGER" || role === "RECEPTION";
 
   const [activeTab, setActiveTab] = useState<RequestTab>("ACTIVE");
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   const [showFilters, setShowFilters] = useState(false);
   const [roomFilter, setRoomFilter] = useState("");
@@ -315,10 +318,26 @@ export default function GuestRequestsPage() {
 
   const historyRequests = useMemo(
     () =>
-      requests.filter(
-        (request) =>
-          request.status === "COMPLETED" || request.status === "CANCELLED",
-      ),
+      requests
+        .filter(
+          (request) =>
+            request.status === "COMPLETED" || request.status === "CANCELLED",
+        )
+        .sort((a, b) => {
+          const dateA = new Date(
+            a.status === "CANCELLED"
+              ? a.cancelled_at || a.created_at
+              : a.completed_at || a.created_at,
+          ).getTime();
+
+          const dateB = new Date(
+            b.status === "CANCELLED"
+              ? b.cancelled_at || b.created_at
+              : b.completed_at || b.created_at,
+          ).getTime();
+
+          return dateB - dateA || b.id - a.id;
+        }),
     [requests],
   );
 
@@ -355,7 +374,9 @@ export default function GuestRequestsPage() {
       const relevantDate =
         activeTab === "ACTIVE"
           ? request.created_at
-          : request.completed_at || request.created_at;
+          : request.status === "CANCELLED"
+            ? request.cancelled_at || request.created_at
+            : request.completed_at || request.created_at;
 
       const matchesDate = !dateFilter || relevantDate?.startsWith(dateFilter);
 
@@ -371,6 +392,29 @@ export default function GuestRequestsPage() {
     statusFilter,
   ]);
 
+  const totalPages = Math.ceil(displayedRequests.length / pageSize);
+
+  const paginatedRequests = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    return displayedRequests.slice(startIndex, startIndex + pageSize);
+  }, [displayedRequests, currentPage, pageSize]);
+
+  const startItem =
+    displayedRequests.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+
+  const endItem = Math.min(currentPage * pageSize, displayedRequests.length);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    activeTab,
+    roomFilter,
+    priorityFilter,
+    dateFilter,
+    statusFilter,
+    displayedRequests.length,
+  ]);
+
   const hasFilters = Boolean(
     roomFilter || priorityFilter || dateFilter || statusFilter,
   );
@@ -380,6 +424,7 @@ export default function GuestRequestsPage() {
     setPriorityFilter("");
     setDateFilter("");
     setStatusFilter("");
+    setCurrentPage(1);
 
     // حذف فیلتر ارسالی از داشبورد از آدرس صفحه
     window.history.replaceState({}, "", window.location.pathname);
@@ -717,7 +762,7 @@ export default function GuestRequestsPage() {
               </thead>
 
               <tbody className="divide-y divide-slate-100">
-                {displayedRequests.map((request) => (
+                {paginatedRequests.map((request) => (
                   <tr
                     key={request.id}
                     className="transition hover:bg-slate-50/70"
@@ -823,7 +868,7 @@ export default function GuestRequestsPage() {
                         <div className="whitespace-nowrap text-sm text-slate-600">
                           {request.status === "COMPLETED"
                             ? formatDateTime(request.completed_at)
-                            : "—"}
+                            : formatDateTime(request.cancelled_at)}
                         </div>
                       )}
                     </td>
@@ -835,17 +880,44 @@ export default function GuestRequestsPage() {
         )}
 
         {!loading && displayedRequests.length > 0 && (
-          <div className="flex flex-col gap-2 border-t border-slate-100 bg-white px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-t border-slate-100 bg-white px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-slate-500">
               Showing{" "}
+              <span className="font-medium text-slate-700">
+                {startItem}–{endItem}
+              </span>{" "}
+              of{" "}
               <span className="font-medium text-slate-700">
                 {displayedRequests.length}
               </span>{" "}
               requests
             </p>
-            <p className="text-xs text-slate-400">
-              {activeTab === "ACTIVE" ? "Active requests" : "Request history"}
-            </p>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={currentPage === 1}
+                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+
+              <span className="text-xs text-slate-500">
+                Page {currentPage} of {totalPages}
+              </span>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setCurrentPage((page) => Math.min(totalPages, page + 1))
+                }
+                disabled={currentPage >= totalPages}
+                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>

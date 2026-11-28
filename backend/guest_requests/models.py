@@ -95,6 +95,11 @@ class GuestRequest(models.Model):
         blank=True,
     )
 
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
     def __str__(self):
         return f"{self.guest} - {self.request_type}"
 
