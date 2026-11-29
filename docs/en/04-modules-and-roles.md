@@ -8,7 +8,7 @@ The backend is organized into separate Django applications. The frontend provide
 
 The system defines five main user roles: Manager, Reception, Housekeeping, Maintenance, and Inventory. Each role has a defined work scope and access permissions.
 
-This document describes the modules, frontend pages, user roles, and their access scopes based on the reviewed project source code. It also distinguishes between frontend menu visibility and actual backend authorization.
+This document describes the modules, frontend pages, user roles, and their access scopes based on the reviewed project structure and implementation. It also distinguishes between frontend menu visibility and actual backend authorization.
 
 ## 4.2 Backend Modules
 
@@ -50,7 +50,7 @@ The custom user model (`users.User`) defines five main application roles:
 
 The default role defined in the user model is `RECEPTION`.
 
-In addition to user roles, the `MaintenanceSkill` model is available to define maintenance skills and associate them with employees. This structure can be used in workflows involving the assignment of maintenance activities.
+In addition to user roles, the `MaintenanceSkill` model is available to define maintenance skills and associate them with employees. This structure supports workflows involving required skills and the assignment of maintenance activities.
 
 ## 4.4 Frontend Pages and Sections
 
@@ -129,7 +129,7 @@ The Manager sidebar includes:
 
 The main responsibilities of this role include supervising hotel operations, managing information, following up on requests, managing employees, and reviewing the performance of different departments.
 
-The Manager can perform management operations in the relevant modules according to the permissions defined in the backend.
+The Manager can perform management operations in the relevant modules according to the permissions defined in the backend. Certain sensitive operations, such as approving, rejecting, and completing purchase requests and closing maintenance tickets, are also restricted to this role.
 
 ### 4.6.2 Reception (`RECEPTION`)
 
@@ -236,9 +236,9 @@ Its responsibilities include:
 - Tracking stock levels.
 - Identifying low-stock items.
 - Viewing inventory-related notifications.
-- Handling purchase requests within the permitted access scope.
+- Recording and tracking purchase requests within the permitted access scope.
 
-Some purchasing operations, such as approving, rejecting, or completing requests, are restricted to the Manager. Access to the Purchasing section does not grant Inventory all management privileges.
+In the Purchasing section, Inventory can create purchase requests and edit pending requests within its defined permissions. Some operations, such as approving, rejecting, or completing requests, are restricted to the Manager. Therefore, access to the Purchasing section does not grant Inventory all management privileges.
 
 ## 4.7 Frontend Menu Visibility Matrix
 
@@ -298,7 +298,7 @@ The operational status is updated according to reservation, housekeeping, and ma
 - Housekeeping staff follow their assigned tasks through the Housekeeping section.
 - Maintenance staff use the Maintenance section to follow their assigned tickets.
 - The general Tasks menu is not displayed for Housekeeping, Maintenance, or Inventory roles.
-- Deleting tasks through the API is not permitted for these roles.
+- Deleting tasks through the API is not permitted under the current implementation.
 
 ### Maintenance Ticket Access
 
@@ -320,7 +320,7 @@ Moving a request to the History section does not delete it from the database. Re
 Under the current permissions:
 
 - Manager and Inventory can view and create purchase requests.
-- Editing pending requests is permitted within the defined access scope.
+- Inventory can edit pending requests within its defined permission scope.
 - Approving or rejecting requests and completing purchases are management operations restricted to the Manager.
 - Deleting purchase requests through the API is not permitted.
 
@@ -331,7 +331,7 @@ The current version of the system implements a guest workflow based on room-spec
 The implemented components include:
 
 - A dedicated QR Code for each room.
-- A signed-token mechanism that securely associates the QR Code with its corresponding room.
+- A signed-token mechanism that associates the QR Code with its corresponding room.
 - A public guest interface for accessing room-related services.
 - The ability for guests to submit service requests.
 - A tracking code assigned to each submitted request.
@@ -342,14 +342,14 @@ Submitting a new guest request requires an active room, a valid QR token, and ex
 
 Review submission requires a valid QR token, an active room, and exactly one reservation with `CHECKED_IN` status within its stay dates. Review ratings range from 1 to 5, and only one Review can be submitted per reservation.
 
-Deactivating a room invalidates its previous QR token. New QR tokens cannot be issued or regenerated for an inactive room. Existing guest request records remain preserved in the system.
+Deactivating a room changes its QR nonce and invalidates the previously issued token. As a result, the previous QR Code cannot be used to access guest features for that inactive room. Existing guest request records remain preserved in the system.
 
 The related public backend endpoints include:
 
 - `/api/public-guest-requests/`
 - `/api/public-reviews/submit/`
 
-This workflow is considered an implemented feature of the project. However, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a Review—and recording the corresponding test evidence remain outstanding.
+Part of this workflow has undergone manual testing, including opening a room QR Code, submitting a guest request, changing the request status from `PENDING` to `IN_PROGRESS` and then to `COMPLETED`, and checking the response to a duplicate Review submission. However, comprehensive manual testing of all scenarios—including valid, invalid, and inactive-room QR Codes, request tracking, and complete evidence recording—remains outstanding.
 
 The implementation status of the feature should therefore be distinguished from the completion status of its manual testing.
 
@@ -359,17 +359,17 @@ The Hotel Management System contains 17 main backend applications and a correspo
 
 Five main roles are defined in the user model: Manager, Reception, Housekeeping, Maintenance, and Inventory. Frontend menus are filtered according to the user's role, while the backend uses permission classes and record-assignment checks to control access to operations.
 
-Housekeeping and Maintenance staff have restricted access to tasks and tickets related to their responsibilities. Room information is available in read-only mode to all roles, while modifications to editable room information are restricted to Manager and Reception. Room active status and operational status are also treated as separate concepts.
+Housekeeping and Maintenance staff have restricted access to tasks and tickets related to their responsibilities. Room information is available for viewing to all five roles, while modifications to editable room information are restricted to Manager and Reception. The `is_active` and `status` room fields are read-only through the regular room update operation. Room active status and operational status are separate concepts.
 
-The room-specific QR Code workflow and guest interface have been implemented. Purchasing requests are categorized into Active and History sections according to their status, while their records are retained in the system.
+The room-specific QR Code workflow and guest interface have been implemented. Part of this workflow has undergone manual testing, but comprehensive testing and evidence recording remain outstanding. Purchasing requests are categorized into Active and History sections according to their status, while their records are retained in the system.
 
-For complete documentation, the frontend menu visibility matrix must be maintained separately from the detailed API permission matrix and the results of role-based access tests. Complete manual testing and evidence recording for the guest workflow also remain outstanding.
+For complete documentation, the frontend menu visibility matrix must be maintained separately from the detailed API permission matrix and the results of role-based access tests. Comprehensive manual testing and evidence recording for the guest workflow also remain outstanding.
 
 ---
 
-**Document Version:** 1.3
+**Document Version:** 1.5
 
-**Last Updated:** 2026-11-15
+**Last Updated:** 2026-11-29
 
 **Document Type:** Modules and User Roles
 

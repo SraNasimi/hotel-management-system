@@ -117,26 +117,95 @@ All descriptions must reflect the actual source code and verified application be
 
 ### Available Testing Evidence
 
-Based on the final test execution and reviews performed in the development environment, the confirmed project evidence includes:
+Based on the latest project validation performed in the development environment on 2026-11-29, the confirmed evidence includes:
 
-- **Backend automated tests:** The latest complete backend test run passed all 949 tests. The recorded execution time was 1355.209 seconds, and the final result was `OK`.
+- **Backend automated tests:** The latest complete backend test run passed all 983 tests. The recorded execution time was 1710.811 seconds, and the final result was `OK`.
 - **Django system check:** `python manage.py check` completed without reporting any issues.
 - **Migration change check:** `python manage.py makemigrations --check --dry-run` returned `No changes detected`.
 - **Unapplied migration check:** `python manage.py migrate --check` completed without errors.
-- **Frontend production build:** `npm run build` completed successfully. Compilation and TypeScript checks passed, and 23 application routes were generated.
-- **Authentication and session-management manual tests:** The previously documented scenarios passed.
+- **Frontend production build:** `npm run build` completed successfully. Compilation and TypeScript checks passed, and all 23 application routes were generated.
+- **Authentication and session-management manual tests:** Five previously documented scenarios passed.
 - **Backend security review:** A review of permissions and security-related implementation across 17 backend modules was completed.
 - **Deployment configuration review:** `python manage.py check --deploy` reported five warnings related to production environment settings. These must be reviewed and configured appropriately before actual deployment.
+
+### Backend Automated Test Results
+
+Executed command:
+
+`python manage.py test`
+
+Results:
+
+| Metric | Result |
+|---|---|
+| Number of tests | 983 |
+| Execution time | 1710.811 seconds |
+| Final result | `OK` |
+| Test database cleanup | Completed successfully |
+
+These figures refer specifically to the backend automated test suite. They must not be presented as the total number of tests across the entire project or as the number of frontend tests.
+
+### Frontend Build Verification
+
+Executed command:
+
+`npm run build`
+
+Results:
+
+- Project compilation completed successfully.
+- TypeScript checks passed.
+- Application page data was processed successfully.
+- All 23 application routes were generated.
+- Dynamic routes, including `/guest/room/[roomId]` and `/rooms/[id]`, were included in the build.
+
+A successful production build confirms that the frontend can be compiled. It does not, by itself, verify the correct behavior of every page or user workflow. An independent frontend automated test suite has not been confirmed in the available evidence.
 
 ### Manual Authentication Test Scenarios
 
 The documented manual authentication tests include:
 
-- Rejection of login attempts with an incorrect username or password
-- Successful access-token refresh when the access token is removed and the refresh token remains valid
-- Remaining on the login page after logout and browser Back navigation
-- Removal of both access and refresh tokens after logout
-- Redirection to the login page when directly accessing the dashboard after logout
+| ID | Scenario | Result |
+|---|---|---|
+| AUTH-01 | Login with an incorrect password | Login was rejected and an appropriate error message was displayed. |
+| AUTH-02 | Remove the access token while retaining a valid refresh token | A new access token was successfully obtained. |
+| AUTH-03 | Log out and use the browser Back button | The user remained on the login page. |
+| AUTH-04 | Verify token removal after logout | Both `access_token` and `refresh_token` were removed. |
+| AUTH-05 | Directly access the dashboard after logout | The user was redirected to the login page. |
+
+These results confirm only the specified scenarios and do not constitute a complete test of every authentication workflow.
+
+### Available Manual Testing Evidence for Guest QR
+
+Parts of the guest QR workflow have been tested manually:
+
+- The room list contained rooms 101 through 104.
+- The QR Code for Room 104 was opened, and the corresponding room page was displayed.
+- The request description displayed `Room 4`, although the backend room number was 104. This discrepancy requires investigation and, if necessary, correction.
+- A guest request was successfully moved through `PENDING`, `IN_PROGRESS`, and `COMPLETED`.
+- A review was submitted, and an attempt to submit a duplicate review produced a message related to the duplicate-submission restriction.
+
+Therefore, initial practical testing evidence exists for this workflow. However, comprehensive end-to-end testing and documentation are still required, including valid and invalid QR scenarios, request submission, request tracking, and review submission.
+
+### Available Manual Testing Evidence for Purchasing
+
+Parts of the Purchasing workflow have also been tested manually:
+
+- Purchasing visibility for the Inventory role was checked.
+- The Inventory role's ability to create and edit requests in permitted states was checked.
+- Manager operations for approving, rejecting, and completing requests were tested.
+- Tissue Box request #15 was moved from `PENDING` to `APPROVED` and then to `COMPLETED`.
+- Water Bottle request #17 was rejected, and another request, #18, was completed.
+- The Active and History categorization was also checked.
+
+The categorization rules are:
+
+| Section | Request statuses |
+|---|---|
+| Active | `PENDING` and `APPROVED` |
+| History | `COMPLETED` and `REJECTED` |
+
+This evidence confirms that parts of the Purchasing workflow have been tested in practice. Nevertheless, a comprehensive manual review and complete evidence recording for this module remain outstanding.
 
 ### Deployment Configuration Warnings
 
@@ -150,23 +219,39 @@ The `python manage.py check --deploy` command reported the following five warnin
 | `security.W016` | `CSRF_COOKIE_SECURE` is not enabled |
 | `security.W018` | `DEBUG=True` |
 
-These warnings concern production security settings. Before actual deployment, HTTPS and the target server and proxy configuration must be established. HSTS, HTTPS redirection, secure cookies, and disabling DEBUG must then be configured appropriately for the final environment. Local development settings should not be changed without first considering the deployment requirements.
+These warnings concern production security settings. Before actual deployment, HTTPS and the target server and proxy configuration must be established. HSTS, HTTPS redirection, secure cookies, and disabling DEBUG must then be configured appropriately for the final environment.
 
-### Remaining Testing Activities
+Local development settings should not be changed without first considering the deployment requirements. After configuring the target environment, the deployment check should be run again.
 
-The guest QR Code workflow and the Active/History categorization in the Purchasing module have been implemented. However, end-to-end manual test evidence for these workflows must still be recorded before final delivery.
+### Remaining Comprehensive Manual Testing
 
-The following activities also remain necessary to complete the evaluation and prepare the final delivery:
+Despite the successful backend automated tests and the manual checks already performed, comprehensive manual reviews of the following modules remain outstanding:
 
-- Recording end-to-end manual test evidence for the guest QR Code workflow, including service requests and review submission
-- Recording test evidence for the Active and History sections in Purchasing
-- Completing the review and recording evidence of role-based access behavior in important workflows
-- Reviewing and completing security settings for the final deployment environment
-- Preparing the final architecture, database, and UML diagrams and adding actual application screenshots to the report
+1. Maintenance
+2. Assets
+3. Tasks
+4. Inventory
+5. Purchasing
+6. Expenses
+7. Employees
+8. Reviews
+9. Timeline
+10. Notifications
 
-**Testing limitations:** Passing the 949 backend automated tests and completing the documented reviews do not, by themselves, verify every manual workflow, every security requirement, or system behavior in the actual deployment environment. An independent frontend automated test suite has not been confirmed in the available evidence. Deployment-related security warnings must also be reviewed according to the target environment.
+Initial practical evidence exists for the guest QR workflow and Purchasing. However, their comprehensive testing and final evidence recording are still required.
 
-Testing results must be presented with their environment, methodology, and supporting evidence. Tests that have not been executed must not be reported as successful.
+### Other Remaining Testing and Documentation Activities
+
+- Complete end-to-end testing of the guest QR workflow, including valid and invalid QR scenarios, request submission, tracking-code retrieval, and review submission.
+- Investigate the room-number display discrepancy observed for Room 104.
+- Complete comprehensive manual reviews of the ten listed modules.
+- Record evidence of role-based access behavior in the frontend and important workflows.
+- Review and complete security settings for the final deployment environment.
+- Prepare the final architecture, database, and UML diagrams and add actual application screenshots to the report.
+
+**Testing limitations:** Passing the 983 backend automated tests and completing the documented reviews do not, by themselves, verify every manual workflow, every security requirement, or system behavior in the actual deployment environment. An independent frontend automated test suite has not been confirmed in the available evidence. Deployment-related security warnings must also be reviewed according to the target environment.
+
+Testing results must be presented with their environment, methodology, and supporting evidence. Tests that have not been executed must not be reported as successful. Automated tests do not replace end-to-end manual testing.
 
 ## 9.8 Chapter 7: Conclusion and Future Work
 
@@ -179,11 +264,11 @@ This chapter must distinguish implemented functionality from proposed future imp
 
 Depending on the final project status, the following items may be discussed:
 
-- Completing end-to-end testing of the room-specific guest QR Code workflow for service requests and reviews, and recording the supporting evidence
-- Completing the review and recording test evidence for the Active and History categorization in the Purchasing module
-- Reviewing and implementing a process for reissuing activation codes to employees who have not yet activated their accounts
-- Completing security configuration for the final deployment environment
-- Extending reporting, data analysis, and user-experience capabilities, if required and within the project scope
+- Completing end-to-end testing of the room-specific guest QR Code workflow and recording the supporting evidence.
+- Completing comprehensive manual reviews of Maintenance, Assets, Tasks, Inventory, Purchasing, Expenses, Employees, Reviews, Timeline, and Notifications.
+- Reviewing and implementing a process for reissuing activation codes to employees who have not yet activated their accounts.
+- Completing security configuration for the final deployment environment.
+- Extending reporting, data analysis, and user-experience capabilities, if required and within the project scope.
 
 Initial employee account activation through an activation code, as well as activation and deactivation of employees who already have linked accounts, are implemented. Reissuing activation codes for employees who have not yet activated their accounts is not currently supported.
 
@@ -221,9 +306,10 @@ Features implemented in the current version must not be described as unimplement
 - Use consistent names for technologies, modules, and user roles across all chapters.
 - Do not include passwords, secret keys, confidential information, or real personal data in the report or screenshots.
 - Prepare the final report after the remaining manual tests, documentation review, and final diagrams are completed.
+- Keep test statistics and validation results consistent with the latest confirmed execution throughout the report.
 
 **Document status:** Proposed structure of the final bachelor’s project report. Detailed chapter content, diagrams, references, and appendices will be completed in later stages.
 
-**Document version:** 1.3
+**Document version:** 1.4
 
-**Last updated:** 2026-11-15
+**Last updated:** 2026-11-29

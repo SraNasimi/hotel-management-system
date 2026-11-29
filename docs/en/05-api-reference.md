@@ -77,7 +77,7 @@ Dashboard content by role:
 
 ## 5.3. Main API Resources
 
-The following routes were extracted from the backend URL configuration and ViewSets. The methods listed represent the operations provided or restricted by each resource. Final access also depends on the user's role, permissions, record assignments, and current record state.
+The following routes were identified from the backend URL configuration and ViewSets. The methods listed represent the operations provided or restricted by each resource. Final access also depends on the user's role, permissions, record assignments, and current record state.
 
 ### 5.3.1. Rooms, Guests, and Reservations
 
@@ -218,7 +218,7 @@ This endpoint is restricted to the `MANAGER` and `RECEPTION` roles.
 
 The QR token is generated using Django's signing mechanism and the room's identifier and dedicated nonce. Public guest requests validate that the token belongs to the requested room.
 
-A token cannot be issued or regenerated for an inactive room. Deactivating a room also changes its nonce, invalidating the previous token.
+Deactivating a room changes its nonce, invalidating previously issued QR tokens. A QR token that no longer matches the room's current state cannot be used to access guest features. Public guest endpoints also validate that the room is active.
 
 ### 5.4.2. Reservation Actions
 
@@ -503,7 +503,7 @@ If successful, the response includes the request ID and tracking code.
 
 This endpoint retrieves request information and status using the tracking code. In the current implementation, tracking is available only while the associated reservation remains active, has status `CHECKED_IN`, and is within its valid date range. After the stay ends or becomes inactive, the request is no longer available through this public tracking endpoint.
 
-**Note:** In the current implementation, QR tokens do not have a time-based expiration. Their validity is checked through Django signing and matching the room identifier and nonce. Generating a new token through POST changes the nonce and invalidates the previous token.
+**Note:** QR tokens do not have a time-based expiration in the current implementation. Their validity is checked through Django signing and matching the room identifier and nonce. Generating a new token through POST changes the nonce and invalidates the previous token. Deactivating a room also changes its nonce, invalidating previously issued tokens. Public guest endpoints additionally validate that the room is active.
 
 **Guest review submission:**
 
@@ -600,9 +600,9 @@ This document serves as a reference for the routes, methods, actions, and main a
 
 ---
 
-**Document version:** 1.3
+**Document version:** 1.4
 
-**Last updated:** 2026-11-15
+**Last updated:** 2026-11-29
 
 **Document type:** API Reference
 

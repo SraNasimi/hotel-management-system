@@ -48,7 +48,7 @@ Guests can use the room-specific QR Code workflow to submit service requests and
 - Django 5.2.17
 - Django REST Framework 3.18.1
 - djangorestframework-simplejwt 5.5.1
-- PostgreSQL
+- PostgreSQL 18.6
 - psycopg 3.3.6
 - django-cors-headers 4.9.0
 - python-dotenv 1.2.3
@@ -182,6 +182,8 @@ To create an administrator account if needed:
 python manage.py createsuperuser
 ```
 
+**Important:** Creating a Django superuser does not automatically assign the application's `MANAGER` role. The application role must be configured separately through the project's supported user-management process.
+
 ### 6. Start the backend server
 
 Run:
@@ -245,7 +247,7 @@ Run these commands from the `backend/` directory with the virtual environment ac
 | `python manage.py check` | Check Django configuration |
 | `python manage.py migrate` | Apply database migrations |
 | `python manage.py makemigrations` | Generate migration files when model changes require them |
-| `python manage.py createsuperuser` | Create an administrator account |
+| `python manage.py createsuperuser` | Create a Django superuser account |
 | `python manage.py test` | Run backend tests |
 | `python manage.py runserver 127.0.0.1:8000` | Start the development server |
 | `python manage.py check --deploy` | Check deployment-related Django security settings |
@@ -349,13 +351,13 @@ This structure is intended as a high-level overview. Some application folders ma
 
 ## Testing and Verification Status
 
-The following results were recorded during the final development validation:
+The following results were recorded during the latest full development validation:
 
-- **Backend automated tests:** All 949 tests passed successfully. Execution time: 1355.209 seconds.
+- **Backend automated tests:** All 983 tests passed successfully. Execution time: 1710.811 seconds. Final result: `OK`.
 - **Django system check:** `python manage.py check` completed successfully with no issues.
 - **Migration consistency:** `python manage.py makemigrations --check --dry-run` reported `No changes detected`.
 - **Unapplied migrations:** `python manage.py migrate --check` completed without errors.
-- **Frontend production build:** `npm run build` completed successfully. TypeScript validation passed, and 23 routes were generated.
+- **Frontend production build:** `npm run build` completed successfully. TypeScript validation passed, and all 23 routes were generated.
 - **Backend security and permission review:** 17 application modules reviewed.
 - **Authentication manual tests:** The documented authentication and logout scenarios passed during manual verification.
 
@@ -367,7 +369,34 @@ The manual authentication scenarios included:
 - Removal of both access and refresh tokens after logout.
 - Redirection to the login page when accessing the dashboard directly after logout.
 
-The guest QR Code workflow and the Purchasing module's Active and History views have been implemented. End-to-end manual test evidence for these workflows still needs to be recorded. Additional role-based manual testing evidence is also pending.
+### Existing Manual Test Evidence
+
+Some application workflows have already been tested manually:
+
+- **Guest QR workflow:** Opening a room QR Code, submitting a guest request, and transitioning the request through `PENDING`, `IN_PROGRESS`, and `COMPLETED` were tested. The response to an attempt to submit a duplicate review was also checked. One observed discrepancy remains to be reviewed: the QR page for Room 104 displayed the description "Room 4".
+- **Purchasing workflow:** Practical tests covered creating, approving, rejecting, and completing purchase requests. Tissue Box request #15 moved from `PENDING` to `APPROVED` and then `COMPLETED`. Water Bottle request #17 was rejected, while request #18 was completed.
+- **Purchasing categories:** The Active section contains `PENDING` and `APPROVED` requests, while the History section contains `COMPLETED` and `REJECTED` requests.
+
+### Remaining Manual Verification
+
+Comprehensive manual end-to-end testing and evidence collection remain outstanding for the following modules and workflows:
+
+- Maintenance
+- Assets
+- Tasks
+- Inventory
+- Purchasing
+- Expenses
+- Employees
+- Reviews
+- Timeline
+- Notifications
+- Complete guest QR scenarios, including valid, invalid, and inactive-room QR Codes
+- Role-based access and interface behavior across important workflows
+
+Existing practical evidence for selected scenarios must not be confused with completion of comprehensive manual testing for an entire module.
+
+Automated backend tests do not replace manual end-to-end testing. A separate passing automated frontend test suite has not been confirmed.
 
 ### Production Deployment Check
 

@@ -1,6 +1,6 @@
 # 6. Installation and Configuration
 
-> **Documentation status:** This document is based on the current backend and frontend structure and the reported development environment. Backend dependency installation, Django configuration checks, database migrations, and the frontend production build have been performed in the development environment. However, a complete installation on a clean machine and production deployment still require independent verification.
+> **Documentation status:** This document is based on the current backend and frontend structure and the reported development environment. Backend dependency installation, Django configuration checks, migration verification, and the frontend production build have been performed in the development environment. However, a complete installation on a clean machine and production deployment still require independent verification.
 
 ## 6.1. Prerequisites
 
@@ -128,7 +128,7 @@ CSRF_COOKIE_SECURE=False
 
 These variables are not included in the current `.env.example` file, but the Django settings can read them from the environment. The values shown above are examples for local development and can be added to `.env` when needed.
 
-In production mode (`DEBUG=False`), the current backend configuration requires `ALLOWED_HOSTS` to be configured. It also requires `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, and `CSRF_COOKIE_SECURE` to be enabled. `SECURE_HSTS_SECONDS` is configurable, but it is not currently enforced as a mandatory production setting.
+In the current configuration, `ALLOWED_HOSTS` must be configured when `DEBUG=False`. Before production deployment, `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, and `CSRF_COOKIE_SECURE` should be enabled after the HTTPS environment has been configured correctly. `SECURE_HSTS_SECONDS` is configurable, but it is not currently enforced as a mandatory production setting.
 
 **Security note:** The `.env` file contains environment-specific and potentially confidential values and must not be committed to the Git repository. The `.env.example` file is intended only to provide the configuration structure and sample values; it must not contain real passwords or secrets.
 
@@ -181,6 +181,8 @@ Enter the required information, such as username, email address, and password.
 
 This account can be used to access Django Admin. Creating an account with this command does not automatically assign the `MANAGER` role in the main application. The user's application role and permissions must be configured and verified according to the system's role structure.
 
+After creating the initial account, its application role must therefore be configured appropriately. Django Admin access alone does not grant the `MANAGER` role in the main application.
+
 ### Step 8: Check Django Configuration
 
 To perform an initial configuration check, run:
@@ -196,6 +198,20 @@ System check identified no issues (0 silenced).
 ```
 
 This command checks for Django system configuration issues but does not independently verify every system integration.
+
+To check whether model changes require new migrations, run:
+
+```powershell
+python manage.py makemigrations --check --dry-run
+```
+
+The reported output for the current project was:
+
+```text
+No changes detected
+```
+
+This indicates that no unrecorded model changes requiring new migrations were detected.
 
 ### Step 9: Run the Backend Development Server
 
@@ -292,6 +308,8 @@ npm run start
 
 This command starts the frontend production server.
 
+In the reported development environment, the production build completed successfully, including TypeScript validation. A total of 23 application routes were generated.
+
 A successful build confirms that the build process completed. However, the functionality of all pages, API requests, and system workflows must be tested separately.
 
 ## 6.4. Running the Backend and Frontend Together
@@ -350,7 +368,7 @@ The following items must be reviewed before public deployment:
 - Generate and securely store `SECRET_KEY`.
 - Configure `ALLOWED_HOSTS` according to the actual deployment domain.
 - Restrict `CORS_ALLOWED_ORIGINS` to trusted origins.
-- Enable `SECURE_SSL_REDIRECT`.
+- Enable `SECURE_SSL_REDIRECT` after HTTPS has been configured correctly.
 - Enable `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE`.
 - Configure HTTPS and related security settings.
 - Store the database password securely.
@@ -361,6 +379,16 @@ The following items must be reviewed before public deployment:
 
 **Important note about HTTPS and HSTS:** Enable `SECURE_SSL_REDIRECT` and secure cookies only after confirming that HTTPS and the server configuration work correctly. Configure HSTS according to the reliability of the HTTPS setup and the domain policy. Browsers may restrict subsequent HTTP access to a domain based on its HSTS policy.
 
+**Development security check:** Running `python manage.py check --deploy` in the reported development environment produced five security warnings:
+
+- `SECURE_HSTS_SECONDS` is not configured.
+- `SECURE_SSL_REDIRECT` is not enabled.
+- `SESSION_COOKIE_SECURE` is not enabled.
+- `CSRF_COOKIE_SECURE` is not enabled.
+- `DEBUG=True`.
+
+These warnings are consistent with the reported development configuration. They do not indicate that local development is unable to run, but they must be reviewed and addressed before public deployment.
+
 ## 6.6. Installation and Configuration Verification
 
 The following items have been checked in the reported development environment:
@@ -370,12 +398,18 @@ The following items have been checked in the reported development environment:
 | `requirements.txt` exists | Confirmed |
 | Backend dependencies installed | Completed |
 | Django configuration check using `manage.py check` | No issues identified |
-| Django migrations applied | Completed |
+| Migration check using `makemigrations --check --dry-run` | No unrecorded changes detected |
+| Applied migration status | No unapplied migrations reported |
 | `package.json` and `package-lock.json` exist | Confirmed |
 | Frontend production build | Successful |
+| TypeScript validation during build | Successful |
+| Number of routes generated during build | 23 |
+| Backend automated test suite | 983 tests passed |
 | All application workflows after a fresh installation | Requires independent verification |
 
-These results describe the current development environment. They should not be interpreted as proof of a complete installation on a new machine or confirmation that all features work correctly in production.
+These results describe the current development environment. Successful backend tests and frontend builds do not replace manual testing of the main workflows or verification of installation on a new machine.
+
+Likewise, successful development checks do not confirm production deployment readiness or prove that the production security settings are correctly configured.
 
 ## 6.7. Remaining Verification Tasks
 
@@ -391,13 +425,13 @@ To ensure that the installation procedure is reproducible, the following tasks m
 8. Review production security settings.
 9. Test the main pages and workflows after a fresh project startup.
 
-**Final status:** This installation and configuration guide reflects the current source code and reported development environment. A complete clean-environment installation and production deployment still require independent verification.
+**Final status:** This installation and configuration guide reflects the current source code and reported development environment. Development verification, including 983 successful backend tests and a successful frontend production build, has been completed. However, a complete clean-environment installation, comprehensive manual testing after installation, and production deployment still require independent verification.
 
 ---
 
-**Document version:** 1.4
+**Document version:** 1.5
 
-**Last updated:** 2026-11-15
+**Last updated:** 2026-11-29
 
 **Document type:** Installation and Configuration
 

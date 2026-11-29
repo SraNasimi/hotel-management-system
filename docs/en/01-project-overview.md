@@ -93,7 +93,7 @@ This documentation describes the features identified in the reviewed version of 
 
 The actual operation of the system also depends on the runtime environment, database configuration, user permissions, and system testing results.
 
-The guest QR Code workflow, including service request submission, request tracking, and review submission, has been implemented. However, manual end-to-end testing and evidence recording for this workflow remain outstanding before final submission.
+The guest QR Code workflow, including service request submission, tracking-code retrieval, request-status viewing, and review submission, has been implemented. Part of this workflow has also been manually tested, including opening a room page through a QR Code, submitting a guest request, updating its status, and submitting a review. However, comprehensive end-to-end testing of QR Code scenarios, including valid and invalid codes, active and inactive rooms, and the complete request submission and tracking process, together with the recording of final evidence, remains outstanding.
 
 ## 1.7 Project Users and Stakeholders
 

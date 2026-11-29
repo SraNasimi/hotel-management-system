@@ -31,7 +31,7 @@ The overall architecture follows this workflow:
 | Database | PostgreSQL | Main configured database |
 | API communication | Fetch API | Through the `apiFetch` function |
 | JWT decoding in frontend | jwt-decode | Version 4 |
-| QR Code generation and display | qrcode.react | Version 4.2.0; used in the room-specific QR feature |
+| QR Code generation and display | qrcode.react | 4.2.0; used in the room-specific QR feature |
 
 The backend versions listed above refer to the installed versions in the reviewed environment. They do not necessarily mean that every dependency version is pinned in the project's dependency files.
 
@@ -163,12 +163,13 @@ Access control is implemented at two levels:
 
 Important restrictions include:
 
-- Housekeeping staff can access tasks and activities related to their responsibilities. Room information is available in read-only mode, and staff cannot manually change the operational status of rooms.
+- Housekeeping staff can access tasks and activities related to their responsibilities. Room information is available to them, but they cannot manually change the operational status of rooms.
 - Housekeeping duties are managed within the Housekeeping section rather than through an independent Tasks menu for this role.
 - Maintenance staff can access only their assigned maintenance tickets.
 - Maintenance staff can view, start, and resolve their assigned tickets.
-- Maintenance staff cannot create, edit, delete, or close maintenance tickets.
-- The manager has broader administrative access to the system.
+- Maintenance staff cannot create, edit, delete, or finally close maintenance tickets.
+- Final closure of maintenance tickets with the `CLOSED` status is restricted to the Manager.
+- The Manager has broader administrative access to the system.
 
 Hiding menus or buttons in the frontend is not sufficient for access control. The backend must also validate the permissions required for each operation.
 
@@ -181,7 +182,7 @@ The workflow includes the following features:
 - Each room has its own QR Code.
 - The QR Code is associated with its corresponding room and a signed token that can be validated by the backend.
 - Deactivating a room changes its internal security nonce and invalidates its previously issued QR Code token.
-- New QR tokens cannot be issued or regenerated for inactive rooms.
+- Previously issued QR Codes cannot be used to access guest features for inactive rooms.
 - Guests can scan the room's QR Code and access the guest interface without creating staff accounts.
 
 Guest service requests are subject to the following conditions:
@@ -190,14 +191,14 @@ Guest service requests are subject to the following conditions:
 2. The QR token must be valid and belong to the corresponding room.
 3. Exactly one active stay must exist for the room.
 
-When these conditions are met, guests can submit service requests. Each submitted request receives a tracking code. Its status can be tracked while the associated stay remains active. Previously submitted requests are preserved as operational records.
+When these conditions are met, guests can submit service requests. Each submitted request receives a tracking code. Its status can be tracked publicly while the associated stay remains active. Previously submitted requests are preserved as operational records.
 
 Review submission through the guest interface has additional restrictions:
 
 - The room must be active.
 - The QR token must be valid.
-- Exactly one active reservation must exist with the `CHECKED_IN` status.
-- The review must be submitted within the reservation's valid stay dates.
+- Exactly one active stay must exist with the `CHECKED_IN` status.
+- The review must be submitted within the valid stay dates.
 - The rating must be between 1 and 5.
 - Only one review can be submitted for each reservation.
 
@@ -209,13 +210,13 @@ The related public backend endpoints include:
 
 These endpoints can be accessed without staff authentication, but public access does not mean unrestricted access. The backend validates the QR token, room status, and applicable stay conditions.
 
-Although the guest interface and related APIs have been implemented, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a review—and recording the corresponding evidence remain outstanding.
+Although the guest interface and related APIs have been implemented, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a review—and recording the corresponding evidence remain outstanding. Partial manual evidence is available, but it does not replace comprehensive end-to-end testing.
 
 ## 3.6 Database Configuration
 
 The main database configured in the backend is PostgreSQL.
 
-The reviewed configuration contains the following settings:
+The reviewed development configuration contains the following settings:
 
 | Setting | Value |
 |---|---|
@@ -228,7 +229,7 @@ The reviewed configuration contains the following settings:
 
 The backend communicates with the database through the Django ORM.
 
-A file named `db.sqlite3` was also found in the supplied project archive. However, the reviewed backend settings specify PostgreSQL. The purpose of the SQLite file and whether it is an old or test database should be determined before final distribution.
+A file named `db.sqlite3` was also found in the supplied project archive. However, the reviewed backend settings specify PostgreSQL. The presence of this file alone does not indicate that SQLite is used by the current application configuration. Its purpose and whether it is an old or test database should be determined before final distribution.
 
 ## 3.7 Environment Variables
 
@@ -237,13 +238,13 @@ The project configuration uses environment variables to manage application setti
 | Variable | Purpose |
 |---|---|
 | `SECRET_KEY` | Django secret key; the application raises an error if it is missing. |
-| `DEBUG` | Controls Django debug mode; its default value is `False`. |
+| `DEBUG` | Controls Django debug mode; the default value in the application settings is `False`. |
 | `DB_PASSWORD` | PostgreSQL database password |
 | `ALLOWED_HOSTS` | Defines the hosts allowed by Django |
 | `CORS_ALLOWED_ORIGINS` | Defines the origins allowed to make cross-origin requests |
 | `NEXT_PUBLIC_API_URL` | Defines the frontend API base URL |
 
-A backend sample configuration file named `.env.example` is included in the project. It lists the required variable names and non-sensitive example values.
+A backend sample configuration file named `.env.example` is included in the project. It is intended to list the required variable names and example values. Its current development configuration includes `DEBUG=True`, so its values must be reviewed before use in a production environment.
 
 Sensitive values must be stored outside the source code and must not be committed to a public repository.
 
@@ -294,9 +295,9 @@ The room-specific QR Code workflow and guest interface have also been implemente
 
 ---
 
-**Document Version:** 1.3
+**Document Version:** 1.4
 
-**Last Updated:** 2026-11-14
+**Last Updated:** 2026-11-29
 
 **Document Type:** System Architecture and Technologies
 

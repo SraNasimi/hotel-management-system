@@ -1,6 +1,6 @@
 # English Documentation — Hotel Management System
 
-This directory contains the English documentation for the Hotel Management System bachelor's project. The purpose of these documents is to introduce the project, describe its requirements and architecture, explain its modules and user roles, provide API information, and document installation, testing, and system usage.
+This directory contains the English documentation for the Hotel Management System bachelor's project. The documents introduce the project, describe its requirements and architecture, explain its modules and user roles, provide API information, and document installation, testing, and system usage.
 
 ## Documentation Index
 
@@ -29,23 +29,38 @@ To become familiar with the project, the following reading order is recommended:
 
 ## Documentation Status and Validation
 
-The Persian and English project documentation has been reviewed and aligned with the current source-code structure, implemented features, business rules, and technical verification results.
+The documentation is undergoing a final review to ensure consistency with the current source code, implemented features, business rules, and verified application behavior. The Persian and English versions will be aligned after this review is completed.
 
-The final technical validation in the development environment produced the following results:
+The latest confirmed technical verification in the development environment produced the following results:
 
-- **Backend tests:** All 949 tests passed in 1355.209 seconds.
+- **Backend automated tests:** All 983 tests passed in 1710.811 seconds. The final test result was `OK`.
 - **Django system check:** `python manage.py check` completed with no issues.
 - **Migration consistency:** `python manage.py makemigrations --check --dry-run` reported `No changes detected`.
 - **Unapplied migrations:** `python manage.py migrate --check` completed without errors.
-- **Frontend production build:** Completed successfully; TypeScript checks passed and 23 routes were generated.
-- **Security and permissions review:** All 17 backend modules were reviewed.
-- **Manual authentication tests:** The main login, logout, and session-management scenarios were tested successfully.
+- **Frontend production build:** Completed successfully using Next.js 16.3.6. Compilation and TypeScript checks passed, and 23 application routes were generated.
+- **Backend security and permissions review:** A review across 17 backend modules was previously completed.
+- **Manual authentication tests:** The documented login, logout, and session-management scenarios passed.
 
-Despite the successful automated checks, end-to-end manual test evidence for some workflows still needs to be completed and recorded. These include the guest QR Code workflow, the Active and History sections of the Purchasing module, and role-based access scenarios.
+Reservations, Guest Requests, and Housekeeping have undergone recent implementation and testing work. Their final documentation must reflect the latest changes.
+
+Automated test results and successful builds do not replace end-to-end manual testing. A final manual review of the remaining modules and workflows is still required. In particular, the following modules are deferred for final comprehensive review:
+
+- Maintenance
+- Assets
+- Tasks
+- Inventory
+- Purchasing
+- Expenses
+- Employees
+- Reviews
+- Timeline
+- Notifications
+
+Existing manual evidence for Purchasing and the guest QR workflow must be reconciled with the final test records. Workflows that have not been fully verified must not be reported as completely tested.
 
 ### Deployment Configuration Status
 
-Running `python manage.py check --deploy` reported five warnings related to the current development configuration:
+The latest recorded execution of `python manage.py check --deploy` reported five warnings related to the current development configuration:
 
 - `security.W004`: `SECURE_HSTS_SECONDS` is not configured.
 - `security.W008`: `SECURE_SSL_REDIRECT` is not enabled.
@@ -53,7 +68,7 @@ Running `python manage.py check --deploy` reported five warnings related to the 
 - `security.W016`: `CSRF_COOKIE_SECURE` is not enabled.
 - `security.W018`: `DEBUG` is enabled.
 
-These settings must be configured appropriately for the target production environment, considering the domain, HTTPS setup, server, and deployment infrastructure. Therefore, successful tests and a production frontend build alone do not mean that the application is ready for public deployment.
+These settings must be configured appropriately for the target production environment, considering the domain, HTTPS setup, server, and deployment infrastructure. Successful automated tests and a production frontend build alone do not mean that the application is ready for public deployment.
 
 ## Planned Diagrams and Screenshots
 
@@ -71,3 +86,5 @@ All diagrams and screenshots must be prepared based on the source code, database
 ## Persian Documentation
 
 For the Persian version of the project documentation, refer to the [Persian Documentation Index](../fa/README.md).
+
+**Documentation status:** Under final review; content alignment, diagrams, screenshots, and remaining manual verification are pending.
