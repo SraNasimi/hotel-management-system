@@ -56,7 +56,7 @@ type ReplyFilter = "ALL" | "REPLIED" | "UNREPLIED";
 type PublicationFilter = "ALL" | "PUBLISHED" | "HIDDEN";
 
 function getList<T>(data: ApiList<T>): T[] {
-  return Array.isArray(data) ? data : data.results ?? [];
+  return Array.isArray(data) ? data : (data.results ?? []);
 }
 
 function formatDate(value: string | null): string {
@@ -94,17 +94,13 @@ function getPriorityClasses(priority: string): string {
 function getRatingStars(rating: number) {
   const normalizedRating = Math.max(
     0,
-    Math.min(5, Math.round(Number(rating) || 0))
+    Math.min(5, Math.round(Number(rating) || 0)),
   );
 
   return (
     <>
-      <span className="text-amber-400">
-        {"★".repeat(normalizedRating)}
-      </span>
-      <span className="text-slate-200">
-        {"★".repeat(5 - normalizedRating)}
-      </span>
+      <span className="text-amber-400">{"★".repeat(normalizedRating)}</span>
+      <span className="text-slate-200">{"★".repeat(5 - normalizedRating)}</span>
     </>
   );
 }
@@ -112,8 +108,7 @@ function getRatingStars(rating: number) {
 const inputClasses =
   "w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100 disabled:cursor-not-allowed disabled:bg-slate-50";
 
-const labelClasses =
-  "mb-1.5 block text-sm font-semibold text-slate-700";
+const labelClasses = "mb-1.5 block text-sm font-semibold text-slate-700";
 
 export default function ReviewsPage() {
   const router = useRouter();
@@ -131,8 +126,7 @@ export default function ReviewsPage() {
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const [selectedReview, setSelectedReview] =
-    useState<Review | null>(null);
+  const [selectedReview, setSelectedReview] = useState<Review | null>(null);
 
   const [showCommentModal, setShowCommentModal] = useState(false);
   const [showReplyModal, setShowReplyModal] = useState(false);
@@ -145,7 +139,8 @@ export default function ReviewsPage() {
   const [assignedTo, setAssignedTo] = useState("");
   const [selectedAsset, setSelectedAsset] = useState("");
   const [selectedSkill, setSelectedSkill] = useState("");
-  const [taskPriority, setTaskPriority] = useState("MEDIUM");const [loadingUsers, setLoadingUsers] = useState(false);
+  const [taskPriority, setTaskPriority] = useState("MEDIUM");
+  const [loadingUsers, setLoadingUsers] = useState(false);
   const [loadingAssets, setLoadingAssets] = useState(false);
   const [loadingSkills, setLoadingSkills] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -154,8 +149,7 @@ export default function ReviewsPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState("");
   const [ratingFilter, setRatingFilter] = useState("");
-  const [replyFilter, setReplyFilter] =
-    useState<ReplyFilter>("ALL");
+  const [replyFilter, setReplyFilter] = useState<ReplyFilter>("ALL");
   const [publicationFilter, setPublicationFilter] =
     useState<PublicationFilter>("ALL");
 
@@ -194,15 +188,14 @@ export default function ReviewsPage() {
       setReviews(
         [...reviewList].sort(
           (a, b) =>
-            new Date(b.created_at).getTime() -
-            new Date(a.created_at).getTime()
-        )
+            new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+        ),
       );
     } catch (err) {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to load reviews."
+          : "Failed to load reviews.",
       );
     } finally {
       setLoading(false);
@@ -220,7 +213,7 @@ export default function ReviewsPage() {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to load maintenance skills."
+          : "Failed to load maintenance skills.",
       );
 
       setSkills([]);
@@ -240,7 +233,7 @@ export default function ReviewsPage() {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to load assets."
+          : "Failed to load assets.",
       );
 
       setAssets([]);
@@ -255,13 +248,9 @@ export default function ReviewsPage() {
       setLoadingUsers(true);
 
       try {
-        const query = skillId
-          ? `?skill=${encodeURIComponent(skillId)}`
-          : "";
+        const query = skillId ? `?skill=${encodeURIComponent(skillId)}` : "";
 
-        const data = await apiFetch(
-          `/users/task-assignees/${query}`
-        );
+        const data = await apiFetch(`/users/task-assignees/${query}`);
 
         const userList = getList<User>(data);
 
@@ -269,18 +258,14 @@ export default function ReviewsPage() {
           userList.filter(
             (user) =>
               user.is_active &&
-              [
-                "HOUSEKEEPING",
-                "MAINTENANCE",
-                "INVENTORY",
-              ].includes(user.role)
-          )
+              ["HOUSEKEEPING", "MAINTENANCE", "INVENTORY"].includes(user.role),
+          ),
         );
       } catch (err) {
         showGlobalError(
           err instanceof Error && err.message.trim()
             ? err.message
-            : "Failed to load task assignees."
+            : "Failed to load task assignees.",
         );
 
         setUsers([]);
@@ -288,7 +273,7 @@ export default function ReviewsPage() {
         setLoadingUsers(false);
       }
     },
-    [showGlobalError]
+    [showGlobalError],
   );
 
   // Initial data loading.
@@ -299,13 +284,7 @@ export default function ReviewsPage() {
     void loadSkills();
     void loadAssets();
     void loadUsers();
-  }, [
-    accessChecked,
-    loadReviews,
-    loadSkills,
-    loadAssets,
-    loadUsers,
-  ]);
+  }, [accessChecked, loadReviews, loadSkills, loadAssets, loadUsers]);
 
   // Close and reset all modals.
   const closeModals = () => {
@@ -316,7 +295,8 @@ export default function ReviewsPage() {
     setShowTaskModal(false);
     setSelectedReview(null);
 
-    setReplyText("");setTaskTitle("");
+    setReplyText("");
+    setTaskTitle("");
     setTaskDescription("");
     setAssignedTo("");
     setSelectedAsset("");
@@ -355,9 +335,7 @@ export default function ReviewsPage() {
     setSuccessMessage("");
     setSelectedReview(review);
 
-    setTaskTitle(
-      `Follow up on review for Room ${review.room_number || "-"}`
-    );
+    setTaskTitle(`Follow up on review for Room ${review.room_number || "-"}`);
 
     setTaskDescription("");
     setAssignedTo("");
@@ -393,15 +371,12 @@ export default function ReviewsPage() {
       setSaving(true);
       setError("");
 
-      await apiFetch(
-        `/reviews/${selectedReview.id}/reply/`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            staff_reply: replyText.trim(),
-          }),
-        }
-      );
+      await apiFetch(`/reviews/${selectedReview.id}/reply/`, {
+        method: "POST",
+        body: JSON.stringify({
+          staff_reply: replyText.trim(),
+        }),
+      });
 
       setShowCommentModal(false);
       setShowReplyModal(false);
@@ -417,7 +392,7 @@ export default function ReviewsPage() {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to send reply."
+          : "Failed to send reply.",
       );
     } finally {
       setSaving(false);
@@ -439,7 +414,7 @@ export default function ReviewsPage() {
     }
 
     const selectedEmployee = users.find(
-      (user) => String(user.id) === assignedTo
+      (user) => String(user.id) === assignedTo,
     );
 
     if (!selectedEmployee) {
@@ -447,20 +422,13 @@ export default function ReviewsPage() {
       return;
     }
 
-    if (
-      selectedSkill &&
-      selectedEmployee.role !== "MAINTENANCE"
-    ) {
-      setError(
-        "Please select a maintenance employee with the selected skill."
-      );
+    if (selectedSkill && selectedEmployee.role !== "MAINTENANCE") {
+      setError("Please select a maintenance employee with the selected skill.");
       return;
     }
 
     if (selectedAsset) {
-      const asset = assets.find(
-        (item) => String(item.id) === selectedAsset
-      );
+      const asset = assets.find((item) => String(item.id) === selectedAsset);
 
       if (!asset) {
         setError("The selected asset could not be found.");
@@ -471,9 +439,7 @@ export default function ReviewsPage() {
         !selectedReview.room ||
         Number(asset.room) !== Number(selectedReview.room)
       ) {
-        setError(
-          "Please select an asset belonging to the review's room."
-        );
+        setError("Please select an asset belonging to the review's room.");
         return;
       }
     }
@@ -482,23 +448,17 @@ export default function ReviewsPage() {
       setSaving(true);
       setError("");
 
-      await apiFetch(
-        `/reviews/${selectedReview.id}/create_task/`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            title: taskTitle.trim(),
-            description: taskDescription.trim(),assigned_to: Number(assignedTo),
-            priority: taskPriority,
-            asset: selectedAsset
-              ? Number(selectedAsset)
-              : null,
-            skill: selectedSkill
-              ? Number(selectedSkill)
-              : null,
-          }),
-        }
-      );
+      await apiFetch(`/reviews/${selectedReview.id}/create_task/`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: taskTitle.trim(),
+          description: taskDescription.trim(),
+          assigned_to: Number(assignedTo),
+          priority: taskPriority,
+          asset: selectedAsset ? Number(selectedAsset) : null,
+          skill: selectedSkill ? Number(selectedSkill) : null,
+        }),
+      });
 
       setShowTaskModal(false);
       setShowCommentModal(false);
@@ -518,7 +478,7 @@ export default function ReviewsPage() {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to create task."
+          : "Failed to create task.",
       );
     } finally {
       setSaving(false);
@@ -527,8 +487,7 @@ export default function ReviewsPage() {
 
   // Display employee's real name.
   const getUserName = (user: User) => {
-    const fullName =
-      `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim();
+    const fullName = `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim();
 
     return fullName || user.username;
   };
@@ -562,9 +521,9 @@ export default function ReviewsPage() {
           selectedReview?.room != null &&
           Number(asset.room) === Number(selectedReview.room) &&
           asset.status !== "RETIRED" &&
-          asset.status !== "LOST"
+          asset.status !== "LOST",
       ),
-    [assets, selectedReview]
+    [assets, selectedReview],
   );
 
   // Statistics.
@@ -573,7 +532,7 @@ export default function ReviewsPage() {
 
     const total = reviews.reduce(
       (sum, review) => sum + Number(review.rating || 0),
-      0
+      0,
     );
 
     return total / reviews.length;
@@ -581,17 +540,15 @@ export default function ReviewsPage() {
 
   const repliedCount = useMemo(
     () =>
-      reviews.filter((review) =>
-        Boolean(review.staff_reply?.trim())
-      ).length,
-    [reviews]
+      reviews.filter((review) => Boolean(review.staff_reply?.trim())).length,
+    [reviews],
   );
 
   const awaitingReplyCount = reviews.length - repliedCount;
 
   const publishedCount = useMemo(
     () => reviews.filter((review) => review.is_published).length,
-    [reviews]
+    [reviews],
   );
 
   // Filter reviews.
@@ -601,22 +558,13 @@ export default function ReviewsPage() {
     return reviews.filter((review) => {
       const matchesSearch =
         !normalizedSearch ||
-        (review.guest_name || "")
-          .toLowerCase()
-          .includes(normalizedSearch) ||
-        (review.room_number || "")
-          .toLowerCase()
-          .includes(normalizedSearch) ||
-        (review.comment || "")
-          .toLowerCase()
-          .includes(normalizedSearch) ||
-        (review.staff_reply || "")
-          .toLowerCase()
-          .includes(normalizedSearch);
+        (review.guest_name || "").toLowerCase().includes(normalizedSearch) ||
+        (review.room_number || "").toLowerCase().includes(normalizedSearch) ||
+        (review.comment || "").toLowerCase().includes(normalizedSearch) ||
+        (review.staff_reply || "").toLowerCase().includes(normalizedSearch);
 
       const matchesRating =
-        !ratingFilter ||
-        String(review.rating) === ratingFilter;
+        !ratingFilter || String(review.rating) === ratingFilter;
 
       const hasReply = Boolean(review.staff_reply?.trim());
 
@@ -627,29 +575,19 @@ export default function ReviewsPage() {
 
       const matchesPublication =
         publicationFilter === "ALL" ||
-        (publicationFilter === "PUBLISHED" &&
-          review.is_published) ||
-        (publicationFilter === "HIDDEN" &&
-          !review.is_published);
+        (publicationFilter === "PUBLISHED" && review.is_published) ||
+        (publicationFilter === "HIDDEN" && !review.is_published);
 
       return (
-        matchesSearch &&
-        matchesRating &&
-        matchesReply &&
-        matchesPublication
+        matchesSearch && matchesRating && matchesReply && matchesPublication
       );
     });
-  }, [
-    reviews,
-    search,
-    ratingFilter,
-    replyFilter,
-    publicationFilter,
-  ]);const hasFilters = Boolean(
+  }, [reviews, search, ratingFilter, replyFilter, publicationFilter]);
+  const hasFilters = Boolean(
     search.trim() ||
     ratingFilter ||
     replyFilter !== "ALL" ||
-    publicationFilter !== "ALL"
+    publicationFilter !== "ALL",
   );
 
   function clearFilters() {
@@ -677,8 +615,8 @@ export default function ReviewsPage() {
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            Manage guest feedback, respond to reviews, and create
-            follow-up tasks when action is required.
+            Manage guest feedback, respond to reviews, and create follow-up
+            tasks when action is required.
           </p>
         </div>
 
@@ -763,12 +701,11 @@ export default function ReviewsPage() {
                 ⭐
               </div>
             </div>
-          </div><div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-slate-500">
-                  Replied
-                </p>
+                <p className="text-sm font-medium text-slate-500">Replied</p>
 
                 <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
                   {repliedCount.toLocaleString("en-US")}
@@ -812,9 +749,7 @@ export default function ReviewsPage() {
         <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <button
             type="button"
-            onClick={() =>
-              setShowFilters((previous) => !previous)
-            }
+            onClick={() => setShowFilters((previous) => !previous)}
             aria-expanded={showFilters}
             className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-slate-50/70"
           >
@@ -850,9 +785,7 @@ export default function ReviewsPage() {
                     id="review-search"
                     type="text"
                     value={search}
-                    onChange={(event) =>
-                      setSearch(event.target.value)
-                    }
+                    onChange={(event) => setSearch(event.target.value)}
                     placeholder="Guest, room or comment..."
                     className={inputClasses}
                   />
@@ -869,12 +802,11 @@ export default function ReviewsPage() {
                   <select
                     id="review-rating-filter"
                     value={ratingFilter}
-                    onChange={(event) =>
-                      setRatingFilter(event.target.value)
-                    }
+                    onChange={(event) => setRatingFilter(event.target.value)}
                     className={inputClasses}
                   >
-                    <option value="">All Ratings</option>{[5, 4, 3, 2, 1].map((rating) => (
+                    <option value="">All Ratings</option>
+                    {[5, 4, 3, 2, 1].map((rating) => (
                       <option key={rating} value={rating}>
                         {rating} {rating === 1 ? "Star" : "Stars"}
                       </option>
@@ -894,9 +826,7 @@ export default function ReviewsPage() {
                     id="review-reply-filter"
                     value={replyFilter}
                     onChange={(event) =>
-                      setReplyFilter(
-                        event.target.value as ReplyFilter
-                      )
+                      setReplyFilter(event.target.value as ReplyFilter)
                     }
                     className={inputClasses}
                   >
@@ -919,7 +849,7 @@ export default function ReviewsPage() {
                     value={publicationFilter}
                     onChange={(event) =>
                       setPublicationFilter(
-                        event.target.value as PublicationFilter
+                        event.target.value as PublicationFilter,
                       )
                     }
                     className={inputClasses}
@@ -958,10 +888,8 @@ export default function ReviewsPage() {
                 {loading
                   ? "Loading reviews..."
                   : `Showing ${filteredReviews.length.toLocaleString(
-                      "en-US"
-                    )} of ${reviews.length.toLocaleString(
-                      "en-US"
-                    )} reviews`}
+                      "en-US",
+                    )} of ${reviews.length.toLocaleString("en-US")} reviews`}
               </p>
             </div>
 
@@ -981,9 +909,8 @@ export default function ReviewsPage() {
               <div
                 className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-800"
                 aria-label="Loading"
-              /><p className="mt-4 text-sm text-slate-500">
-                Loading reviews...
-              </p>
+              />
+              <p className="mt-4 text-sm text-slate-500">Loading reviews...</p>
             </div>
           ) : filteredReviews.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
@@ -992,9 +919,7 @@ export default function ReviewsPage() {
               </div>
 
               <h3 className="text-base font-semibold text-slate-800">
-                {hasFilters
-                  ? "No matching reviews"
-                  : "No reviews found"}
+                {hasFilters ? "No matching reviews" : "No reviews found"}
               </h3>
 
               <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
@@ -1056,15 +981,10 @@ export default function ReviewsPage() {
                   {filteredReviews.map((review) => {
                     const rating = Math.max(
                       0,
-                      Math.min(
-                        5,
-                        Math.round(Number(review.rating) || 0)
-                      )
+                      Math.min(5, Math.round(Number(review.rating) || 0)),
                     );
 
-                    const hasReply = Boolean(
-                      review.staff_reply?.trim()
-                    );
+                    const hasReply = Boolean(review.staff_reply?.trim());
 
                     const comment = review.comment?.trim() || "";
 
@@ -1075,7 +995,8 @@ export default function ReviewsPage() {
                       >
                         {/* Guest */}
                         <td className="px-5 py-4">
-                          <div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-700">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-700">
                               {(review.guest_name || "?")
                                 .trim()
                                 .charAt(0)
@@ -1154,7 +1075,8 @@ export default function ReviewsPage() {
                           <span
                             className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold ${
                               review.is_published
-                                ? "bg-blue-50 text-blue-700": "bg-slate-100 text-slate-600"
+                                ? "bg-blue-50 text-blue-700"
+                                : "bg-slate-100 text-slate-600"
                             }`}
                           >
                             {review.is_published
@@ -1200,8 +1122,8 @@ export default function ReviewsPage() {
           {!loading && filteredReviews.length > 0 && (
             <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-3">
               <p className="text-xs text-slate-500">
-                {filteredReviews.length.toLocaleString("en-US")}{" "}
-                review{filteredReviews.length !== 1 ? "s" : ""} displayed
+                {filteredReviews.length.toLocaleString("en-US")} review
+                {filteredReviews.length !== 1 ? "s" : ""} displayed
                 {" · "}
                 {publishedCount.toLocaleString("en-US")} published in total
               </p>
@@ -1249,7 +1171,8 @@ export default function ReviewsPage() {
                 >
                   ×
                 </button>
-              </div>{/* Modal Content */}
+              </div>
+              {/* Modal Content */}
               <div className="overflow-y-auto p-5 sm:p-6">
                 <div className="mb-5 flex flex-wrap items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
                   <div>
@@ -1290,8 +1213,7 @@ export default function ReviewsPage() {
 
                   <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4">
                     <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-                      {selectedReview.comment?.trim() ||
-                        "No comment provided."}
+                      {selectedReview.comment?.trim() || "No comment provided."}
                     </p>
                   </div>
                 </div>
@@ -1339,7 +1261,8 @@ export default function ReviewsPage() {
               </div>
             </div>
           </div>
-        )}{/* Reply Modal */}
+        )}
+        {/* Reply Modal */}
         {showReplyModal && selectedReview && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
@@ -1367,7 +1290,7 @@ export default function ReviewsPage() {
                   </h2>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Respond professionally to the guest's feedback.
+                    Respond professionally to the guest&apos;s feedback.
                   </p>
                 </div>
 
@@ -1412,19 +1335,14 @@ export default function ReviewsPage() {
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="review-reply"
-                    className={labelClasses}
-                  >
+                  <label htmlFor="review-reply" className={labelClasses}>
                     Staff Reply
                   </label>
 
                   <textarea
                     id="review-reply"
                     value={replyText}
-                    onChange={(event) =>
-                      setReplyText(event.target.value)
-                    }
+                    onChange={(event) => setReplyText(event.target.value)}
                     rows={5}
                     maxLength={5000}
                     disabled={saving}
@@ -1441,7 +1359,8 @@ export default function ReviewsPage() {
                       {replyText.length}/5000
                     </span>
                   </div>
-                </div>{error && (
+                </div>
+                {error && (
                   <p
                     role="alert"
                     className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
@@ -1534,7 +1453,8 @@ export default function ReviewsPage() {
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <p className="text-xs text-slate-500">Guest</p><p className="mt-1 text-sm font-semibold text-slate-800">
+                      <p className="text-xs text-slate-500">Guest</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-800">
                         {selectedReview.guest_name || "-"}
                       </p>
                     </div>
@@ -1550,9 +1470,7 @@ export default function ReviewsPage() {
                     </div>
 
                     <div className="sm:col-span-2">
-                      <p className="text-xs text-slate-500">
-                        Guest Rating
-                      </p>
+                      <p className="text-xs text-slate-500">Guest Rating</p>
 
                       <p className="mt-1 text-base">
                         {getRatingStars(selectedReview.rating)}
@@ -1564,9 +1482,7 @@ export default function ReviewsPage() {
                     </div>
 
                     <div className="sm:col-span-2">
-                      <p className="text-xs text-slate-500">
-                        Comment
-                      </p>
+                      <p className="text-xs text-slate-500">Comment</p>
 
                       <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">
                         {selectedReview.comment || "No comment provided."}
@@ -1585,9 +1501,7 @@ export default function ReviewsPage() {
                     id="task-title"
                     type="text"
                     value={taskTitle}
-                    onChange={(event) =>
-                      setTaskTitle(event.target.value)
-                    }
+                    onChange={(event) => setTaskTitle(event.target.value)}
                     maxLength={200}
                     disabled={saving}
                     placeholder="Enter task title"
@@ -1597,19 +1511,14 @@ export default function ReviewsPage() {
 
                 {/* Description */}
                 <div>
-                  <label
-                    htmlFor="task-description"
-                    className={labelClasses}
-                  >
+                  <label htmlFor="task-description" className={labelClasses}>
                     Description
                   </label>
 
                   <textarea
                     id="task-description"
                     value={taskDescription}
-                    onChange={(event) =>
-                      setTaskDescription(event.target.value)
-                    }
+                    onChange={(event) => setTaskDescription(event.target.value)}
                     rows={3}
                     maxLength={5000}
                     disabled={saving}
@@ -1627,34 +1536,27 @@ export default function ReviewsPage() {
                   <select
                     id="task-asset"
                     value={selectedAsset}
-                    onChange={(event) =>
-                      setSelectedAsset(event.target.value)
-                    }
-                    disabled={
-                      saving ||
-                      !selectedReview.room ||
-                      loadingAssets
-                    }
+                    onChange={(event) => setSelectedAsset(event.target.value)}
+                    disabled={saving || !selectedReview.room || loadingAssets}
                     className={inputClasses}
                   >
                     <option value="">
                       {loadingAssets
                         ? "Loading assets..."
                         : "No asset selected"}
-                    </option>{roomAssets.map((asset) => (
+                    </option>
+                    {roomAssets.map((asset) => (
                       <option key={asset.id} value={asset.id}>
                         {getAssetLabel(asset)}
-                        {asset.room_number
-                          ?  `— Room ${asset.room_number}`
-                          : ""}
+                        {asset.room_number ? `— Room ${asset.room_number}` : ""}
                       </option>
                     ))}
                   </select>
 
                   {!selectedReview.room && (
                     <p className="mt-1.5 text-xs text-amber-700">
-                      This review is not linked to a room, so an asset
-                      cannot be selected.
+                      This review is not linked to a room, so an asset cannot be
+                      selected.
                     </p>
                   )}
 
@@ -1667,7 +1569,7 @@ export default function ReviewsPage() {
                     )}
 
                   <p className="mt-1.5 text-xs text-slate-400">
-                    Only assets belonging to the review's room are shown.
+                    Only assets belonging to the review&apos;s room are shown.
                   </p>
                 </div>
 
@@ -1680,9 +1582,7 @@ export default function ReviewsPage() {
                   <select
                     id="task-skill"
                     value={selectedSkill}
-                    onChange={(event) =>
-                      handleSkillChange(event.target.value)
-                    }
+                    onChange={(event) => handleSkillChange(event.target.value)}
                     disabled={saving || loadingSkills}
                     className={inputClasses}
                   >
@@ -1701,21 +1601,19 @@ export default function ReviewsPage() {
 
                   {selectedSkill && (
                     <p className="mt-1.5 text-xs text-slate-500">
-                      Select a Maintenance employee who matches the
-                      selected skill.
+                      Select a Maintenance employee who matches the selected
+                      skill.
                     </p>
                   )}
 
                   {selectedSkill &&
                     !loadingSkills &&
-                    skills.find(
-                      (skill) => String(skill.id) === selectedSkill
-                    )?.description && (
+                    skills.find((skill) => String(skill.id) === selectedSkill)
+                      ?.description && (
                       <p className="mt-1.5 text-xs leading-5 text-slate-400">
                         {
                           skills.find(
-                            (skill) =>
-                              String(skill.id) === selectedSkill
+                            (skill) => String(skill.id) === selectedSkill,
                           )?.description
                         }
                       </p>
@@ -1724,31 +1622,23 @@ export default function ReviewsPage() {
 
                 {/* Assigned Employee */}
                 <div>
-                  <label
-                    htmlFor="task-assignee"
-                    className={labelClasses}
-                  >
+                  <label htmlFor="task-assignee" className={labelClasses}>
                     Assign To <span className="text-red-500">*</span>
                   </label>
 
                   <select
                     id="task-assignee"
                     value={assignedTo}
-                    onChange={(event) =>
-                      setAssignedTo(event.target.value)
-                    }
-                    disabled={
-                      saving ||
-                      loadingUsers ||
-                      users.length === 0
-                    }
+                    onChange={(event) => setAssignedTo(event.target.value)}
+                    disabled={saving || loadingUsers || users.length === 0}
                     className={inputClasses}
                   >
                     <option value="">
                       {loadingUsers
                         ? "Loading employees..."
                         : "Select employee"}
-                    </option>{users.map((user) => (
+                    </option>
+                    {users.map((user) => (
                       <option key={user.id} value={user.id}>
                         {getUserName(user)} — {getRoleLabel(user.role)}
                       </option>
@@ -1766,19 +1656,14 @@ export default function ReviewsPage() {
 
                 {/* Priority */}
                 <div>
-                  <label
-                    htmlFor="task-priority"
-                    className={labelClasses}
-                  >
+                  <label htmlFor="task-priority" className={labelClasses}>
                     Priority
                   </label>
 
                   <select
                     id="task-priority"
                     value={taskPriority}
-                    onChange={(event) =>
-                      setTaskPriority(event.target.value)
-                    }
+                    onChange={(event) => setTaskPriority(event.target.value)}
                     disabled={saving}
                     className={inputClasses}
                   >
@@ -1790,7 +1675,7 @@ export default function ReviewsPage() {
 
                   <span
                     className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getPriorityClasses(
-                      taskPriority
+                      taskPriority,
                     )}`}
                   >
                     {taskPriority.replaceAll("_", " ")} Priority
@@ -1821,10 +1706,7 @@ export default function ReviewsPage() {
                   type="button"
                   onClick={() => void handleCreateTask()}
                   disabled={
-                    saving ||
-                    loadingUsers ||
-                    !assignedTo ||
-                    !taskTitle.trim()
+                    saving || loadingUsers || !assignedTo || !taskTitle.trim()
                   }
                   className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >

@@ -134,6 +134,15 @@ export default function InventoryPage() {
   const [inventoryCategory, setInventoryCategory] = useState("");
   const [inventoryStatus, setInventoryStatus] = useState("");
 
+  const [foodSearch, setFoodSearch] = useState("");
+  const [foodCategory, setFoodCategory] = useState("");
+  const [foodStockStatus, setFoodStockStatus] = useState("");
+  const [foodExpiryStatus, setFoodExpiryStatus] = useState("");
+  const [inventoryTab, setInventoryTab] = useState<"ACTIVE" | "HISTORY">(
+    "ACTIVE",
+  );
+  const [foodTab, setFoodTab] = useState<"ACTIVE" | "HISTORY">("ACTIVE");
+
   // اعمال فیلتر موجودی کم هنگام ورود از داشبورد
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -147,15 +156,6 @@ export default function InventoryPage() {
       setFoodFiltersOpen(true);
     }
   }, []);
-
-  const [foodSearch, setFoodSearch] = useState("");
-  const [foodCategory, setFoodCategory] = useState("");
-  const [foodStockStatus, setFoodStockStatus] = useState("");
-  const [foodExpiryStatus, setFoodExpiryStatus] = useState("");
-  const [inventoryTab, setInventoryTab] = useState<"ACTIVE" | "HISTORY">(
-    "ACTIVE",
-  );
-  const [foodTab, setFoodTab] = useState<"ACTIVE" | "HISTORY">("ACTIVE");
 
   // ==================== User and tasks ====================
 
