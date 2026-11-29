@@ -14,6 +14,7 @@ import { useGlobalError } from "@/components/GlobalErrorProvider";
 interface Room {
   id: number;
   number: string;
+  is_active: boolean;
 }
 
 interface Employee {
@@ -166,6 +167,7 @@ export default function HousekeepingPage() {
   const [tasks, setTasks] = useState<HousekeepingTask[]>([]);
   const [generalTasks, setGeneralTasks] = useState<GeneralTask[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [roomError, setRoomError] = useState("");
   const [employees, setEmployees] = useState<Employee[]>([]);
 
   const [userRole, setUserRole] = useState("");
@@ -191,6 +193,8 @@ export default function HousekeepingPage() {
   const [assignedToFilter, setAssignedToFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   // اعمال فیلتر وضعیت وظایف هنگام ورود از داشبورد
   useEffect(() => {
@@ -279,6 +283,12 @@ export default function HousekeepingPage() {
 
   async function handleCreateTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!room) {
+      setRoomError("Please select a room.");
+      return;
+    }
+
+    setRoomError("");
 
     if (!isManager) {
       setError("Only managers can create housekeeping tasks.");
@@ -456,24 +466,34 @@ export default function HousekeepingPage() {
     }
   }
 
-  async function handleCompleteChecklist(taskId: number, itemId: number) {
+  async function handleToggleChecklist(
+    taskId: number,
+    itemId: number,
+    isCompleted: boolean,
+  ) {
     try {
       setError("");
       setSuccess("");
       setActionLoading(`CHECKLIST-ITEM-${itemId}`);
 
-      await apiFetch(`/housekeeping/${taskId}/checklist/${itemId}/complete/`, {
+      const action = isCompleted ? "uncomplete" : "complete";
+
+      await apiFetch(`/housekeeping/${taskId}/checklist/${itemId}/${action}/`, {
         method: "POST",
       });
 
-      setSuccess("Checklist item completed.");
+      setSuccess(
+        isCompleted
+          ? "Checklist item marked as incomplete."
+          : "Checklist item completed.",
+      );
 
       await loadData();
     } catch (checklistError) {
-      console.error("Failed to complete checklist item:", checklistError);
+      console.error("Failed to update checklist item:", checklistError);
 
       showGlobalError(
-        getErrorMessage(checklistError, "Failed to complete checklist item."),
+        getErrorMessage(checklistError, "Failed to update checklist item."),
       );
     } finally {
       setActionLoading(null);
@@ -502,9 +522,9 @@ export default function HousekeepingPage() {
     [allDisplayTasks],
   );
 
-  const historyTasks = useMemo(
-    () =>
-      allDisplayTasks.filter(({ task }) => {
+  const historyTasks = useMemo(() => {
+    return allDisplayTasks
+      .filter(({ task }) => {
         const isHistory =
           task.status === "COMPLETED" || task.status === "CANCELLED";
 
@@ -516,9 +536,20 @@ export default function HousekeepingPage() {
         }
 
         return true;
-      }),
-    [allDisplayTasks, userRole, currentUserId],
-  );
+      })
+      .sort((a, b) => {
+        const dateA = new Date(
+          a.task.completed_at || a.task.created_at,
+        ).getTime();
+
+        const dateB = new Date(
+          b.task.completed_at || b.task.created_at,
+        ).getTime();
+
+        // جدیدترین رویداد ابتدا نمایش داده شود
+        return dateB - dateA || b.task.id - a.task.id;
+      });
+  }, [allDisplayTasks, userRole, currentUserId]);
 
   const displayedTasks = useMemo(() => {
     const source = activeTab === "ACTIVE" ? activeTasks : historyTasks;
@@ -556,6 +587,26 @@ export default function HousekeepingPage() {
     dateFilter,
     statusFilter,
   ]);
+  const totalPages = Math.max(1, Math.ceil(displayedTasks.length / pageSize));
+
+  const paginatedTasks = displayedTasks.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+
+  const startItem =
+    displayedTasks.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+
+  const endItem = Math.min(currentPage * pageSize, displayedTasks.length);
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, roomFilter, assignedToFilter, dateFilter, statusFilter]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const completedTodayCount = useMemo(() => {
     const today = new Date().toLocaleDateString("en-CA");
@@ -731,7 +782,10 @@ export default function HousekeepingPage() {
 
                 <button
                   type="button"
-                  onClick={() => setShowForm(false)}
+                  onClick={() => {
+                    setShowForm(false);
+                    setRoomError("");
+                  }}
                   aria-label="Close modal"
                   className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                 >
@@ -753,18 +807,27 @@ export default function HousekeepingPage() {
                     <select
                       id="housekeeping-room"
                       value={room}
-                      onChange={(event) => setRoom(event.target.value)}
-                      required
+                      onChange={(event) => {
+                        setRoom(event.target.value);
+                        setRoomError("");
+                      }}
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     >
                       <option value="">Select room</option>
 
-                      {rooms.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          Room {item.number}
-                        </option>
-                      ))}
+                      {rooms
+                        .filter((item) => item.is_active)
+                        .map((item) => (
+                          <option key={item.id} value={item.id}>
+                            Room {item.number}
+                          </option>
+                        ))}
                     </select>
+                    {roomError && (
+                      <p className="mt-1.5 text-sm text-red-600" role="alert">
+                        {roomError}
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -819,6 +882,7 @@ export default function HousekeepingPage() {
                       setAssignedTo("");
                       setNotes("");
                       setError("");
+                      setRoomError("");
                     }}
                     className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                   >
@@ -991,7 +1055,6 @@ export default function HousekeepingPage() {
                     <option value="PENDING">Pending</option>
                     <option value="IN_PROGRESS">In Progress</option>
                     <option value="COMPLETED">Completed</option>
-                    <option value="CANCELLED">Cancelled</option>
                   </select>
                 </div>
 
@@ -1127,7 +1190,7 @@ export default function HousekeepingPage() {
                   </thead>
 
                   <tbody className="divide-y divide-slate-100">
-                    {displayedTasks.map((item) => {
+                    {paginatedTasks.map((item) => {
                       const task = item.task;
                       const isGeneral = item.kind === "GENERAL";
                       const priority = getTaskPriority(item);
@@ -1182,41 +1245,44 @@ export default function HousekeepingPage() {
                             {item.kind === "HOUSEKEEPING" ? (
                               <div className="min-w-[180px] space-y-2">
                                 {item.task.checklist_items.length > 0 ? (
-                                  item.task.checklist_items.map(
-                                    (checklistItem) => (
-                                      <label
-                                        key={checklistItem.id}
-                                        className="flex items-start gap-2 text-sm"
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={checklistItem.is_completed}
-                                          disabled={
-                                            checklistItem.is_completed ||
-                                            actionLoading ===
-                                              `CHECKLIST-ITEM-${checklistItem.id}`
-                                          }
-                                          onChange={() =>
-                                            void handleCompleteChecklist(
-                                              item.task.id,
-                                              checklistItem.id,
-                                            )
-                                          }
-                                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                                        />
+                                  <ul className="space-y-2">
+                                    {item.task.checklist_items.map(
+                                      (checklistItem) => (
+                                        <li key={checklistItem.id}>
+                                          <label className="flex items-start gap-2 text-sm">
+                                            <input
+                                              type="checkbox"
+                                              checked={
+                                                checklistItem.is_completed
+                                              }
+                                              disabled={
+                                                task.status === "COMPLETED" ||
+                                                Boolean(actionLoading)
+                                              }
+                                              onChange={() =>
+                                                void handleToggleChecklist(
+                                                  item.task.id,
+                                                  checklistItem.id,
+                                                  checklistItem.is_completed,
+                                                )
+                                              }
+                                              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                            />
 
-                                        <span
-                                          className={
-                                            checklistItem.is_completed
-                                              ? "text-slate-400 line-through"
-                                              : "text-slate-700"
-                                          }
-                                        >
-                                          {checklistItem.title}
-                                        </span>
-                                      </label>
-                                    ),
-                                  )
+                                            <span
+                                              className={
+                                                checklistItem.is_completed
+                                                  ? "text-slate-400 line-through"
+                                                  : "text-slate-700"
+                                              }
+                                            >
+                                              {checklistItem.title}
+                                            </span>
+                                          </label>
+                                        </li>
+                                      ),
+                                    )}
+                                  </ul>
                                 ) : (
                                   <span className="text-xs text-slate-400">
                                     No checklist items
@@ -1341,6 +1407,41 @@ export default function HousekeepingPage() {
                     })}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {displayedTasks.length > 0 && (
+              <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-slate-500">
+                  Showing {startItem}–{endItem} of {displayedTasks.length} tasks
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={currentPage === 1}
+                    onClick={() =>
+                      setCurrentPage((page) => Math.max(1, page - 1))
+                    }
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+
+                  <span className="text-sm text-slate-600">
+                    Page {currentPage} of {totalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() =>
+                      setCurrentPage((page) => Math.min(totalPages, page + 1))
+                    }
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
             )}
           </section>

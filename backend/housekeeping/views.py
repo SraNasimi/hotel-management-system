@@ -343,7 +343,65 @@ class HousekeepingTaskViewSet(viewsets.ModelViewSet):
             HousekeepingChecklistItemSerializer(item).data,
             status=status.HTTP_200_OK,
         )
-    
+
+    @transaction.atomic
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="checklist/(?P<item_id>[^/.]+)/uncomplete"
+    )
+    def uncomplete_checklist_item(self, request, pk=None, item_id=None):
+        task = self.get_object()
+        task = HousekeepingTask.objects.select_for_update().get(pk=task.pk)
+
+        if request.user.role not in ["MANAGER", "HOUSEKEEPING"]:
+            raise PermissionDenied(
+                "You do not have permission to update checklist items."
+            )
+
+        if (
+            request.user.role == "HOUSEKEEPING"
+            and task.assigned_to_id != request.user.id
+        ):
+            raise PermissionDenied(
+                "You can only update checklist items in your assigned tasks."
+            )
+
+        if task.status == HousekeepingTask.Status.COMPLETED:
+            raise PermissionDenied(
+                "Completed tasks cannot be modified."
+            )
+
+        try:
+            item = task.checklist_items.get(pk=item_id)
+        except HousekeepingChecklistItem.DoesNotExist:
+            return Response(
+                {"detail": "Checklist item not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if not item.is_completed:
+            return Response(
+                {"detail": "This checklist item is already incomplete."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        item.is_completed = False
+        item.completed_at = None
+        item.completed_by = None
+        item.save(
+            update_fields=[
+                "is_completed",
+                "completed_at",
+                "completed_by",
+            ]
+        )
+
+        return Response(
+            HousekeepingChecklistItemSerializer(item).data,
+            status=status.HTTP_200_OK,
+        )
+
     # حذف وظیفه نظافت توسط مدیر و به‌روزرسانی وضعیت اتاق
     @transaction.atomic
     def perform_destroy(self, instance):

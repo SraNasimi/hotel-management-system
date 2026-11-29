@@ -613,6 +613,123 @@ class HousekeepingAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
+    # بررسی امکان برداشتن تیک آیتم چک‌لیست توسط کارمند مسئول وظیفه
+    def test_assigned_employee_can_uncomplete_checklist_item(self):
+        item = HousekeepingChecklistItem.objects.create(
+            task=self.task,
+            title="Clean bathroom",
+        )
+        item.mark_completed(self.employee)
+
+        self.client.force_authenticate(user=self.employee)
+        response = self.client.post(
+            reverse(
+                "housekeeping-uncomplete-checklist-item",
+                args=[self.task.id, item.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        item.refresh_from_db()
+        self.assertFalse(item.is_completed)
+        self.assertIsNone(item.completed_at)
+        self.assertIsNone(item.completed_by)
+
+    # بررسی امکان برداشتن تیک آیتم چک‌لیست توسط مدیر
+    def test_manager_can_uncomplete_checklist_item(self):
+        item = HousekeepingChecklistItem.objects.create(
+            task=self.task,
+            title="Clean bathroom",
+        )
+        item.mark_completed(self.employee)
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(
+            reverse(
+                "housekeeping-uncomplete-checklist-item",
+                args=[self.task.id, item.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        item.refresh_from_db()
+        self.assertFalse(item.is_completed)
+        self.assertIsNone(item.completed_at)
+        self.assertIsNone(item.completed_by)
+
+    # بررسی جلوگیری از برداشتن تیک آیتم چک‌لیست توسط کارمند غیرمسئول
+    def test_other_employee_cannot_uncomplete_checklist_item(self):
+        item = HousekeepingChecklistItem.objects.create(
+            task=self.task,
+            title="Clean bathroom",
+        )
+        item.mark_completed(self.employee)
+
+        self.client.force_authenticate(user=self.other_employee)
+        response = self.client.post(
+            reverse(
+                "housekeeping-uncomplete-checklist-item",
+                args=[self.task.id, item.id],
+            )
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        item.refresh_from_db()
+        self.assertTrue(item.is_completed)
+
+    # بررسی جلوگیری از برداشتن تیک آیتمی که از قبل تکمیل نشده است
+    def test_incomplete_checklist_item_cannot_be_uncompleted(self):
+        item = HousekeepingChecklistItem.objects.create(
+            task=self.task,
+            title="Clean bathroom",
+        )
+
+        self.client.force_authenticate(user=self.employee)
+        response = self.client.post(
+            reverse(
+                "housekeeping-uncomplete-checklist-item",
+                args=[self.task.id, item.id],
+            )
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # بررسی جلوگیری از تغییر چک‌لیست وظیفه تکمیل‌شده
+    def test_completed_task_checklist_item_cannot_be_uncompleted(self):
+        self.task.status = HousekeepingTask.Status.COMPLETED
+        self.task.save(update_fields=["status"])
+
+        item = HousekeepingChecklistItem.objects.create(
+            task=self.task,
+            title="Clean bathroom",
+        )
+        item.mark_completed(self.employee)
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(
+            reverse(
+                "housekeeping-uncomplete-checklist-item",
+                args=[self.task.id, item.id],
+            )
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        item.refresh_from_db()
+        self.assertTrue(item.is_completed)
+
     # بررسی جلوگیری از حذف وظیفه تکمیل‌شده توسط مدیر
     def test_completed_task_cannot_be_deleted(self):
         self.task.status = HousekeepingTask.Status.COMPLETED
