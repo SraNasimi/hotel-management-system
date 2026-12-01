@@ -2495,7 +2495,100 @@ class ReservationAPITests(APITestCase):
             initial_reservation_count,
         )
 
-        # بررسی اینکه ایجاد رزرو جدید برای اتاق غیرفعال امکان‌پذیر نباشد
+    # بررسی رد شماره تلفن نامعتبر هنگام ایجاد رزرو با guest_data
+    def test_create_reservation_rejects_invalid_guest_phone(self):
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+        initial_reservation_count = Reservation.objects.count()
+
+        invalid_phones = [
+            "0912000000",       # 10 رقم
+            "091200000000",     # 12 رقم
+            "09120abc000",      # حروف
+            "09120 00000",      # فاصله
+            "+989120000000",    # علامت و فرمت نامعتبر
+            " 09120000000 ",  # فاصله در ابتدا و انتهای شماره
+            "09120000000 ",   # فاصله در انتهای شماره
+        ]
+
+        for index, phone in enumerate(invalid_phones):
+            with self.subTest(phone=phone):
+                payload = self.reservation_payload(guest=self.guest)
+                payload.pop("guest")
+                payload["guest_data"] = self.guest_data_payload(
+                    phone=phone,
+                    national_id="",
+                )
+
+                response = self.client.post(
+                    self.list_url,
+                    payload,
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
+                # اطلاعات نامعتبر نباید مهمان یا رزرو جدید ایجاد کند
+                self.assertEqual(
+                    Guest.objects.count(),
+                    initial_guest_count,
+                )
+                self.assertEqual(
+                    Reservation.objects.count(),
+                    initial_reservation_count,
+                )
+
+    # بررسی رد کد ملی نامعتبر هنگام ایجاد رزرو با guest_data
+    def test_create_reservation_rejects_invalid_guest_national_id(self):
+        self.authenticate_as(self.reception)
+
+        initial_guest_count = Guest.objects.count()
+        initial_reservation_count = Reservation.objects.count()
+
+        invalid_national_ids = [
+            "123456789",        # 9 رقم
+            "12345678901",      # 11 رقم
+            "12345abc90",       # حروف
+            "12345 7890",       # فاصله
+            " 1234567890 ",  # فاصله در ابتدا و انتهای کد ملی
+            "1234567890 ",   # فاصله در انتهای کد ملی
+        ]
+
+        for index, national_id in enumerate(invalid_national_ids):
+            with self.subTest(national_id=national_id):
+                payload = self.reservation_payload(guest=self.guest)
+                payload.pop("guest")
+                payload["guest_data"] = self.guest_data_payload(
+                    phone=f"0913000000{index}",
+                    national_id=national_id,
+                )
+
+                response = self.client.post(
+                    self.list_url,
+                    payload,
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
+                # اطلاعات نامعتبر نباید مهمان یا رزرو جدید ایجاد کند
+                self.assertEqual(
+                    Guest.objects.count(),
+                    initial_guest_count,
+                )
+                self.assertEqual(
+                    Reservation.objects.count(),
+                    initial_reservation_count,
+                )
+
+    # بررسی اینکه ایجاد رزرو جدید برای اتاق غیرفعال امکان‌پذیر نباشد
     def test_cannot_create_reservation_for_inactive_room(self):
         self.authenticate_as(self.reception)
 

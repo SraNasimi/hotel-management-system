@@ -6,9 +6,23 @@ from rest_framework import serializers
 
 from users.models import User
 from .models import Employee
+from validators import validate_phone, validate_national_id
 
 
 class EmployeeSerializer(serializers.ModelSerializer):
+
+    phone = serializers.CharField(
+        validators=[validate_phone],
+        trim_whitespace=False,
+    )
+
+    national_id = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        validators=[validate_national_id],
+        trim_whitespace=False,
+    )
+
     class Meta:
         model = Employee
         fields = "__all__"
@@ -39,7 +53,9 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
         return attrs
 
+
 class EmployeeActivationSerializer(serializers.Serializer):
+
     activation_code = serializers.CharField(
         write_only=True,
         trim_whitespace=True,

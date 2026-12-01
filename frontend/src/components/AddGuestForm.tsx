@@ -38,26 +38,71 @@ export default function AddGuestForm({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    phone?: string;
+    national_id?: string;
+  }>({});
 
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) {
-    setForm({
-      ...form,
-      [e.target.name]: e.target.value,
-    });
+    const { name, value } = e.target;
+
+    // شماره تلفن و کد ملی فقط ارقام انگلیسی را قبول می‌کنند.
+    if (name === "phone" || name === "national_id") {
+      if (!/^[0-9]*$/.test(value)) {
+        return;
+      }
+
+      const maxLength = name === "phone" ? 11 : 10;
+
+      if (value.length > maxLength) {
+        return;
+      }
+
+      setFieldErrors((previous) => ({
+        ...previous,
+        [name]: undefined,
+      }));
+    }
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  }
+
+  function validateForm() {
+    const errors: {
+      phone?: string;
+      national_id?: string;
+    } = {};
+
+    if (!/^[0-9]{11}$/.test(form.phone)) {
+      errors.phone = "Phone number must contain exactly 11 English digits.";
+    }
+
+    if (form.national_id && !/^[0-9]{10}$/.test(form.national_id)) {
+      errors.national_id =
+        "National ID must contain exactly 10 English digits.";
+    }
+
+    setFieldErrors(errors);
+
+    return Object.keys(errors).length === 0;
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
+    setFieldErrors({});
 
-    if (
-      !form.first_name.trim() ||
-      !form.last_name.trim() ||
-      !form.phone.trim()
-    ) {
-      setError("First name, last name, and phone are required.");
+    if (!form.first_name.trim() || !form.last_name.trim()) {
+      setError("First name and last name are required.");
+      return;
+    }
+
+    if (!validateForm()) {
       return;
     }
 
@@ -66,13 +111,25 @@ export default function AddGuestForm({
 
       await apiFetch(guest ? `/guests/${guest.id}/` : "/guests/", {
         method: guest ? "PATCH" : "POST",
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          first_name: form.first_name.trim(),
+          last_name: form.last_name.trim(),
+          phone: form.phone,
+          national_id: form.national_id,
+        }),
       });
 
       onSuccess();
     } catch (error) {
       console.error(error);
-      setError(guest ? "Failed to update guest." : "Failed to add guest.");
+      setError(
+        error instanceof Error
+          ? error.message
+          : guest
+            ? "Failed to update guest."
+            : "Failed to add guest.",
+      );
     } finally {
       setLoading(false);
     }
@@ -105,6 +162,7 @@ export default function AddGuestForm({
                 name="first_name"
                 value={form.first_name}
                 onChange={handleChange}
+                required
                 className="w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300"
               />
             </div>
@@ -119,24 +177,51 @@ export default function AddGuestForm({
                 name="last_name"
                 value={form.last_name}
                 onChange={handleChange}
+                required
                 className="w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300"
               />
             </div>
 
+            {/* Phone */}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Phone *
               </label>
 
               <input
-                type="text"
+                type="tel"
                 name="phone"
                 value={form.phone}
                 onChange={handleChange}
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300"
+                maxLength={11}
+                inputMode="numeric"
+                placeholder="09123456789"
+                required
+                aria-invalid={Boolean(fieldErrors.phone)}
+                aria-describedby="guest-phone-error guest-phone-hint"
+                className={`w-full px-3 py-2.5 rounded-lg border outline-none focus:ring-2 focus:ring-slate-300 ${
+                  fieldErrors.phone
+                    ? "border-red-400 focus:ring-red-200"
+                    : "border-slate-200"
+                }`}
               />
+
+              <p id="guest-phone-hint" className="mt-1 text-xs text-slate-400">
+                Enter exactly 11 English digits.
+              </p>
+
+              {fieldErrors.phone && (
+                <p
+                  id="guest-phone-error"
+                  role="alert"
+                  className="mt-1 text-xs text-red-600"
+                >
+                  {fieldErrors.phone}
+                </p>
+              )}
             </div>
 
+            {/* Email */}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Email
@@ -151,19 +236,48 @@ export default function AddGuestForm({
               />
             </div>
 
+            {/* National ID */}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 National ID
               </label>
+
               <input
                 type="text"
                 name="national_id"
                 value={form.national_id}
                 onChange={handleChange}
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300"
+                maxLength={10}
+                inputMode="numeric"
+                placeholder="Optional - 10 digits"
+                aria-invalid={Boolean(fieldErrors.national_id)}
+                aria-describedby="guest-national-id-hint guest-national-id-error"
+                className={`w-full px-3 py-2.5 rounded-lg border outline-none focus:ring-2 focus:ring-slate-300 ${
+                  fieldErrors.national_id
+                    ? "border-red-400 focus:ring-red-200"
+                    : "border-slate-200"
+                }`}
               />
+
+              <p
+                id="guest-national-id-hint"
+                className="mt-1 text-xs text-slate-400"
+              >
+                Optional. If entered, exactly 10 English digits.
+              </p>
+
+              {fieldErrors.national_id && (
+                <p
+                  id="guest-national-id-error"
+                  role="alert"
+                  className="mt-1 text-xs text-red-600"
+                >
+                  {fieldErrors.national_id}
+                </p>
+              )}
             </div>
 
+            {/* Nationality */}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Nationality
@@ -178,6 +292,7 @@ export default function AddGuestForm({
               />
             </div>
 
+            {/* Notes */}
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Notes
@@ -194,7 +309,10 @@ export default function AddGuestForm({
           </div>
 
           {error && (
-            <div className="mx-6 mb-4 px-4 py-3 rounded-lg bg-red-50 text-red-600 text-sm">
+            <div
+              role="alert"
+              className="mx-6 mb-4 px-4 py-3 rounded-lg bg-red-50 text-red-600 text-sm"
+            >
               {error}
             </div>
           )}

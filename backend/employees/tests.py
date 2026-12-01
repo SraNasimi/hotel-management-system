@@ -234,6 +234,124 @@ class EmployeeAPITests(TestCase):
         self.assertTrue(employee.activation_code)
         self.assertEqual(employee.role, User.Role.INVENTORY)
 
+    # بررسی رد شماره تلفن با فرمت نامعتبر در API
+    def test_manager_cannot_create_employee_with_invalid_phone(self):
+        self.client.force_authenticate(user=self.manager)
+
+        invalid_phones = [
+            "0912000000",      # 10 رقم
+            "091200000000",    # 12 رقم
+            "09120abc000",     # حروف
+            "09120 00000",     # فاصله
+            "+989120000000",   # علامت و طول نامعتبر
+            " 09120000000 ",  # فاصله در ابتدا و انتهای شماره
+            "09120000000 ",   # فاصله در انتهای شماره
+        ]
+
+        for phone in invalid_phones:
+            with self.subTest(phone=phone):
+                response = self.client.post(
+                    self.list_url,
+                    {
+                        "first_name": "Test",
+                        "last_name": "Employee",
+                        "role": User.Role.INVENTORY,
+                        "phone": phone,
+                        "position": "Staff",
+                    },
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
+        # اطمینان از اینکه هیچ کارمند نامعتبری ایجاد نشده
+        self.assertEqual(Employee.objects.count(), 1)
+
+    # بررسی رد کد ملی با فرمت نامعتبر در API
+    def test_manager_cannot_create_employee_with_invalid_national_id(self):
+        self.client.force_authenticate(user=self.manager)
+
+        invalid_national_ids = [
+            "123456789",       # 9 رقم
+            "12345678901",    # 11 رقم
+            "12345abc90",     # حروف
+            "12345 67890",    # فاصله
+            " 1234567890 ",  # فاصله در ابتدا و انتهای کد ملی
+            "1234567890 ",   # فاصله در انتهای کد ملی
+        ]
+
+        for national_id in invalid_national_ids:
+            with self.subTest(national_id=national_id):
+                response = self.client.post(
+                    self.list_url,
+                    {
+                        "first_name": "Test",
+                        "last_name": "Employee",
+                        "role": User.Role.INVENTORY,
+                        "phone": "09126666666",
+                        "national_id": national_id,
+                        "position": "Staff",
+                    },
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
+        # اطمینان از اینکه هیچ کارمند نامعتبری ایجاد نشده
+        self.assertEqual(Employee.objects.count(), 1)
+
+    # بررسی پذیرش کد ملی معتبر و کد ملی اختیاری خالی
+    def test_manager_can_create_employee_with_valid_or_empty_national_id(self):
+        self.client.force_authenticate(user=self.manager)
+
+        valid_response = self.client.post(
+            self.list_url,
+            {
+                "first_name": "Sara",
+                "last_name": "Karimi",
+                "role": User.Role.INVENTORY,
+                "phone": "09126666666",
+                "national_id": "1234567890",
+                "position": "Staff",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            valid_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        employee = Employee.objects.get(phone="09126666666")
+        self.assertEqual(employee.national_id, "1234567890")
+
+        empty_response = self.client.post(
+            self.list_url,
+            {
+                "first_name": "Reza",
+                "last_name": "Karimi",
+                "role": User.Role.HOUSEKEEPING,
+                "phone": "09127777777",
+                "national_id": "",
+                "position": "Staff",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            empty_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        employee = Employee.objects.get(phone="09127777777")
+        self.assertEqual(employee.national_id, "")
+
     # بررسی جلوگیری از ثبت کارمند بدون انتخاب نقش
     def test_manager_cannot_create_employee_without_role(self):
         self.client.force_authenticate(user=self.manager)

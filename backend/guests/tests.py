@@ -101,6 +101,119 @@ class GuestAPITests(APITestCase):
         }, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    # بررسی رد کردن شماره تلفن نامعتبر هنگام ایجاد مهمان
+    def test_guest_invalid_phone_is_rejected(self):
+        self.client.force_authenticate(user=self.manager)
+
+        invalid_phones = [
+            "0912000000",       # 10 رقم
+            "091200000000",    # 12 رقم
+            "09120abc000",     # حروف
+            "09120 00000",    # فاصله
+            "+989120000000",  # علامت و فرمت نامعتبر
+            " 09120000000 ",  # فاصله در ابتدا و انتهای شماره
+            "09120000000 ",   # فاصله در انتهای شماره
+        ]
+
+        for index, phone in enumerate(invalid_phones):
+            with self.subTest(phone=phone):
+                response = self.client.post(
+                    self.list_url,
+                    {
+                        "first_name": "Test",
+                        "last_name": "Guest",
+                        "phone": phone,
+                        "email": f"invalid_phone_{index}@example.com",
+                    },
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
+        # بررسی اینکه هیچ مهمانی با شماره تلفن نامعتبر ایجاد نشده است
+        self.assertEqual(Guest.objects.count(), 1)
+
+    # بررسی رد کردن کد ملی نامعتبر هنگام ایجاد مهمان
+    def test_guest_invalid_national_id_is_rejected(self):
+        self.client.force_authenticate(user=self.manager)
+
+        invalid_national_ids = [
+            "123456789",        # 9 رقم
+            "12345678901",      # 11 رقم
+            "12345abc90",       # حروف
+            "12345 7890",       # فاصله
+            " 1234567890 ",  # فاصله در ابتدا و انتهای کد ملی
+            "1234567890 ",   # فاصله در انتهای کد ملی
+        ]
+
+        for index, national_id in enumerate(invalid_national_ids):
+            with self.subTest(national_id=national_id):
+                response = self.client.post(
+                    self.list_url,
+                    {
+                        "first_name": "Test",
+                        "last_name": "Guest",
+                        "phone": f"0913000000{index}",
+                        "national_id": national_id,
+                    },
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
+        # بررسی اینکه هیچ مهمانی با کد ملی نامعتبر ایجاد نشده است
+        self.assertEqual(Guest.objects.count(), 1)
+
+    # بررسی پذیرش کد ملی معتبر و کد ملی خالی
+    def test_guest_valid_or_empty_national_id_is_accepted(self):
+        self.client.force_authenticate(user=self.manager)
+
+        # ایجاد مهمان با کد ملی معتبر
+        valid_response = self.client.post(
+            self.list_url,
+            {
+                "first_name": "Valid",
+                "last_name": "NationalID",
+                "phone": "09130000001",
+                "national_id": "0987654321",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            valid_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        valid_guest = Guest.objects.get(phone="09130000001")
+        self.assertEqual(valid_guest.national_id, "0987654321")
+
+        # ایجاد مهمان بدون کد ملی، چون کد ملی اختیاری است
+        empty_response = self.client.post(
+            self.list_url,
+            {
+                "first_name": "Empty",
+                "last_name": "NationalID",
+                "phone": "09130000002",
+                "national_id": "",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            empty_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        empty_guest = Guest.objects.get(phone="09130000002")
+        self.assertEqual(empty_guest.national_id, "")
+
     # بررسی دریافت جزئیات یک مهمان توسط مدیر
     def test_manager_can_retrieve_guest(self):
         self.client.force_authenticate(user=self.manager)

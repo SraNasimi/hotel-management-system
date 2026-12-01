@@ -2,6 +2,7 @@ import secrets
 
 from django.db import models
 from users.models import User
+from validators import validate_phone, validate_national_id
 
 
 class Employee(models.Model):
@@ -39,11 +40,15 @@ class Employee(models.Model):
         editable=False,
     )
 
-    phone = models.CharField(max_length=20)
+    phone = models.CharField(
+        max_length=20,
+        validators=[validate_phone],
+    )
 
     national_id = models.CharField(
         max_length=20,
         blank=True,
+        validators=[validate_national_id],
     )
 
     department = models.CharField(

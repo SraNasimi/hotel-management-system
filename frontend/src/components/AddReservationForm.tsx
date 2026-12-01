@@ -109,6 +109,10 @@ export default function AddReservationForm({
     nationality: "",
     notes: "",
   });
+  const [guestFieldErrors, setGuestFieldErrors] = useState<{
+    phone?: string;
+    national_id?: string;
+  }>({});
 
   useEffect(() => {
     async function loadData() {
@@ -152,6 +156,24 @@ export default function AddReservationForm({
 
   function handleGuestChange(event: React.ChangeEvent<HTMLInputElement>) {
     const { name, value } = event.target;
+
+    // Phone and national ID accept only English digits.
+    if (name === "phone" || name === "national_id") {
+      if (!/^[0-9]*$/.test(value)) {
+        return;
+      }
+
+      const maxLength = name === "phone" ? 11 : 10;
+
+      if (value.length > maxLength) {
+        return;
+      }
+
+      setGuestFieldErrors((previous) => ({
+        ...previous,
+        [name]: undefined,
+      }));
+    }
 
     setGuestData((previous) => ({
       ...previous,
@@ -268,14 +290,29 @@ export default function AddReservationForm({
     setError("");
 
     if (step === 1 && !reservation) {
-      if (
-        !guestData.first_name.trim() ||
-        !guestData.last_name.trim() ||
-        !guestData.phone.trim()
-      ) {
-        setError(
-          "Please enter the guest's first name, last name, and phone number.",
-        );
+      const fieldErrors: {
+        phone?: string;
+        national_id?: string;
+      } = {};
+
+      if (!guestData.first_name.trim() || !guestData.last_name.trim()) {
+        setError("Please enter the guest's first name and last name.");
+        return false;
+      }
+
+      if (!/^[0-9]{11}$/.test(guestData.phone)) {
+        fieldErrors.phone =
+          "Phone number must contain exactly 11 English digits.";
+      }
+
+      if (guestData.national_id && !/^[0-9]{10}$/.test(guestData.national_id)) {
+        fieldErrors.national_id =
+          "National ID must contain exactly 10 English digits.";
+      }
+
+      setGuestFieldErrors(fieldErrors);
+
+      if (Object.keys(fieldErrors).length > 0) {
         return false;
       }
     }
@@ -342,15 +379,16 @@ export default function AddReservationForm({
       return;
     }
 
-    if (!validateStep(1) || !validateStep(2)) {
-      setCurrentStep(
-        !reservation &&
-          (!guestData.first_name.trim() ||
-            !guestData.last_name.trim() ||
-            !guestData.phone.trim())
-          ? 1
-          : 2,
-      );
+    if (!validateStep(1)) {
+      if (!reservation) {
+        setCurrentStep(1);
+      }
+
+      return;
+    }
+
+    if (!validateStep(2)) {
+      setCurrentStep(2);
       return;
     }
 
@@ -582,10 +620,26 @@ export default function AddReservationForm({
                         value={guestData.phone}
                         onChange={handleGuestChange}
                         required
-                        maxLength={20}
-                        placeholder="Phone number"
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
+                        maxLength={11}
+                        inputMode="numeric"
+                        placeholder="09123456789"
+                        aria-invalid={Boolean(guestFieldErrors.phone)}
+                        className={`w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-slate-400 ${
+                          guestFieldErrors.phone
+                            ? "border-red-400"
+                            : "border-slate-200"
+                        }`}
                       />
+
+                      {guestFieldErrors.phone && (
+                        <p role="alert" className="mt-1 text-xs text-red-600">
+                          {guestFieldErrors.phone}
+                        </p>
+                      )}
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        Enter exactly 11 English digits.
+                      </p>
                     </div>
 
                     <div>
@@ -598,10 +652,26 @@ export default function AddReservationForm({
                         name="national_id"
                         value={guestData.national_id}
                         onChange={handleGuestChange}
-                        maxLength={20}
+                        maxLength={10}
+                        inputMode="numeric"
                         placeholder="National ID (optional)"
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
+                        aria-invalid={Boolean(guestFieldErrors.national_id)}
+                        className={`w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-slate-400 ${
+                          guestFieldErrors.national_id
+                            ? "border-red-400"
+                            : "border-slate-200"
+                        }`}
                       />
+
+                      {guestFieldErrors.national_id && (
+                        <p role="alert" className="mt-1 text-xs text-red-600">
+                          {guestFieldErrors.national_id}
+                        </p>
+                      )}
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        Optional. If entered, exactly 10 English digits.
+                      </p>
                     </div>
 
                     <div>

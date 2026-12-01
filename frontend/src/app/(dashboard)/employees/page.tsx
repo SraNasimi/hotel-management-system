@@ -272,6 +272,17 @@ export default function EmployeesPage() {
       setError("Please select a system role.");
       return;
     }
+    // Validate phone number: exactly 11 English digits.
+    if (!/^[0-9]{11}$/.test(form.phone)) {
+      setError("Phone number must contain exactly 11 English digits.");
+      return;
+    }
+
+    // Validate national ID only if provided: exactly 10 English digits.
+    if (form.national_id && !/^[0-9]{10}$/.test(form.national_id)) {
+      setError("National ID must contain exactly 10 English digits.");
+      return;
+    }
 
     if (!form.position.trim()) {
       setError("Please enter the employee's job position.");
@@ -657,11 +668,11 @@ export default function EmployeesPage() {
                     const employeeName = getEmployeeName(employee);
                     const isCurrentUser = employee.user === currentUserId;
                     console.log("Employee check:", {
-  employeeId: employee.id,
-  employeeUserId: employee.user,
-  currentUserId,
-  isCurrentUser,
-});
+                      employeeId: employee.id,
+                      employeeUserId: employee.user,
+                      currentUserId,
+                      isCurrentUser,
+                    });
 
                     return (
                       <tr
@@ -912,15 +923,23 @@ export default function EmployeesPage() {
                     htmlFor="employee-phone"
                     className="mb-2 block text-sm font-semibold text-gray-700"
                   >
-                    Phone
+                    Phone <span className="text-red-500">*</span>
                   </label>
                   <input
                     id="employee-phone"
+                    type="tel"
                     name="phone"
                     value={form.phone}
                     onChange={handleChange}
+                    required
+                    maxLength={11}
+                    inputMode="numeric"
+                    placeholder="09123456789"
                     className={inputClass}
                   />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Enter exactly 11 English digits.
+                  </p>
                 </div>
 
                 <div>
@@ -932,11 +951,18 @@ export default function EmployeesPage() {
                   </label>
                   <input
                     id="employee-national-id"
+                    type="text"
                     name="national_id"
                     value={form.national_id}
                     onChange={handleChange}
+                    maxLength={10}
+                    inputMode="numeric"
+                    placeholder="10-digit National ID"
                     className={inputClass}
                   />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Optional. If entered, exactly 10 English digits.
+                  </p>
                 </div>
               </div>
 
