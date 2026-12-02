@@ -4,6 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
+import { formatDate as formatLocalizedDate } from "@/i18n/date";
+import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
+
+import {
+  assetText,
+  assetTypeLabel,
+  assetStatusLabel,
+  assetActionLabel,
+} from "@/i18n/assets";
 
 interface Asset {
   id: number;
@@ -20,6 +31,7 @@ interface Asset {
   description: string;
   maintenance_skill: number | null;
 }
+
 type AssetTab = "ACTIVE" | "HISTORY";
 
 interface Room {
@@ -106,10 +118,247 @@ const EMPTY_FORM: AssetForm = {
   maintenance_skill: "",
 };
 
+const translations: Record<string, { fa: string; en: string }> = {
+  "Hotel Operations": { fa: "عملیات هتل", en: "Hotel Operations" },
+  Assets: { fa: "اموال و تجهیزات", en: "Assets" },
+  "Manage hotel assets, equipment, locations and status.": {
+    fa: "مدیریت اموال، تجهیزات، محل استقرار و وضعیت آن‌ها",
+    en: "Manage hotel assets, equipment, locations and status.",
+  },
+  "Add Asset": { fa: "افزودن تجهیز", en: "Add Asset" },
+  Active: { fa: "فعال", en: "Active" },
+  History: { fa: "بایگانی", en: "History" },
+  "Search & Filter": { fa: "جست‌وجو و فیلتر", en: "Search & Filter" },
+  "Search Asset": { fa: "جست‌وجوی تجهیز", en: "Search Asset" },
+  "Asset name, code or type...": {
+    fa: "نام، کد یا نوع تجهیز...",
+    en: "Asset name, code or type...",
+  },
+  Status: { fa: "وضعیت", en: "Status" },
+  "All Statuses": { fa: "همه وضعیت‌ها", en: "All Statuses" },
+  Room: { fa: "اتاق", en: "Room" },
+  "All Rooms": { fa: "همه اتاق‌ها", en: "All Rooms" },
+  "General Hotel": { fa: "بخش عمومی هتل", en: "General Hotel" },
+  "Clear Filters": { fa: "پاک کردن فیلترها", en: "Clear Filters" },
+  "Loading assets...": {
+    fa: "در حال بارگذاری تجهیزات...",
+    en: "Loading assets...",
+  },
+  "No assets found": { fa: "تجهیزی یافت نشد", en: "No assets found" },
+  "There are no assets registered in the system yet.": {
+    fa: "هنوز هیچ تجهیزی در سیستم ثبت نشده است.",
+    en: "There are no assets registered in the system yet.",
+  },
+  "Add First Asset": { fa: "ثبت اولین تجهیز", en: "Add First Asset" },
+  Retry: { fa: "تلاش مجدد", en: "Retry" },
+  "No assets match your filters": {
+    fa: "هیچ تجهیزی با فیلترهای انتخاب‌شده مطابقت ندارد",
+    en: "No assets match your filters",
+  },
+  "Try changing or clearing the selected filters.": {
+    fa: "فیلترها را تغییر دهید یا پاک کنید.",
+    en: "Try changing or clearing the selected filters.",
+  },
+  Total: { fa: "تعداد", en: "Total" },
+  "matching assets": { fa: "تجهیز مطابق", en: "matching assets" },
+  Code: { fa: "کد", en: "Code" },
+  Name: { fa: "نام", en: "Name" },
+  Type: { fa: "نوع", en: "Type" },
+  Location: { fa: "محل استقرار", en: "Location" },
+  Actions: { fa: "عملیات", en: "Actions" },
+  Details: { fa: "جزئیات", en: "Details" },
+  Edit: { fa: "ویرایش", en: "Edit" },
+  Transfer: { fa: "انتقال", en: "Transfer" },
+  Delete: { fa: "حذف", en: "Delete" },
+  "Delete retired asset": {
+    fa: "حذف تجهیز خارج‌شده از رده",
+    en: "Delete retired asset",
+  },
+  Showing: { fa: "نمایش", en: "Showing" },
+  of: { fa: "از", en: "of" },
+  assets: { fa: "تجهیز", en: "assets" },
+  Previous: { fa: "قبلی", en: "Previous" },
+  Next: { fa: "بعدی", en: "Next" },
+  "Asset Details": { fa: "جزئیات تجهیز", en: "Asset Details" },
+  "Transfer Asset": { fa: "انتقال تجهیز", en: "Transfer Asset" },
+  "Edit Asset": { fa: "ویرایش تجهیز", en: "Edit Asset" },
+  "Asset information and activity history.": {
+    fa: "اطلاعات تجهیز و سوابق فعالیت آن",
+    en: "Asset information and activity history.",
+  },
+  "Update the asset's room and physical location.": {
+    fa: "اتاق و محل فیزیکی تجهیز را تغییر دهید.",
+    en: "Update the asset's room and physical location.",
+  },
+  "Enter the asset information below.": {
+    fa: "اطلاعات تجهیز را در فرم زیر وارد کنید.",
+    en: "Enter the asset information below.",
+  },
+  "Asset Code": { fa: "کد تجهیز", en: "Asset Code" },
+  "Asset Name": { fa: "نام تجهیز", en: "Asset Name" },
+  "Asset Type": { fa: "نوع تجهیز", en: "Asset Type" },
+  "Maintenance Skill": { fa: "مهارت تعمیر و نگهداری", en: "Maintenance Skill" },
+  "Not assigned": { fa: "تعیین نشده", en: "Not assigned" },
+  "No skill assigned": {
+    fa: "بدون مهارت اختصاص‌یافته",
+    en: "No skill assigned",
+  },
+  "Loading maintenance skills...": {
+    fa: "در حال بارگذاری مهارت‌ها...",
+    en: "Loading maintenance skills...",
+  },
+  "No maintenance skills were found. Check the skills API.": {
+    fa: "مهارت تعمیر و نگهداری یافت نشد. API مهارت‌ها را بررسی کنید.",
+    en: "No maintenance skills were found. Check the skills API.",
+  },
+  "Used to help assign maintenance tasks to an employee with the matching skill.":
+    {
+      fa: "برای تخصیص وظایف تعمیر و نگهداری به کارکنانی با مهارت مرتبط استفاده می‌شود.",
+      en: "Used to help assign maintenance tasks to an employee with the matching skill.",
+    },
+  "Assigned Room": { fa: "اتاق اختصاص‌یافته", en: "Assigned Room" },
+  "Loading rooms...": {
+    fa: "در حال بارگذاری اتاق‌ها...",
+    en: "Loading rooms...",
+  },
+  "Physical Location": { fa: "محل فیزیکی", en: "Physical Location" },
+  "e.g. Storage room": { fa: "مثلاً انبار", en: "e.g. Storage room" },
+  "Purchase Date": { fa: "تاریخ خرید", en: "Purchase Date" },
+  "Select date": { fa: "انتخاب تاریخ", en: "Select date" },
+  "Purchase Price": { fa: "قیمت خرید", en: "Purchase Price" },
+  Description: { fa: "توضیحات", en: "Description" },
+  "Additional information about this asset...": {
+    fa: "اطلاعات تکمیلی درباره این تجهیز...",
+    en: "Additional information about this asset...",
+  },
+  Cancel: { fa: "انصراف", en: "Cancel" },
+  "Saving...": { fa: "در حال ذخیره...", en: "Saving..." },
+  "Save Changes": { fa: "ذخیره تغییرات", en: "Save Changes" },
+  "Create Asset": { fa: "ثبت تجهیز", en: "Create Asset" },
+  "Current room:": { fa: "اتاق فعلی:", en: "Current room:" },
+  "Destination Room": { fa: "اتاق مقصد", en: "Destination Room" },
+  "New location": { fa: "محل جدید", en: "New location" },
+  "Transferring...": { fa: "در حال انتقال...", en: "Transferring..." },
+  "Confirm Transfer": { fa: "تأیید انتقال", en: "Confirm Transfer" },
+  "Activity History": { fa: "سوابق فعالیت", en: "Activity History" },
+  "Refresh History": { fa: "به‌روزرسانی سوابق", en: "Refresh History" },
+  "Loading history...": {
+    fa: "در حال بارگذاری سوابق...",
+    en: "Loading history...",
+  },
+  "No activity history found for this asset.": {
+    fa: "هیچ سابقه فعالیتی برای این تجهیز ثبت نشده است.",
+    en: "No activity history found for this asset.",
+  },
+  "No description provided.": {
+    fa: "توضیحاتی ثبت نشده است.",
+    en: "No description provided.",
+  },
+  Close: { fa: "بستن", en: "Close" },
+  "Dismiss message": { fa: "بستن پیام", en: "Dismiss message" },
+  "Delete Asset?": { fa: "حذف تجهیز؟", en: "Delete Asset?" },
+  "Change Asset Status?": {
+    fa: "تغییر وضعیت تجهیز؟",
+    en: "Change Asset Status?",
+  },
+  "Are you sure you want to delete": {
+    fa: "آیا از حذف این تجهیز اطمینان دارید؟",
+    en: "Are you sure you want to delete",
+  },
+  "This action cannot be undone.": {
+    fa: "این عملیات قابل بازگشت نیست.",
+    en: "This action cannot be undone.",
+  },
+  "Change the status of": {
+    fa: "آیا می‌خواهید وضعیت تجهیز",
+    en: "Change the status of",
+  },
+  from: { fa: "را از", en: "from" },
+  to: { fa: "به", en: "to" },
+  "Please wait...": { fa: "لطفاً صبر کنید...", en: "Please wait..." },
+  "Confirm Change": { fa: "تأیید تغییر", en: "Confirm Change" },
+  "Asset created successfully.": {
+    fa: "تجهیز با موفقیت ثبت شد.",
+    en: "Asset created successfully.",
+  },
+  "Asset updated successfully.": {
+    fa: "اطلاعات تجهیز با موفقیت به‌روزرسانی شد.",
+    en: "Asset updated successfully.",
+  },
+  "Asset transferred successfully.": {
+    fa: "تجهیز با موفقیت منتقل شد.",
+    en: "Asset transferred successfully.",
+  },
+  "Asset deleted successfully.": {
+    fa: "تجهیز با موفقیت حذف شد.",
+    en: "Asset deleted successfully.",
+  },
+  "Asset status updated successfully.": {
+    fa: "وضعیت تجهیز با موفقیت تغییر کرد.",
+    en: "Asset status updated successfully.",
+  },
+  "Asset code and name are required.": {
+    fa: "کد و نام تجهیز الزامی هستند.",
+    en: "Asset code and name are required.",
+  },
+  "Asset type and status are required.": {
+    fa: "نوع و وضعیت تجهیز الزامی هستند.",
+    en: "Asset type and status are required.",
+  },
+  "Purchase price must be a non-negative whole number.": {
+    fa: "قیمت خرید باید یک عدد صحیح و غیرمنفی باشد.",
+    en: "Purchase price must be a non-negative whole number.",
+  },
+  "Failed to load assets.": {
+    fa: "بارگذاری تجهیزات ناموفق بود.",
+    en: "Failed to load assets.",
+  },
+  "Failed to load rooms.": {
+    fa: "بارگذاری اتاق‌ها ناموفق بود.",
+    en: "Failed to load rooms.",
+  },
+  "Failed to load maintenance skills.": {
+    fa: "بارگذاری مهارت‌های تعمیر و نگهداری ناموفق بود.",
+    en: "Failed to load maintenance skills.",
+  },
+  "Failed to load asset history.": {
+    fa: "بارگذاری سوابق تجهیز ناموفق بود.",
+    en: "Failed to load asset history.",
+  },
+  "Failed to save asset.": {
+    fa: "ذخیره تجهیز ناموفق بود.",
+    en: "Failed to save asset.",
+  },
+  "Failed to transfer asset.": {
+    fa: "انتقال تجهیز ناموفق بود.",
+    en: "Failed to transfer asset.",
+  },
+  "The operation failed.": {
+    fa: "انجام عملیات ناموفق بود.",
+    en: "The operation failed.",
+  },
+  "Air Conditioner": { fa: "کولر گازی", en: "Air Conditioner" },
+  TV: { fa: "تلویزیون", en: "TV" },
+  Refrigerator: { fa: "یخچال", en: "Refrigerator" },
+  "Hair Dryer": { fa: "سشوار", en: "Hair Dryer" },
+  Safe: { fa: "گاوصندوق", en: "Safe" },
+  "Electric Kettle": { fa: "کتری برقی", en: "Electric Kettle" },
+  Iron: { fa: "اتو", en: "Iron" },
+  Telephone: { fa: "تلفن", en: "Telephone" },
+  Mirror: { fa: "آینه", en: "Mirror" },
+  Bed: { fa: "تخت", en: "Bed" },
+  "Vacuum Cleaner": { fa: "جاروبرقی", en: "Vacuum Cleaner" },
+  "Washing Machine": { fa: "ماشین لباسشویی", en: "Washing Machine" },
+  Dryer: { fa: "خشک‌کن", en: "Dryer" },
+  Other: { fa: "سایر", en: "Other" },
+  "Under Maintenance": { fa: "در حال تعمیر", en: "Under Maintenance" },
+  Damaged: { fa: "خراب", en: "Damaged" },
+  Retired: { fa: "خارج‌شده از رده", en: "Retired" },
+  Lost: { fa: "مفقود", en: "Lost" },
+};
+
 function getList<T>(data: unknown): T[] {
-  if (Array.isArray(data)) {
-    return data as T[];
-  }
+  if (Array.isArray(data)) return data as T[];
 
   if (
     data &&
@@ -123,41 +372,37 @@ function getList<T>(data: unknown): T[] {
   return [];
 }
 
-function formatLabel(value: string | null | undefined) {
+function formatDate(value: string | null | undefined, language: "fa" | "en") {
   if (!value) return "-";
-
-  return value
-    .replaceAll("_", " ")
-    .toLowerCase()
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return formatLocalizedDate(value.slice(0, 10), language);
 }
 
-function formatDate(value: string | null | undefined) {
-  if (!value) return "-";
-
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-
-  if (Number.isNaN(date.getTime())) return value;
-
-  return date.toLocaleDateString();
-}
-
-function formatDateTime(value: string) {
+function formatDateTime(value: string, language: "fa" | "en") {
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return value;
 
-  return date.toLocaleString();
+  return new Intl.DateTimeFormat(
+    language === "fa" ? "fa-IR-u-ca-persian" : "en-GB",
+    {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    },
+  ).format(date);
 }
 
-function formatMoney(value: number | string | null | undefined) {
+function formatMoney(
+  value: number | string | null | undefined,
+  language: "fa" | "en",
+) {
   const amount = Number(value ?? 0);
-
   if (!Number.isFinite(amount)) return "0";
 
-  return new Intl.NumberFormat("en-US", {
+  return formatNumber(amount, language, {
     maximumFractionDigits: 0,
-  }).format(amount);
+  });
 }
 
 function getStatusClass(status: string) {
@@ -178,9 +423,7 @@ function getStatusClass(status: string) {
 }
 
 function getInitialForm(asset?: Asset): AssetForm {
-  if (!asset) {
-    return { ...EMPTY_FORM };
-  }
+  if (!asset) return { ...EMPTY_FORM };
 
   return {
     code: asset.code ?? "",
@@ -199,6 +442,26 @@ function getInitialForm(asset?: Asset): AssetForm {
 
 export default function AssetsPage() {
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+  const isPersian = language === "fa";
+
+  const t = (value: string) =>
+    translations[value]?.[language] ?? assetText(value, language);
+
+  const number = (value: number) => formatNumber(value, language);
+
+  const getTypeLabel = (value: string) => {
+    const known = ASSET_TYPES.find(([key]) => key === value)?.[1] ?? value;
+    return translations[known]?.[language] ?? assetTypeLabel(value, language);
+  };
+
+  const getStatusLabel = (value: string) => {
+    const known = ASSET_STATUSES.find(([key]) => key === value)?.[1] ?? value;
+    return translations[known]?.[language] ?? assetStatusLabel(value, language);
+  };
+
+  const getActionLabel = (value: string) => assetActionLabel(value, language);
+
   const [assets, setAssets] = useState<Asset[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [maintenanceSkills, setMaintenanceSkills] = useState<
@@ -225,11 +488,9 @@ export default function AssetsPage() {
   const [modal, setModal] = useState<"form" | "details" | "transfer" | null>(
     null,
   );
-
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
     null,
   );
-
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
   const [form, setForm] = useState<AssetForm>({ ...EMPTY_FORM });
 
@@ -243,63 +504,57 @@ export default function AssetsPage() {
   useEffect(() => {
     if (!successMessage) return;
 
-    const timeout = window.setTimeout(() => {
-      setSuccessMessage("");
-    }, 4000);
-
+    const timeout = window.setTimeout(() => setSuccessMessage(""), 4000);
     return () => window.clearTimeout(timeout);
   }, [successMessage]);
 
   const loadAssets = useCallback(async () => {
     try {
       setLoading(true);
-
       const data: unknown = await apiFetch("/assets/");
       setAssets(getList<Asset>(data));
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to load assets.",
+          : t("Failed to load assets."),
       );
     } finally {
       setLoading(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, language]);
 
   const loadRooms = useCallback(async () => {
     try {
       setRoomsLoading(true);
-
       const data: unknown = await apiFetch("/rooms/");
       setRooms(getList<Room>(data));
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to load rooms.",
+          : t("Failed to load rooms."),
       );
     } finally {
       setRoomsLoading(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, language]);
 
   const loadMaintenanceSkills = useCallback(async () => {
     try {
       setSkillsLoading(true);
-
       const data: unknown = await apiFetch("/users/maintenance-skills/");
       setMaintenanceSkills(getList<MaintenanceSkill>(data));
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to load maintenance skills.",
+          : t("Failed to load maintenance skills."),
       );
     } finally {
       setSkillsLoading(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, language]);
 
   useEffect(() => {
     const token = localStorage.getItem("access_token");
@@ -346,7 +601,7 @@ export default function AssetsPage() {
           ? ["ACTIVE", "UNDER_MAINTENANCE", "DAMAGED"].includes(asset.status)
           : ["RETIRED", "LOST"].includes(asset.status);
 
-      const assetTypeLabel =
+      const typeLabel =
         ASSET_TYPES.find(([value]) => value === asset.asset_type)?.[1] ??
         asset.asset_type;
 
@@ -355,7 +610,7 @@ export default function AssetsPage() {
         (asset.name ?? "").toLowerCase().includes(normalizedSearch) ||
         (asset.code ?? "").toLowerCase().includes(normalizedSearch) ||
         (asset.asset_type ?? "").toLowerCase().includes(normalizedSearch) ||
-        (assetTypeLabel ?? "").toLowerCase().includes(normalizedSearch);
+        (typeLabel ?? "").toLowerCase().includes(normalizedSearch);
 
       const matchesStatus = !statusFilter || asset.status === statusFilter;
 
@@ -381,10 +636,9 @@ export default function AssetsPage() {
   }, [activeTab, search, statusFilter, roomFilter]);
 
   useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
+    if (currentPage > totalPages) setCurrentPage(totalPages);
   }, [currentPage, totalPages]);
+
   const hasFilters = Boolean(search.trim() || statusFilter || roomFilter);
 
   const selectedHistory = useMemo(() => {
@@ -430,7 +684,6 @@ export default function AssetsPage() {
   async function loadAssetHistory(assetId: number) {
     try {
       setLoadingHistory(true);
-
       const data: unknown = await apiFetch("/asset-history/");
       const allHistory = getList<AssetHistory>(data);
 
@@ -440,7 +693,7 @@ export default function AssetsPage() {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to load asset history.",
+          : t("Failed to load asset history."),
       );
     } finally {
       setLoadingHistory(false);
@@ -448,18 +701,26 @@ export default function AssetsPage() {
   }
 
   function updateForm<K extends keyof AssetForm>(key: K, value: AssetForm[K]) {
-    setForm((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
+    setForm((previous) => ({ ...previous, [key]: value }));
   }
 
   function getMaintenanceSkillName(skillId: number | null | undefined) {
-    if (skillId == null) return "Not assigned";
+    if (skillId == null) return t("Not assigned");
 
     const skill = maintenanceSkills.find((item) => item.id === skillId);
+    return (
+      skill?.name ?? `${isPersian ? "مهارت" : "Skill"} #${number(skillId)}`
+    );
+  }
 
-    return skill?.name ?? `Skill #${skillId}`;
+  function getRoomName(roomId: number | null) {
+    if (roomId == null) return t("General Hotel");
+
+    const room = rooms.find((item) => item.id === roomId);
+
+    return room
+      ? `${isPersian ? "اتاق" : "Room"} ${number(Number(room.number))}`
+      : `${isPersian ? "اتاق" : "Room"} ${number(roomId)}`;
   }
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
@@ -471,18 +732,19 @@ export default function AssetsPage() {
     setSuccessMessage("");
 
     if (!form.code.trim() || !form.name.trim()) {
-      setFormError("Asset code and name are required.");
+      setFormError(t("Asset code and name are required."));
       return;
     }
 
     if (!form.asset_type || !form.status) {
-      setFormError("Asset type and status are required.");
+      setFormError(t("Asset type and status are required."));
       return;
     }
+
     const price = Number(form.purchase_price);
 
     if (!Number.isFinite(price) || !Number.isInteger(price) || price < 0) {
-      setFormError("Purchase price must be a non-negative whole number.");
+      setFormError(t("Purchase price must be a non-negative whole number."));
       return;
     }
 
@@ -524,14 +786,14 @@ export default function AssetsPage() {
 
       setSuccessMessage(
         isEditing
-          ? "Asset updated successfully."
-          : "Asset created successfully.",
+          ? t("Asset updated successfully.")
+          : t("Asset created successfully."),
       );
     } catch (error) {
       setFormError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to save asset.",
+          : t("Failed to save asset."),
       );
     } finally {
       setSaving(false);
@@ -561,12 +823,12 @@ export default function AssetsPage() {
       setSelectedAsset(null);
       await loadAssets();
 
-      setSuccessMessage("Asset transferred successfully.");
+      setSuccessMessage(t("Asset transferred successfully."));
     } catch (error) {
       setFormError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to transfer asset.",
+          : t("Failed to transfer asset."),
       );
     } finally {
       setSaving(false);
@@ -576,21 +838,14 @@ export default function AssetsPage() {
   async function handleStatusChange(asset: Asset, status: string) {
     if (!canManage || asset.status === status) return;
 
-    setConfirmAction({
-      type: "status",
-      asset,
-      newStatus: status,
-    });
+    setConfirmAction({ type: "status", asset, newStatus: status });
   }
 
   async function handleDelete(asset: Asset) {
     if (!canManage || asset.status !== "RETIRED" || deleting) return;
 
     setSelectedAsset(asset);
-    setConfirmAction({
-      type: "delete",
-      asset,
-    });
+    setConfirmAction({ type: "delete", asset });
   }
 
   async function handleConfirmAction() {
@@ -603,9 +858,7 @@ export default function AssetsPage() {
       setSuccessMessage("");
 
       if (type === "delete") {
-        await apiFetch(`/assets/${asset.id}/`, {
-          method: "DELETE",
-        });
+        await apiFetch(`/assets/${asset.id}/`, { method: "DELETE" });
 
         if (selectedAsset?.id === asset.id) {
           setModal(null);
@@ -621,28 +874,20 @@ export default function AssetsPage() {
       setConfirmAction(null);
       await loadAssets();
 
-      if (type === "delete") {
-        setSuccessMessage("Asset deleted successfully.");
-      } else {
-        setSuccessMessage("Asset status updated successfully.");
-      }
+      setSuccessMessage(
+        type === "delete"
+          ? t("Asset deleted successfully.")
+          : t("Asset status updated successfully."),
+      );
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "The operation failed.",
+          : t("The operation failed."),
       );
     } finally {
       setDeleting(false);
     }
-  }
-
-  function getRoomName(roomId: number | null) {
-    if (roomId == null) return "General Hotel";
-
-    const room = rooms.find((item) => item.id === roomId);
-
-    return room ? `Room ${room.number}` : `Room #${roomId}`;
   }
 
   const inputClass =
@@ -654,7 +899,7 @@ export default function AssetsPage() {
     "rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
-    <main className="p-6 lg:p-8">
+    <main dir={direction} className="p-6 lg:p-8">
       <div className="mx-auto max-w-7xl">
         {successMessage && (
           <div
@@ -667,21 +912,22 @@ export default function AssetsPage() {
             <button
               type="button"
               onClick={() => setSuccessMessage("")}
-              aria-label="Dismiss message"
-              className="ml-auto text-green-700 hover:text-green-900"
+              aria-label={t("Dismiss message")}
+              className="ms-auto text-green-700 hover:text-green-900"
             >
               ×
             </button>
           </div>
         )}
+
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <p className="mb-1 text-sm text-slate-500">Hotel Operations</p>
-
-            <h1 className="text-3xl font-bold text-slate-800">Assets</h1>
-
+            <p className="mb-1 text-sm text-slate-500">
+              {t("Hotel Operations")}
+            </p>
+            <h1 className="text-3xl font-bold text-slate-800">{t("Assets")}</h1>
             <p className="mt-2 text-slate-500">
-              Manage hotel assets, equipment, locations and status.
+              {t("Manage hotel assets, equipment, locations and status.")}
             </p>
           </div>
 
@@ -691,12 +937,11 @@ export default function AssetsPage() {
               onClick={openCreate}
               className="rounded-lg bg-slate-800 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700"
             >
-              + Add Asset
+              + {t("Add Asset")}
             </button>
           )}
         </div>
 
-        {/* Active / History Tabs */}
         <div className="mb-5 flex gap-2 border-b border-slate-200">
           <button
             type="button"
@@ -710,14 +955,14 @@ export default function AssetsPage() {
                 : "border-transparent text-slate-500 hover:text-slate-700"
             }`}
           >
-            Active (
-            {
+            {t("Active")} (
+            {number(
               assets.filter((asset) =>
                 ["ACTIVE", "UNDER_MAINTENANCE", "DAMAGED"].includes(
                   asset.status,
                 ),
-              ).length
-            }
+              ).length,
+            )}
             )
           </button>
 
@@ -733,32 +978,31 @@ export default function AssetsPage() {
                 : "border-transparent text-slate-500 hover:text-slate-700"
             }`}
           >
-            History (
-            {
+            {t("History")} (
+            {number(
               assets.filter((asset) =>
                 ["RETIRED", "LOST"].includes(asset.status),
-              ).length
-            }
+              ).length,
+            )}
             )
           </button>
         </div>
 
-        {/* Search & Filter */}
         <div className="mb-6 rounded-2xl border border-slate-200 bg-white">
           <button
             type="button"
             onClick={() => setShowFilters((previous) => !previous)}
             aria-expanded={showFilters}
-            className="flex w-full items-center justify-between px-5 py-4 text-left"
+            className="flex w-full items-center justify-between px-5 py-4 text-start"
           >
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-slate-700">
-                🔍 Search & Filter
+                🔍 {t("Search & Filter")}
               </span>
 
               {hasFilters && (
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                  Active
+                  {t("Active")}
                 </span>
               )}
             </div>
@@ -772,48 +1016,50 @@ export default function AssetsPage() {
             <div className="border-t border-slate-100 px-5 py-5">
               <div className="grid gap-4 md:grid-cols-3">
                 <div>
-                  <label className={labelClass}>Search Asset</label>
+                  <label className={labelClass}>{t("Search Asset")}</label>
                   <input
                     type="text"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Asset name, code or type..."
+                    placeholder={t("Asset name, code or type...")}
                     className={inputClass}
                   />
                 </div>
 
                 <div>
-                  <label className={labelClass}>Status</label>
+                  <label className={labelClass}>{t("Status")}</label>
                   <select
                     value={statusFilter}
                     onChange={(event) => setStatusFilter(event.target.value)}
                     className={inputClass}
                   >
-                    <option value="">All Statuses</option>
-
-                    {statusOptions.map(([value, label]) => (
+                    <option value="">{t("All Statuses")}</option>
+                    {statusOptions.map(([value]) => (
                       <option key={value} value={value}>
-                        {label}
+                        {getStatusLabel(value)}
                       </option>
                     ))}
                   </select>
                 </div>
+
                 <div>
-                  <label className={labelClass}>Room</label>
+                  <label className={labelClass}>{t("Room")}</label>
                   <select
                     value={roomFilter}
                     onChange={(event) => setRoomFilter(event.target.value)}
                     className={inputClass}
                   >
-                    <option value="">All Rooms</option>
+                    <option value="">{t("All Rooms")}</option>
 
                     {roomOptions.hasGeneralHotel && (
-                      <option value="GENERAL_HOTEL">General Hotel</option>
+                      <option value="GENERAL_HOTEL">
+                        {t("General Hotel")}
+                      </option>
                     )}
 
                     {roomOptions.rooms.map((room) => (
                       <option key={room} value={room}>
-                        Room {room}
+                        {isPersian ? "اتاق" : "Room"} {number(Number(room))}
                       </option>
                     ))}
                   </select>
@@ -827,7 +1073,7 @@ export default function AssetsPage() {
                     onClick={clearFilters}
                     className={secondaryButtonClass}
                   >
-                    Clear Filters
+                    {t("Clear Filters")}
                   </button>
                 </div>
               )}
@@ -836,19 +1082,19 @@ export default function AssetsPage() {
         </div>
 
         {loading && (
-          <p className="mt-6 text-sm text-slate-500">Loading assets...</p>
+          <p className="mt-6 text-sm text-slate-500">
+            {t("Loading assets...")}
+          </p>
         )}
 
         {!loading && assets.length === 0 && (
           <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
             <div className="mb-3 text-4xl">🧰</div>
-
             <h2 className="text-lg font-semibold text-slate-800">
-              No assets found
+              {t("No assets found")}
             </h2>
-
             <p className="mt-2 text-sm text-slate-500">
-              There are no assets registered in the system yet.
+              {t("There are no assets registered in the system yet.")}
             </p>
 
             {canManage && (
@@ -857,16 +1103,16 @@ export default function AssetsPage() {
                 onClick={openCreate}
                 className="mt-4 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
               >
-                Add First Asset
+                {t("Add First Asset")}
               </button>
             )}
 
             <button
               type="button"
               onClick={() => void loadAssets()}
-              className="ml-2 mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="ms-2 mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              Retry
+              {t("Retry")}
             </button>
           </div>
         )}
@@ -874,21 +1120,18 @@ export default function AssetsPage() {
         {!loading && assets.length > 0 && filteredAssets.length === 0 && (
           <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
             <div className="mb-3 text-4xl">🔍</div>
-
             <h2 className="text-lg font-semibold text-slate-800">
-              No assets match your filters
+              {t("No assets match your filters")}
             </h2>
-
             <p className="mt-2 text-sm text-slate-500">
-              Try changing or clearing the selected filters.
+              {t("Try changing or clearing the selected filters.")}
             </p>
-
             <button
               type="button"
               onClick={clearFilters}
               className={`mt-4 ${secondaryButtonClass}`}
             >
-              Clear Filters
+              {t("Clear Filters")}
             </button>
           </div>
         )}
@@ -896,16 +1139,16 @@ export default function AssetsPage() {
         {!loading && filteredAssets.length > 0 && (
           <>
             <div className="mb-4 text-sm text-slate-500">
-              Total{" "}
+              {t("Total")}{" "}
               <span className="font-semibold text-slate-700">
-                {filteredAssets.length}
+                {number(filteredAssets.length)}
               </span>{" "}
-              matching assets
+              {t("matching assets")}
             </div>
 
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1100px] text-left">
+                <table className="w-full min-w-[1100px] text-start">
                   <thead className="border-b border-slate-200 bg-slate-50">
                     <tr>
                       {[
@@ -919,9 +1162,9 @@ export default function AssetsPage() {
                       ].map((heading) => (
                         <th
                           key={heading}
-                          className="px-4 py-3 text-sm font-medium text-slate-600"
+                          className="px-4 py-3 text-start text-sm font-medium text-slate-600"
                         >
-                          {heading}
+                          {t(heading)}
                         </th>
                       ))}
                     </tr>
@@ -942,20 +1185,20 @@ export default function AssetsPage() {
                         </td>
 
                         <td className="px-4 py-4 text-sm text-slate-600">
-                          {formatLabel(asset.asset_type)}
+                          {getTypeLabel(asset.asset_type)}
                         </td>
 
                         <td className="px-4 py-4 text-sm text-slate-600">
                           {asset.room_number
-                            ? `Room ${asset.room_number}`
-                            : "General Hotel"}
+                            ? `${isPersian ? "اتاق" : "Room"} ${number(Number(asset.room_number))}`
+                            : t("General Hotel")}
                         </td>
 
                         <td className="px-4 py-4 text-sm">
                           <span
                             className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${getStatusClass(asset.status)}`}
                           >
-                            {formatLabel(asset.status)}
+                            {getStatusLabel(asset.status)}
                           </span>
                         </td>
 
@@ -970,7 +1213,7 @@ export default function AssetsPage() {
                               onClick={() => openDetails(asset)}
                               className={secondaryButtonClass}
                             >
-                              Details
+                              {t("Details")}
                             </button>
 
                             {canManage && (
@@ -980,7 +1223,7 @@ export default function AssetsPage() {
                                   onClick={() => openEdit(asset)}
                                   className={secondaryButtonClass}
                                 >
-                                  Edit
+                                  {t("Edit")}
                                 </button>
 
                                 <button
@@ -988,7 +1231,7 @@ export default function AssetsPage() {
                                   onClick={() => openTransfer(asset)}
                                   className={secondaryButtonClass}
                                 >
-                                  Transfer
+                                  {t("Transfer")}
                                 </button>
 
                                 {asset.can_delete && (
@@ -996,22 +1239,25 @@ export default function AssetsPage() {
                                     type="button"
                                     onClick={() => handleDelete(asset)}
                                     disabled={deleting}
-                                    title="Delete retired asset"
+                                    title={t("Delete retired asset")}
                                     className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                                   >
-                                    Delete
+                                    {t("Delete")}
                                   </button>
                                 )}
                               </>
                             )}
                           </div>
+
                           {canManage && (
                             <div className="mt-2">
                               <label
                                 htmlFor={`status-${asset.id}`}
                                 className="sr-only"
                               >
-                                Change status for {asset.name}
+                                {isPersian
+                                  ? `تغییر وضعیت ${asset.name}`
+                                  : `Change status for ${asset.name}`}
                               </label>
 
                               <select
@@ -1025,9 +1271,9 @@ export default function AssetsPage() {
                                 }
                                 className="max-w-48 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-slate-400"
                               >
-                                {ASSET_STATUSES.map(([value, label]) => (
+                                {ASSET_STATUSES.map(([value]) => (
                                   <option key={value} value={value}>
-                                    {label}
+                                    {getStatusLabel(value)}
                                   </option>
                                 ))}
                               </select>
@@ -1040,12 +1286,15 @@ export default function AssetsPage() {
                 </table>
               </div>
             </div>
+
             {totalPages > 1 && (
               <div className="flex flex-col gap-3 rounded-b-2xl border border-slate-200 bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-slate-500">
-                  Showing {(currentPage - 1) * PAGE_SIZE + 1}–
-                  {Math.min(currentPage * PAGE_SIZE, filteredAssets.length)} of{" "}
-                  {filteredAssets.length} assets
+                  {t("Showing")} {number((currentPage - 1) * PAGE_SIZE + 1)}–
+                  {number(
+                    Math.min(currentPage * PAGE_SIZE, filteredAssets.length),
+                  )}{" "}
+                  {t("of")} {number(filteredAssets.length)} {t("assets")}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -1057,7 +1306,7 @@ export default function AssetsPage() {
                     disabled={currentPage === 1}
                     className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Previous
+                    {t("Previous")}
                   </button>
 
                   {Array.from(
@@ -1075,7 +1324,7 @@ export default function AssetsPage() {
                           : "border border-slate-300 text-slate-700 hover:bg-slate-50"
                       }`}
                     >
-                      {page}
+                      {number(page)}
                     </button>
                   ))}
 
@@ -1087,7 +1336,7 @@ export default function AssetsPage() {
                     disabled={currentPage === totalPages}
                     className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Next
+                    {t("Next")}
                   </button>
                 </div>
               </div>
@@ -1098,6 +1347,7 @@ export default function AssetsPage() {
 
       {modal && (
         <div
+          dir={direction}
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !saving) {
@@ -1112,7 +1362,6 @@ export default function AssetsPage() {
             aria-labelledby="asset-modal-title"
             className="flex max-h-[calc(100vh-2rem)] min-h-0 w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
           >
-            {/* Modal Header */}
             <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
               <div>
                 <h2
@@ -1120,20 +1369,20 @@ export default function AssetsPage() {
                   className="text-xl font-bold text-slate-800"
                 >
                   {modal === "details"
-                    ? "Asset Details"
+                    ? t("Asset Details")
                     : modal === "transfer"
-                      ? "Transfer Asset"
+                      ? t("Transfer Asset")
                       : selectedAsset
-                        ? "Edit Asset"
-                        : "Add Asset"}
+                        ? t("Edit Asset")
+                        : t("Add Asset")}
                 </h2>
 
                 <p className="mt-1 text-sm text-slate-500">
                   {modal === "details"
-                    ? "Asset information and activity history."
+                    ? t("Asset information and activity history.")
                     : modal === "transfer"
-                      ? "Update the asset's room and physical location."
-                      : "Enter the asset information below."}
+                      ? t("Update the asset's room and physical location.")
+                      : t("Enter the asset information below.")}
                 </p>
               </div>
 
@@ -1144,14 +1393,13 @@ export default function AssetsPage() {
                   setFormError("");
                 }}
                 disabled={saving}
-                aria-label="Close dialog"
+                aria-label={isPersian ? "بستن پنجره" : "Close dialog"}
                 className="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
               >
                 ×
               </button>
             </div>
 
-            {/* Asset Details */}
             {modal === "details" && selectedAsset && (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
@@ -1168,35 +1416,35 @@ export default function AssetsPage() {
                     <span
                       className={`rounded-full px-3 py-1.5 text-xs font-semibold ${getStatusClass(selectedAsset.status)}`}
                     >
-                      {formatLabel(selectedAsset.status)}
+                      {getStatusLabel(selectedAsset.status)}
                     </span>
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     {[
-                      ["Asset Code", selectedAsset.code],
-                      ["Asset Name", selectedAsset.name],
-                      ["Type", formatLabel(selectedAsset.asset_type)],
-                      ["Room", getRoomName(selectedAsset.room)],
-                      ["Location", selectedAsset.location || "-"],
+                      [t("Asset Code"), selectedAsset.code],
+                      [t("Asset Name"), selectedAsset.name],
+                      [t("Type"), getTypeLabel(selectedAsset.asset_type)],
+                      [t("Room"), getRoomName(selectedAsset.room)],
+                      [t("Location"), selectedAsset.location || "-"],
                       [
-                        "Maintenance Skill",
+                        t("Maintenance Skill"),
                         getMaintenanceSkillName(
                           selectedAsset.maintenance_skill,
                         ),
                       ],
                       [
-                        "Purchase Date",
-                        formatDate(selectedAsset.purchase_date),
+                        t("Purchase Date"),
+                        formatDate(selectedAsset.purchase_date, language),
                       ],
                       [
-                        "Purchase Price",
-                        formatMoney(selectedAsset.purchase_price),
+                        t("Purchase Price"),
+                        formatMoney(selectedAsset.purchase_price, language),
                       ],
-                      ["Status", formatLabel(selectedAsset.status)],
-                    ].map(([label, value]) => (
+                      [t("Status"), getStatusLabel(selectedAsset.status)],
+                    ].map(([label, value], index) => (
                       <div
-                        key={label}
+                        key={`${label}-${index}`}
                         className="rounded-xl border border-slate-100 bg-slate-50 p-4"
                       >
                         <p className="text-xs font-medium text-slate-500">
@@ -1211,19 +1459,19 @@ export default function AssetsPage() {
 
                   <div>
                     <h3 className="mb-2 text-sm font-semibold text-slate-800">
-                      Description
+                      {t("Description")}
                     </h3>
 
                     <p className="whitespace-pre-wrap rounded-xl border border-slate-100 p-4 text-sm text-slate-600">
-                      {selectedAsset.description || "No description provided."}
+                      {selectedAsset.description ||
+                        t("No description provided.")}
                     </p>
                   </div>
 
-                  {/* Activity History */}
                   <div>
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <h3 className="text-base font-semibold text-slate-800">
-                        Activity History
+                        {t("Activity History")}
                       </h3>
 
                       <button
@@ -1232,13 +1480,13 @@ export default function AssetsPage() {
                         disabled={loadingHistory}
                         className={secondaryButtonClass}
                       >
-                        Refresh History
+                        {t("Refresh History")}
                       </button>
                     </div>
 
                     {loadingHistory && (
                       <p className="py-4 text-sm text-slate-500">
-                        Loading history...
+                        {t("Loading history...")}
                       </p>
                     )}
 
@@ -1246,12 +1494,12 @@ export default function AssetsPage() {
                       historyLoaded &&
                       selectedHistory.length === 0 && (
                         <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-                          No activity history found for this asset.
+                          {t("No activity history found for this asset.")}
                         </p>
                       )}
 
                     {!loadingHistory && selectedHistory.length > 0 && (
-                      <div className="max-h-64 space-y-3 overflow-y-auto pr-1">
+                      <div className="max-h-64 space-y-3 overflow-y-auto pe-1">
                         {selectedHistory.map((item) => (
                           <div
                             key={item.id}
@@ -1259,11 +1507,11 @@ export default function AssetsPage() {
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-sm font-semibold text-slate-800">
-                                {formatLabel(item.action)}
+                                {getActionLabel(item.action)}
                               </span>
 
                               <span className="text-xs text-slate-500">
-                                {formatDateTime(item.created_at)}
+                                {formatDateTime(item.created_at, language)}
                               </span>
                             </div>
 
@@ -1276,13 +1524,9 @@ export default function AssetsPage() {
                             {(item.from_room != null ||
                               item.to_room != null) && (
                               <p className="mt-2 text-xs text-slate-500">
-                                {item.from_room != null
-                                  ? getRoomName(item.from_room)
-                                  : "General Hotel"}{" "}
-                                →{" "}
-                                {item.to_room != null
-                                  ? getRoomName(item.to_room)
-                                  : "General Hotel"}
+                                {getRoomName(item.from_room)}{" "}
+                                <span aria-hidden="true">→</span>{" "}
+                                {getRoomName(item.to_room)}
                               </p>
                             )}
                           </div>
@@ -1292,20 +1536,18 @@ export default function AssetsPage() {
                   </div>
                 </div>
 
-                {/* Details Footer */}
                 <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 px-6 py-4">
                   <button
                     type="button"
                     onClick={() => setModal(null)}
                     className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
                   >
-                    Close
+                    {t("Close")}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Create / Edit Asset */}
             {modal === "form" && (
               <form
                 onSubmit={handleSave}
@@ -1321,10 +1563,11 @@ export default function AssetsPage() {
                       {formError}
                     </p>
                   )}
+
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <label htmlFor="asset-code" className={labelClass}>
-                        Asset Code *
+                        {t("Asset Code")} *
                       </label>
                       <input
                         id="asset-code"
@@ -1340,7 +1583,7 @@ export default function AssetsPage() {
 
                     <div>
                       <label htmlFor="asset-name" className={labelClass}>
-                        Asset Name *
+                        {t("Asset Name")} *
                       </label>
                       <input
                         id="asset-name"
@@ -1356,7 +1599,7 @@ export default function AssetsPage() {
 
                     <div>
                       <label htmlFor="asset-type" className={labelClass}>
-                        Asset Type *
+                        {t("Asset Type")} *
                       </label>
                       <select
                         id="asset-type"
@@ -1367,9 +1610,9 @@ export default function AssetsPage() {
                         className={inputClass}
                         required
                       >
-                        {ASSET_TYPES.map(([value, label]) => (
+                        {ASSET_TYPES.map(([value]) => (
                           <option key={value} value={value}>
-                            {label}
+                            {getTypeLabel(value)}
                           </option>
                         ))}
                       </select>
@@ -1377,7 +1620,7 @@ export default function AssetsPage() {
 
                     <div>
                       <label htmlFor="asset-status" className={labelClass}>
-                        Status *
+                        {t("Status")} *
                       </label>
                       <select
                         id="asset-status"
@@ -1388,9 +1631,9 @@ export default function AssetsPage() {
                         className={inputClass}
                         required
                       >
-                        {ASSET_STATUSES.map(([value, label]) => (
+                        {ASSET_STATUSES.map(([value]) => (
                           <option key={value} value={value}>
-                            {label}
+                            {getStatusLabel(value)}
                           </option>
                         ))}
                       </select>
@@ -1398,7 +1641,7 @@ export default function AssetsPage() {
 
                     <div>
                       <label htmlFor="maintenance-skill" className={labelClass}>
-                        Maintenance Skill
+                        {t("Maintenance Skill")}
                       </label>
                       <select
                         id="maintenance-skill"
@@ -1409,7 +1652,7 @@ export default function AssetsPage() {
                         className={inputClass}
                         disabled={skillsLoading}
                       >
-                        <option value="">No skill assigned</option>
+                        <option value="">{t("No skill assigned")}</option>
 
                         {maintenanceSkills.map((skill) => (
                           <option key={skill.id} value={String(skill.id)}>
@@ -1420,26 +1663,28 @@ export default function AssetsPage() {
 
                       {skillsLoading && (
                         <p className="mt-1 text-xs text-slate-400">
-                          Loading maintenance skills...
+                          {t("Loading maintenance skills...")}
                         </p>
                       )}
 
                       {!skillsLoading && maintenanceSkills.length === 0 && (
                         <p className="mt-1 text-xs text-amber-600">
-                          No maintenance skills were found. Check the skills
-                          API.
+                          {t(
+                            "No maintenance skills were found. Check the skills API.",
+                          )}
                         </p>
                       )}
 
                       <p className="mt-1 text-xs text-slate-400">
-                        Used to help assign maintenance tasks to an employee
-                        with the matching skill.
+                        {t(
+                          "Used to help assign maintenance tasks to an employee with the matching skill.",
+                        )}
                       </p>
                     </div>
 
                     <div>
                       <label htmlFor="asset-room" className={labelClass}>
-                        Assigned Room
+                        {t("Assigned Room")}
                       </label>
                       <select
                         id="asset-room"
@@ -1449,25 +1694,26 @@ export default function AssetsPage() {
                         }
                         className={inputClass}
                       >
-                        <option value="">General Hotel</option>
+                        <option value="">{t("General Hotel")}</option>
 
                         {rooms.map((room) => (
                           <option key={room.id} value={String(room.id)}>
-                            Room {room.number}
+                            {isPersian ? "اتاق" : "Room"}{" "}
+                            {number(Number(room.number))}
                           </option>
                         ))}
                       </select>
 
                       {roomsLoading && (
                         <p className="mt-1 text-xs text-slate-400">
-                          Loading rooms...
+                          {t("Loading rooms...")}
                         </p>
                       )}
                     </div>
 
                     <div>
                       <label htmlFor="asset-location" className={labelClass}>
-                        Physical Location
+                        {t("Physical Location")}
                       </label>
                       <input
                         id="asset-location"
@@ -1477,28 +1723,25 @@ export default function AssetsPage() {
                         }
                         className={inputClass}
                         maxLength={200}
-                        placeholder="e.g. Storage room"
+                        placeholder={t("e.g. Storage room")}
                       />
                     </div>
 
                     <div>
                       <label htmlFor="purchase-date" className={labelClass}>
-                        Purchase Date
+                        {t("Purchase Date")}
                       </label>
-                      <input
-                        id="purchase-date"
-                        type="date"
+                      <LocalizedDatePicker
                         value={form.purchase_date}
-                        onChange={(event) =>
-                          updateForm("purchase_date", event.target.value)
-                        }
-                        className={inputClass}
+                        onChange={(value) => updateForm("purchase_date", value)}
+                        placeholder={t("Select date")}
+                        className="w-full"
                       />
                     </div>
 
                     <div>
                       <label htmlFor="purchase-price" className={labelClass}>
-                        Purchase Price
+                        {t("Purchase Price")}
                       </label>
                       <input
                         id="purchase-price"
@@ -1516,7 +1759,7 @@ export default function AssetsPage() {
 
                     <div className="sm:col-span-2">
                       <label htmlFor="asset-description" className={labelClass}>
-                        Description
+                        {t("Description")}
                       </label>
                       <textarea
                         id="asset-description"
@@ -1526,21 +1769,22 @@ export default function AssetsPage() {
                           updateForm("description", event.target.value)
                         }
                         className={inputClass}
-                        placeholder="Additional information about this asset..."
+                        placeholder={t(
+                          "Additional information about this asset...",
+                        )}
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* Form Footer */}
-                <div className=" flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 px-6 py-4">
+                <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 px-6 py-4">
                   <button
                     type="button"
                     onClick={() => setModal(null)}
                     disabled={saving}
                     className={secondaryButtonClass}
                   >
-                    Cancel
+                    {t("Cancel")}
                   </button>
 
                   <button
@@ -1549,16 +1793,15 @@ export default function AssetsPage() {
                     className="rounded-lg bg-slate-800 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {saving
-                      ? "Saving..."
+                      ? t("Saving...")
                       : selectedAsset
-                        ? "Save Changes"
-                        : "Create Asset"}
+                        ? t("Save Changes")
+                        : t("Create Asset")}
                   </button>
                 </div>
               </form>
             )}
 
-            {/* Transfer Asset */}
             {modal === "transfer" && selectedAsset && (
               <form
                 onSubmit={handleTransfer}
@@ -1574,20 +1817,23 @@ export default function AssetsPage() {
                       {formError}
                     </p>
                   )}
+
                   <div className="mb-5 rounded-xl bg-slate-50 p-4">
-                    <p className="text-xs font-medium text-slate-500">Asset</p>
+                    <p className="text-xs font-medium text-slate-500">
+                      {t("Asset")}
+                    </p>
                     <p className="mt-1 font-semibold text-slate-800">
                       {selectedAsset.code} — {selectedAsset.name}
                     </p>
                     <p className="mt-1 text-sm text-slate-500">
-                      Current room: {getRoomName(selectedAsset.room)}
+                      {t("Current room:")} {getRoomName(selectedAsset.room)}
                     </p>
                   </div>
 
                   <div className="space-y-4">
                     <div>
                       <label htmlFor="transfer-room" className={labelClass}>
-                        Destination Room
+                        {t("Destination Room")}
                       </label>
                       <select
                         id="transfer-room"
@@ -1597,11 +1843,12 @@ export default function AssetsPage() {
                         }
                         className={inputClass}
                       >
-                        <option value="">General Hotel</option>
+                        <option value="">{t("General Hotel")}</option>
 
                         {rooms.map((room) => (
                           <option key={room.id} value={String(room.id)}>
-                            Room {room.number}
+                            {isPersian ? "اتاق" : "Room"}{" "}
+                            {number(Number(room.number))}
                           </option>
                         ))}
                       </select>
@@ -1609,7 +1856,7 @@ export default function AssetsPage() {
 
                     <div>
                       <label htmlFor="transfer-location" className={labelClass}>
-                        Physical Location
+                        {t("Physical Location")}
                       </label>
                       <input
                         id="transfer-location"
@@ -1619,13 +1866,12 @@ export default function AssetsPage() {
                         }
                         className={inputClass}
                         maxLength={200}
-                        placeholder="New location"
+                        placeholder={t("New location")}
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* Transfer Footer */}
                 <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 px-6 py-4">
                   <button
                     type="button"
@@ -1633,7 +1879,7 @@ export default function AssetsPage() {
                     disabled={saving}
                     className={secondaryButtonClass}
                   >
-                    Cancel
+                    {t("Cancel")}
                   </button>
 
                   <button
@@ -1641,7 +1887,7 @@ export default function AssetsPage() {
                     disabled={saving}
                     className="rounded-lg bg-slate-800 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {saving ? "Transferring..." : "Confirm Transfer"}
+                    {saving ? t("Transferring...") : t("Confirm Transfer")}
                   </button>
                 </div>
               </form>
@@ -1651,7 +1897,10 @@ export default function AssetsPage() {
       )}
 
       {confirmAction && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4">
+        <div
+          dir={direction}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4"
+        >
           <section
             role="alertdialog"
             aria-modal="true"
@@ -1670,25 +1919,29 @@ export default function AssetsPage() {
 
             <h2 id="confirm-title" className="text-xl font-bold text-slate-800">
               {confirmAction.type === "delete"
-                ? "Delete Asset?"
-                : "Change Asset Status?"}
+                ? t("Delete Asset?")
+                : t("Change Asset Status?")}
             </h2>
 
             <p className="mt-3 text-sm leading-6 text-slate-600">
               {confirmAction.type === "delete" ? (
                 <>
-                  Are you sure you want to delete{" "}
+                  {t("Are you sure you want to delete")}{" "}
                   <strong>
                     {confirmAction.asset.code} - {confirmAction.asset.name}
                   </strong>
-                  ? This action cannot be undone.
+                  ؟ {t("This action cannot be undone.")}
                 </>
               ) : (
                 <>
-                  Change the status of{" "}
-                  <strong>{confirmAction.asset.name}</strong> from{" "}
-                  <strong>{formatLabel(confirmAction.asset.status)}</strong> to{" "}
-                  <strong>{formatLabel(confirmAction.newStatus)}</strong>?
+                  {t("Change the status of")}{" "}
+                  <strong>{confirmAction.asset.name}</strong> {t("from")}{" "}
+                  <strong>{getStatusLabel(confirmAction.asset.status)}</strong>{" "}
+                  {t("to")}{" "}
+                  <strong>
+                    {getStatusLabel(confirmAction.newStatus ?? "")}
+                  </strong>
+                  ؟
                 </>
               )}
             </p>
@@ -1700,7 +1953,7 @@ export default function AssetsPage() {
                 onClick={() => setConfirmAction(null)}
                 className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               >
-                Cancel
+                {t("Cancel")}
               </button>
 
               <button
@@ -1714,10 +1967,10 @@ export default function AssetsPage() {
                 }`}
               >
                 {deleting
-                  ? "Please wait..."
+                  ? t("Please wait...")
                   : confirmAction.type === "delete"
-                    ? "Delete Asset"
-                    : "Confirm Change"}
+                    ? t("Delete Asset")
+                    : t("Confirm Change")}
               </button>
             </div>
           </section>
