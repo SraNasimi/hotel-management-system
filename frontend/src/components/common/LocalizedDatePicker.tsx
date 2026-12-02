@@ -11,6 +11,7 @@ import persian_fa from "react-date-object/locales/persian_fa";
 import gregorian_en from "react-date-object/locales/gregorian_en";
 
 import { useLanguage } from "@/i18n/LanguageProvider";
+import { toEnglishDigits } from "@/i18n/numbers";
 
 type LocalizedDatePickerProps = {
   value: string;
@@ -27,11 +28,13 @@ function createDateObject(
   value: string | undefined,
   calendar: typeof gregorian,
 ): DateObject | undefined {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+  const normalizedValue = toEnglishDigits(value ?? "");
+
+  if (!normalizedValue || !/^\d{4}-\d{2}-\d{2}$/.test(normalizedValue)) {
     return undefined;
   }
 
-  const [year, month, day] = value.split("-").map(Number);
+  const [year, month, day] = normalizedValue.split("-").map(Number);
 
   const date = new Date(year, month - 1, day, 12);
 
@@ -95,7 +98,7 @@ export default function LocalizedDatePicker({
           const gregorianDate = new DateObject(selectedDate);
           gregorianDate.convert(gregorian);
 
-          onChange(gregorianDate.format("YYYY-MM-DD"));
+          onChange(toEnglishDigits(gregorianDate.format("YYYY-MM-DD")));
         }}
         calendar={calendar}
         locale={locale}

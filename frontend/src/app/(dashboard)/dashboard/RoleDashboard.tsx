@@ -3,6 +3,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { DashboardData } from "@/lib/dashboard";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
+import { formatDate } from "@/i18n/date";
+import { dashboardText, dashboardStatus } from "@/i18n/dashboard";
 
 type RoleDashboardProps = {
   dashboard: DashboardData;
@@ -18,74 +22,79 @@ type RoleShellProps = {
 const cardClass =
   "block min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-shadow duration-200 hover:shadow-md sm:p-5";
 
-const mutedText = "text-sm leading-6 text-gray-500";
-
 function StatCard({
-title,
-value,
-description,
-color = "blue",
+  title,
+  value,
+  description,
+  color = "blue",
 }: {
-title: string;
-value: string | number;
-description?: string;
-color?: "blue" | "green" | "amber" | "red" | "purple";
+  title: string;
+  value: string | number;
+  description?: string;
+  color?: "blue" | "green" | "amber" | "red" | "purple";
 }) {
-const styles = {
-blue: {
-icon: "bg-blue-50 text-blue-600",
-symbol: "↗",
-},
-green: {
-icon: "bg-emerald-50 text-emerald-600",
-symbol: "✓",
-},
-amber: {
-icon: "bg-orange-50 text-orange-600",
-symbol: "!",
-},
-red: {
-icon: "bg-red-50 text-red-600",
-symbol: "!",
-},
-purple: {
-icon: "bg-purple-50 text-purple-600",
-symbol: "●",
-},
-};
+  const { language } = useLanguage();
 
-const selected = styles[color];
+  const styles = {
+    blue: {
+      icon: "bg-blue-50 text-blue-600",
+      symbol: "↗",
+    },
+    green: {
+      icon: "bg-emerald-50 text-emerald-600",
+      symbol: "✓",
+    },
+    amber: {
+      icon: "bg-orange-50 text-orange-600",
+      symbol: "!",
+    },
+    red: {
+      icon: "bg-red-50 text-red-600",
+      symbol: "!",
+    },
+    purple: {
+      icon: "bg-purple-50 text-purple-600",
+      symbol: "●",
+    },
+  };
 
-return (
-<article className="group min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-gray-300 hover:shadow-md">
-<div className="flex items-start justify-between gap-3">
-<div className="min-w-0">
-<p className="text-sm font-medium leading-5 text-gray-500">
-{title}
-</p>
+  const selected = styles[color];
+  const numericValue = typeof value === "number" ? value : Number(value);
 
-      <p className="mt-2 break-words text-3xl font-bold tracking-tight text-gray-900">
-        {value}
-      </p>
-    </div>
+  const displayedValue = Number.isFinite(numericValue)
+    ? formatNumber(numericValue, language)
+    : value;
 
-    <div
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-semibold ${selected.icon}`}
-      aria-hidden="true"
-    >
-      {selected.symbol}
-    </div>
-  </div>
+  return (
+    <article className="group min-w-0 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-gray-300 hover:shadow-md">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium leading-5 text-gray-500">
+            {dashboardText(title, language)}
+          </p>
 
-  {description && (
-    <p className="mt-3 text-sm leading-6 text-gray-500">
-      {description}
-    </p>
-  )}
-</article>
+          <p className="mt-2 break-words text-3xl font-bold tracking-tight text-gray-900">
+            {displayedValue}
+          </p>
+        </div>
 
-);
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-semibold ${selected.icon}`}
+          aria-hidden="true"
+        >
+          {selected.symbol}
+        </div>
+      </div>
+
+      {description && (
+        <p className="mt-3 text-sm leading-6 text-gray-500">
+          {dashboardText(description, language)}
+        </p>
+      )}
+    </article>
+  );
 }
+
 function PageHeader({
   title,
   description,
@@ -93,14 +102,16 @@ function PageHeader({
   title: string;
   description: string;
 }) {
+  const { language } = useLanguage();
+
   return (
     <header className="flex min-w-0 flex-col gap-1">
       <h1 className="break-words text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-        {title}
+        {dashboardText(title, language)}
       </h1>
 
       <p className="max-w-3xl break-words text-sm leading-6 text-gray-500">
-        {description}
+        {dashboardText(description, language)}
       </p>
     </header>
   );
@@ -113,10 +124,12 @@ function SectionHeader({
   title: string;
   action?: ReactNode;
 }) {
+  const { language } = useLanguage();
+
   return (
     <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3">
       <h2 className="break-words text-base font-semibold text-gray-900 sm:text-lg">
-        {title}
+        {dashboardText(title, language)}
       </h2>
 
       {action}
@@ -125,113 +138,115 @@ function SectionHeader({
 }
 
 function ActionCard({
-title,
-description,
-href,
+  title,
+  description,
+  href,
 }: {
-title: string;
-description: string;
-href: string;
+  title: string;
+  description: string;
+  href: string;
 }) {
-const themes = {
-Reservations: {
-icon: "▣",
-color: "bg-blue-100 text-blue-700",
-border: "group-hover:border-blue-300",
-glow: "group-hover:bg-blue-50",
-},
-Guests: {
-icon: "♙",
-color: "bg-violet-100 text-violet-700",
-border: "group-hover:border-violet-300",
-glow: "group-hover:bg-violet-50",
-},
-"Guest Requests": {
-icon: "✉",
-color: "bg-amber-100 text-amber-700",
-border: "group-hover:border-amber-300",
-glow: "group-hover:bg-amber-50",
-},
-"My Housekeeping Tasks": {
-icon: "✓",
-color: "bg-emerald-100 text-emerald-700",
-border: "group-hover:border-emerald-300",
-glow: "group-hover:bg-emerald-50",
-},
-Rooms: {
-icon: "⌂",
-color: "bg-cyan-100 text-cyan-700",
-border: "group-hover:border-cyan-300",
-glow: "group-hover:bg-cyan-50",
-},
-"Maintenance Tickets": {
-icon: "⚙",
-color: "bg-rose-100 text-rose-700",
-border: "group-hover:border-rose-300",
-glow: "group-hover:bg-rose-50",
-},
-Inventory: {
-icon: "▤",
-color: "bg-orange-100 text-orange-700",
-border: "group-hover:border-orange-300",
-glow: "group-hover:bg-orange-50",
-},
-Purchasing: {
-icon: "🛒",
-color: "bg-indigo-100 text-indigo-700",
-border: "group-hover:border-indigo-300",
-glow: "group-hover:bg-indigo-50",
-},
-Notifications: {
-icon: "♧",
-color: "bg-sky-100 text-sky-700",
-border: "group-hover:border-sky-300",
-glow: "group-hover:bg-sky-50",
-},
-};
+  const { language, direction } = useLanguage();
 
-const theme = themes[title as keyof typeof themes] ?? {
-icon: "→",
-color: "bg-slate-100 text-slate-700",
-border: "group-hover:border-slate-300",
-glow: "group-hover:bg-slate-50",
-};
+  const themes = {
+    Reservations: {
+      icon: "▣",
+      color: "bg-blue-100 text-blue-700",
+      border: "group-hover:border-blue-300",
+      glow: "group-hover:bg-blue-50",
+    },
+    Guests: {
+      icon: "♙",
+      color: "bg-violet-100 text-violet-700",
+      border: "group-hover:border-violet-300",
+      glow: "group-hover:bg-violet-50",
+    },
+    "Guest Requests": {
+      icon: "✉",
+      color: "bg-amber-100 text-amber-700",
+      border: "group-hover:border-amber-300",
+      glow: "group-hover:bg-amber-50",
+    },
+    "My Housekeeping Tasks": {
+      icon: "✓",
+      color: "bg-emerald-100 text-emerald-700",
+      border: "group-hover:border-emerald-300",
+      glow: "group-hover:bg-emerald-50",
+    },
+    Rooms: {
+      icon: "⌂",
+      color: "bg-cyan-100 text-cyan-700",
+      border: "group-hover:border-cyan-300",
+      glow: "group-hover:bg-cyan-50",
+    },
+    "Maintenance Tickets": {
+      icon: "⚙",
+      color: "bg-rose-100 text-rose-700",
+      border: "group-hover:border-rose-300",
+      glow: "group-hover:bg-rose-50",
+    },
+    Inventory: {
+      icon: "▤",
+      color: "bg-orange-100 text-orange-700",
+      border: "group-hover:border-orange-300",
+      glow: "group-hover:bg-orange-50",
+    },
+    Purchasing: {
+      icon: "🛒",
+      color: "bg-indigo-100 text-indigo-700",
+      border: "group-hover:border-indigo-300",
+      glow: "group-hover:bg-indigo-50",
+    },
+    Notifications: {
+      icon: "♧",
+      color: "bg-sky-100 text-sky-700",
+      border: "group-hover:border-sky-300",
+      glow: "group-hover:bg-sky-50",
+    },
+  };
 
-return (
-<Link
-href={href}
-className={"group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:p-6 ${theme.border} ${theme.glow}"}
->
-<div className="flex items-start justify-between gap-3">
-<div
-className={"flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl font-semibold ${theme.color}"}
-aria-hidden="true"
->
-{theme.icon}
-</div>
+  const theme = themes[title as keyof typeof themes] ?? {
+    icon: "→",
+    color: "bg-slate-100 text-slate-700",
+    border: "group-hover:border-slate-300",
+    glow: "group-hover:bg-slate-50",
+  };
 
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-lg text-gray-500 transition-all duration-200 group-hover:translate-x-1 group-hover:bg-white group-hover:text-gray-900">
-      →
-    </span>
-  </div>
+  return (
+    <Link
+      href={href}
+      dir={direction}
+      className={`group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:p-6 ${theme.border} ${theme.glow}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl font-semibold ${theme.color}`}
+          aria-hidden="true"
+        >
+          {theme.icon}
+        </div>
 
-  <h3 className="mt-5 break-words text-base font-bold text-gray-900 transition-colors group-hover:text-blue-700">
-    {title}
-  </h3>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-lg text-gray-500 transition-all duration-200 group-hover:translate-x-1 group-hover:bg-white group-hover:text-gray-900">
+          {direction === "rtl" ? "←" : "→"}
+        </span>
+      </div>
 
-  <p className="mt-2 flex-1 text-sm leading-6 text-gray-500">
-    {description}
-  </p>
+      <h3 className="mt-5 break-words text-base font-bold text-gray-900 transition-colors group-hover:text-blue-700">
+        {dashboardText(title, language)}
+      </h3>
 
-  <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-blue-700">
-    Open section
-    <span className="transition-transform duration-200 group-hover:translate-x-1">
-      →
-    </span>
-  </div>
-</Link>
+      <p className="mt-2 flex-1 text-sm leading-6 text-gray-500">
+        {dashboardText(description, language)}
+      </p>
 
-);
+      <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-blue-700">
+        {dashboardText("Open section", language)}
+        <span className="transition-transform duration-200 group-hover:translate-x-1">
+          {direction === "rtl" ? "←" : "→"}
+        </span>
+      </div>
+    </Link>
+  );
 }
 
 function NotificationsCard({
@@ -239,9 +254,14 @@ function NotificationsCard({
 }: {
   unreadNotifications: number;
 }) {
+  const { language, direction } = useLanguage();
+
+  const formattedCount = formatNumber(unreadNotifications, language);
+
   return (
     <Link
       href="/notifications"
+      dir={direction}
       className="group flex min-w-0 flex-col gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 transition hover:border-blue-300 hover:bg-blue-100 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
     >
       <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
@@ -251,26 +271,33 @@ function NotificationsCard({
 
         <div className="min-w-0">
           <h2 className="break-words font-semibold text-blue-900">
-            Notifications
+            {dashboardText("Notifications", language)}
           </h2>
 
           <p className="mt-1 break-words text-sm leading-5 text-blue-700">
-            You have {unreadNotifications} unread notification
-            {unreadNotifications === 1 ? "" : "s"}.
+            {language === "fa"
+              ? `${formattedCount} اعلان خوانده‌نشده دارید.`
+              : `You have ${formattedCount} unread notification${unreadNotifications === 1 ? "" : "s"}.`}
           </p>
         </div>
       </div>
+
       <span className="self-end whitespace-nowrap text-sm font-semibold text-blue-700 transition group-hover:translate-x-1 sm:shrink-0">
-        View notifications →
+        {dashboardText("View notifications", language)}{" "}
+        {direction === "rtl" ? "←" : "→"}
       </span>
     </Link>
   );
 }
 
 function EmptyState({ message }: { message: string }) {
+  const { language } = useLanguage();
+
   return (
     <div className="rounded-2xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center">
-      <p className="text-sm text-gray-500">{message}</p>
+      <p className="text-sm text-gray-500">
+        {dashboardText(message, language)}
+      </p>
     </div>
   );
 }
@@ -280,26 +307,31 @@ function ReservationsTable({
 }: {
   reservations: NonNullable<DashboardData["upcoming_reservations"]>;
 }) {
+  const { language, direction } = useLanguage();
+
   if (reservations.length === 0) {
     return <EmptyState message="No upcoming reservations to display." />;
   }
 
+  const headings = ["Guest", "Room", "Check-in", "Check-out", "Status"];
+
   return (
     <div className="w-full min-w-0 max-w-full overflow-x-auto rounded-2xl border border-gray-200 bg-white">
-      <table className="min-w-[680px] divide-y divide-gray-200 text-sm">
+      <table
+        dir={direction}
+        className="min-w-[680px] divide-y divide-gray-200 text-sm"
+      >
         <thead className="bg-gray-50">
           <tr>
-            {["Guest", "Room", "Check-in", "Check-out", "Status"].map(
-              (heading) => (
-                <th
-                  key={heading}
-                  scope="col"
-                  className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500"
-                >
-                  {heading}
-                </th>
-              ),
-            )}
+            {headings.map((heading) => (
+              <th
+                key={heading}
+                scope="col"
+                className="px-4 py-3 text-start text-xs font-semibold uppercase tracking-wide text-gray-500"
+              >
+                {dashboardText(heading, language)}
+              </th>
+            ))}
           </tr>
         </thead>
 
@@ -314,20 +346,23 @@ function ReservationsTable({
               </td>
 
               <td className="whitespace-nowrap px-4 py-3.5 text-gray-600">
-                {reservation.room}
+                {language === "fa" ? "اتاق" : "Room"}{" "}
+                <span dir="ltr">
+                  {formatNumber(Number(reservation.room), language)}
+                </span>
               </td>
 
               <td className="whitespace-nowrap px-4 py-3.5 text-gray-600">
-                {reservation.check_in}
+                {formatDate(reservation.check_in, language)}
               </td>
 
               <td className="whitespace-nowrap px-4 py-3.5 text-gray-600">
-                {reservation.check_out}
+                {formatDate(reservation.check_out, language)}
               </td>
 
               <td className="whitespace-nowrap px-4 py-3.5">
                 <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
-                  {reservation.status.replaceAll("_", " ")}
+                  {dashboardStatus(reservation.status, language)}
                 </span>
               </td>
             </tr>
@@ -347,6 +382,8 @@ function QuickAccess({
     href: string;
   }>;
 }) {
+  const { language } = useLanguage();
+
   return (
     <section className="min-w-0">
       <SectionHeader title="Quick Access" />
@@ -366,8 +403,10 @@ function RoleShell({
   unreadNotifications,
   children,
 }: RoleShellProps) {
+  const { direction } = useLanguage();
+
   return (
-    <div className="w-full min-w-0 space-y-5 sm:space-y-7">
+    <div dir={direction} className="w-full min-w-0 space-y-5 sm:space-y-7">
       <PageHeader title={title} description={description} />
 
       <NotificationsCard unreadNotifications={unreadNotifications} />
@@ -378,6 +417,8 @@ function RoleShell({
 }
 
 export default function RoleDashboard({ dashboard }: RoleDashboardProps) {
+  const { language, direction } = useLanguage();
+
   const role = dashboard.role;
 
   const unreadNotifications =
@@ -414,6 +455,7 @@ export default function RoleDashboard({ dashboard }: RoleDashboardProps) {
               description="Guests scheduled to leave today"
               color="amber"
             />
+
             <StatCard
               title="New Reservations"
               value={today?.new_reservations ?? 0}
@@ -451,7 +493,10 @@ export default function RoleDashboard({ dashboard }: RoleDashboardProps) {
           </div>
 
           <p className="mt-3 text-xs leading-5 text-gray-500 sm:text-sm">
-            Room status is displayed for operational reference.
+            {dashboardText(
+              "Room status is displayed for operational reference.",
+              language,
+            )}
           </p>
         </section>
 
@@ -463,7 +508,8 @@ export default function RoleDashboard({ dashboard }: RoleDashboardProps) {
                 href="/reservations"
                 className="shrink-0 text-sm font-medium text-blue-600 hover:text-blue-700"
               >
-                View all →
+                {dashboardText("View all", language)}{" "}
+                {direction === "rtl" ? "←" : "→"}
               </Link>
             }
           />
@@ -570,6 +616,7 @@ export default function RoleDashboard({ dashboard }: RoleDashboardProps) {
               value={requests?.pending ?? 0}
               color="amber"
             />
+
             <StatCard
               title="Requests In Progress"
               value={requests?.in_progress ?? 0}
@@ -606,8 +653,10 @@ export default function RoleDashboard({ dashboard }: RoleDashboardProps) {
           </div>
 
           <p className="mt-3 break-words text-xs leading-5 text-gray-500 sm:text-sm">
-            Room information is read-only. You cannot change room status from
-            this dashboard.
+            {dashboardText(
+              "Room information is read-only. You cannot change room status from this dashboard.",
+              language,
+            )}
           </p>
         </section>
 
@@ -726,6 +775,7 @@ export default function RoleDashboard({ dashboard }: RoleDashboardProps) {
       >
         <section className="min-w-0">
           <SectionHeader title="Inventory Overview" />
+
           <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <StatCard
               title="Total Inventory Items"
@@ -767,11 +817,16 @@ export default function RoleDashboard({ dashboard }: RoleDashboardProps) {
   }
 
   return (
-    <div className={"${cardClass} min-w-0"}>
-      <h1 className="text-xl font-bold text-gray-900">Dashboard</h1>
+    <div dir={direction} className={`${cardClass} min-w-0`}>
+      <h1 className="text-xl font-bold text-gray-900">
+        {dashboardText("Dashboard", language)}
+      </h1>
 
       <p className="mt-2 text-sm leading-6 text-gray-600">
-        Your dashboard is not configured for this role yet.
+        {dashboardText(
+          "Your dashboard is not configured for this role yet.",
+          language,
+        )}
       </p>
     </div>
   );
