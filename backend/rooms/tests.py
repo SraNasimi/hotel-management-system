@@ -1,11 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from threading import Barrier
 
 from django.db import close_old_connections
 from django.db.models.deletion import ProtectedError
 from django.test import TransactionTestCase, skipUnlessDBFeature
 from django.urls import reverse
+from django.core.management import call_command
 
 from rest_framework import status
 from rest_framework.test import APITestCase, APIClient
@@ -14,9 +15,10 @@ from guests.models import Guest
 from housekeeping.models import HousekeepingTask
 from maintenance.models import MaintenanceTicket
 from reservations.models import Reservation
-from rooms.models import Room
+from rooms.models import Room, RoomMaintenancePeriod
 from rooms.services import refresh_room_status
 from users.models import User
+from notifications.models import Notification
 
 
 # =========================================================
@@ -1660,3 +1662,1175 @@ class RoomQRConcurrencyTests(TransactionTestCase):
 
         # فقط توکن آخرین چرخش باید معتبر باقی مانده باشد
         self.assertEqual(len(valid_tokens), 1)
+
+
+# =========================================================
+# تست‌های شروع تعمیر اتاق
+# =========================================================
+
+
+class RoomMaintenanceFinishAPITests(APITestCase):
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        self.manager = User.objects.create_user(
+            username="maintenance_finish_manager",
+            password="TestPass!2026",
+            role=User.Role.MANAGER,
+        )
+
+        self.room = Room.objects.create(
+            number="702",
+            floor=7,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        self.today = timezone.localdate()
+
+        self.start_url = reverse(
+            "room-start-maintenance",
+            args=[self.room.pk],
+        )
+
+        self.finish_url = reverse(
+            "room-finish-maintenance",
+            args=[self.room.pk],
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        # ایجاد تعمیر فوری برای تست پایان تعمیر
+        self.start_response = self.client.post(
+            self.start_url,
+            {
+                "maintenance_type": "UNPLANNED",
+                "start_date": self.today.isoformat(),
+                "expected_end_date": (
+                    self.today + timedelta(days=2)
+                ).isoformat(),
+                "reason": "Test maintenance",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            self.start_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+    # پایان تعمیر باید دوره را COMPLETED کند و اتاق را فعال کند
+    def test_finish_maintenance_completes_period_and_activates_room(self):
+        response = self.client.post(
+            self.finish_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.room.refresh_from_db()
+
+        maintenance = RoomMaintenancePeriod.objects.get(
+            room=self.room,
+        )
+
+        self.assertTrue(self.room.is_active)
+
+        self.assertEqual(
+            maintenance.status,
+            RoomMaintenancePeriod.MaintenanceStatus.COMPLETED,
+        )
+
+        self.assertEqual(
+            maintenance.actual_end_date,
+            self.today,
+        )
+
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.AVAILABLE,
+        )
+
+    # اگر تعمیر فعال نباشد، پایان تعمیر باید رد شود
+    def test_finish_maintenance_rejected_when_no_active_period(self):
+        self.client.post(
+            self.finish_url,
+            {},
+            format="json",
+        )
+
+        second_response = self.client.post(
+            self.finish_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            second_response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تعمیر برنامه‌ریزی‌شده‌ای که هنوز شروع نشده، قابل پایان دادن نیست
+    def test_planned_maintenance_cannot_be_finished(self):
+        from datetime import timedelta
+
+        planned_room = Room.objects.create(
+            number="703",
+            floor=7,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        planned_start_url = reverse(
+            "room-start-maintenance",
+            args=[planned_room.pk],
+        )
+
+        planned_finish_url = reverse(
+            "room-finish-maintenance",
+            args=[planned_room.pk],
+        )
+
+        planned_start = self.today + timedelta(days=5)
+        planned_end = self.today + timedelta(days=7)
+
+        response = self.client.post(
+            planned_start_url,
+            {
+                "maintenance_type": "PLANNED",
+                "start_date": planned_start.isoformat(),
+                "expected_end_date": planned_end.isoformat(),
+                "reason": "Future planned maintenance",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        finish_response = self.client.post(
+            planned_finish_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            finish_response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # کاربر غیرمدیر اجازه پایان تعمیر ندارد
+    def test_non_manager_cannot_finish_maintenance(self):
+        reception = User.objects.create_user(
+            username="maintenance_finish_reception",
+            password="TestPass!2026",
+            role=User.Role.RECEPTION,
+        )
+
+        self.client.force_authenticate(user=reception)
+
+        response = self.client.post(
+            self.finish_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+class RoomMaintenanceExtendAPITests(APITestCase):
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        self.manager = User.objects.create_user(
+            username="maintenance_extend_manager",
+            password="TestPass!2026",
+            role=User.Role.MANAGER,
+        )
+
+        self.room = Room.objects.create(
+            number="704",
+            floor=7,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        self.today = timezone.localdate()
+        self.current_expected_end = self.today + timedelta(days=2)
+
+        self.start_url = reverse(
+            "room-start-maintenance",
+            args=[self.room.pk],
+        )
+
+        self.extend_url = reverse(
+            "room-extend-maintenance",
+            args=[self.room.pk],
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        self.start_response = self.client.post(
+            self.start_url,
+            {
+                "maintenance_type": "UNPLANNED",
+                "start_date": self.today.isoformat(),
+                "expected_end_date": self.current_expected_end.isoformat(),
+                "reason": "Test maintenance",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            self.start_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+    # تمدید باید تاریخ پایان مورد انتظار را تغییر دهد
+    def test_extend_maintenance_updates_expected_end_date(self):
+        from datetime import timedelta
+
+        new_end_date = self.today + timedelta(days=5)
+
+        response = self.client.post(
+            self.extend_url,
+            {"expected_end_date": new_end_date.isoformat()},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        maintenance = RoomMaintenancePeriod.objects.get(room=self.room)
+
+        self.assertEqual(
+            maintenance.expected_end_date,
+            new_end_date,
+        )
+
+        self.assertEqual(
+            maintenance.status,
+            RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS,
+        )
+
+        self.room.refresh_from_db()
+        self.assertFalse(self.room.is_active)
+
+    # رزروهای متداخل پس از تمدید باید گزارش شوند، نه لغو
+    def test_extension_reports_conflicting_reservations(self):
+        from datetime import timedelta
+
+        guest = Guest.objects.create(
+            first_name="Test",
+            last_name="ExtensionGuest",
+            phone="09123456789",
+        )
+
+        reservation = Reservation.objects.create(
+            guest=guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=3),
+            check_out=self.today + timedelta(days=6),
+            number_of_guests=1,
+            status=Reservation.Status.CONFIRMED,
+        )
+
+        new_end_date = self.today + timedelta(days=5)
+
+        response = self.client.post(
+            self.extend_url,
+            {"expected_end_date": new_end_date.isoformat()},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        conflicts = response.data["conflicting_reservations"]
+
+        self.assertEqual(len(conflicts), 1)
+        self.assertEqual(
+            conflicts[0]["reservation_id"],
+            reservation.pk,
+        )
+
+        reservation.refresh_from_db()
+
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.CONFIRMED,
+        )
+
+    # تاریخ جدید باید از تاریخ پایان فعلی دیرتر باشد
+    def test_extension_rejects_same_or_earlier_date(self):
+        from datetime import timedelta
+
+        invalid_dates = [
+            self.current_expected_end,
+            self.today + timedelta(days=1),
+        ]
+
+        for invalid_date in invalid_dates:
+            response = self.client.post(
+                self.extend_url,
+                {"expected_end_date": invalid_date.isoformat()},
+                format="json",
+            )
+
+            self.assertEqual(
+                response.status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
+
+    # بدون تعمیر فعال، تمدید نباید انجام شود
+    def test_extension_rejected_without_active_maintenance(self):
+        finish_url = reverse(
+            "room-finish-maintenance",
+            args=[self.room.pk],
+        )
+
+        finish_response = self.client.post(
+            finish_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            finish_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        response = self.client.post(
+            self.extend_url,
+            {
+                "expected_end_date": (
+                    self.today.isoformat()
+                ),
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # فقط مدیر اجازه تمدید تعمیر دارد
+    def test_non_manager_cannot_extend_maintenance(self):
+        reception = User.objects.create_user(
+            username="maintenance_extend_reception",
+            password="TestPass!2026",
+            role=User.Role.RECEPTION,
+        )
+
+        self.client.force_authenticate(user=reception)
+
+        from datetime import timedelta
+
+        response = self.client.post(
+            self.extend_url,
+            {
+                "expected_end_date": (
+                    self.today + timedelta(days=5)
+                ).isoformat(),
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+
+class RoomMaintenanceCancelAPITests(APITestCase):
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        self.manager = User.objects.create_user(
+            username="maintenance_cancel_manager",
+            password="TestPass!2026",
+            role=User.Role.MANAGER,
+        )
+
+        self.room = Room.objects.create(
+            number="705",
+            floor=7,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        self.today = timezone.localdate()
+
+        self.start_url = reverse(
+            "room-start-maintenance",
+            args=[self.room.pk],
+        )
+
+        self.cancel_url = reverse(
+            "room-cancel-maintenance",
+            args=[self.room.pk],
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        # ثبت تعمیر برنامه‌ریزی‌شده در آینده
+        self.start_response = self.client.post(
+            self.start_url,
+            {
+                "maintenance_type": "PLANNED",
+                "start_date": (
+                    self.today + timedelta(days=5)
+                ).isoformat(),
+                "expected_end_date": (
+                    self.today + timedelta(days=7)
+                ).isoformat(),
+                "reason": "Planned room renovation",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            self.start_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+    # لغو تعمیر برنامه‌ریزی‌شده باید وضعیت و زمان لغو را ثبت کند
+    def test_cancel_planned_maintenance(self):
+        response = self.client.post(
+            self.cancel_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        maintenance = RoomMaintenancePeriod.objects.get(
+            room=self.room,
+        )
+
+        self.assertEqual(
+            maintenance.status,
+            RoomMaintenancePeriod.MaintenanceStatus.CANCELLED,
+        )
+
+        self.assertIsNotNone(maintenance.cancelled_at)
+
+        self.room.refresh_from_db()
+        self.assertTrue(self.room.is_active)
+
+    # سابقه تعمیر لغوشده باید در دیتابیس باقی بماند
+    def test_cancelled_maintenance_remains_in_history(self):
+        response = self.client.post(
+            self.cancel_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertTrue(
+            RoomMaintenancePeriod.objects.filter(
+                room=self.room,
+                status=RoomMaintenancePeriod.MaintenanceStatus.CANCELLED,
+            ).exists()
+        )
+
+    # تعمیر فعال نباید قابل لغو باشد
+    def test_in_progress_maintenance_cannot_be_cancelled(self):
+        from datetime import timedelta
+
+        immediate_room = Room.objects.create(
+            number="706",
+            floor=7,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        immediate_start_url = reverse(
+            "room-start-maintenance",
+            args=[immediate_room.pk],
+        )
+
+        immediate_cancel_url = reverse(
+            "room-cancel-maintenance",
+            args=[immediate_room.pk],
+        )
+
+        start_response = self.client.post(
+            immediate_start_url,
+            {
+                "maintenance_type": "UNPLANNED",
+                "start_date": self.today.isoformat(),
+                "expected_end_date": (
+                    self.today + timedelta(days=2)
+                ).isoformat(),
+                "reason": "Emergency repair",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            start_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        response = self.client.post(
+            immediate_cancel_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # تعمیر تمام‌شده نباید قابل لغو باشد
+    def test_completed_maintenance_cannot_be_cancelled(self):
+        from datetime import timedelta
+
+        immediate_room = Room.objects.create(
+            number="707",
+            floor=7,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        immediate_start_url = reverse(
+            "room-start-maintenance",
+            args=[immediate_room.pk],
+        )
+
+        finish_url = reverse(
+            "room-finish-maintenance",
+            args=[immediate_room.pk],
+        )
+
+        cancel_url = reverse(
+            "room-cancel-maintenance",
+            args=[immediate_room.pk],
+        )
+
+        start_response = self.client.post(
+            immediate_start_url,
+            {
+                "maintenance_type": "UNPLANNED",
+                "start_date": self.today.isoformat(),
+                "expected_end_date": (
+                    self.today + timedelta(days=2)
+                ).isoformat(),
+                "reason": "Completed repair",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            start_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        finish_response = self.client.post(
+            finish_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            finish_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        response = self.client.post(
+            cancel_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    # فقط مدیر اجازه لغو تعمیر را دارد
+    def test_non_manager_cannot_cancel_maintenance(self):
+        reception = User.objects.create_user(
+            username="maintenance_cancel_reception",
+            password="TestPass!2026",
+            role=User.Role.RECEPTION,
+        )
+
+        self.client.force_authenticate(user=reception)
+
+        response = self.client.post(
+            self.cancel_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # تعمیر در روز شروع نباید قابل لغو باشد
+    def test_cannot_cancel_maintenance_on_start_date(self):
+        maintenance = RoomMaintenancePeriod.objects.get(
+            room=self.room,
+        )
+
+        # تاریخ شروع تعمیر را به امروز تغییر می‌دهیم
+        maintenance.start_date = self.today
+        maintenance.save(update_fields=["start_date"])
+
+        response = self.client.post(
+            self.cancel_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # سابقه باید همچنان برنامه‌ریزی‌شده باقی بماند
+        maintenance.refresh_from_db()
+
+        self.assertEqual(
+            maintenance.status,
+            RoomMaintenancePeriod.MaintenanceStatus.PLANNED,
+        )
+
+        self.assertIsNone(maintenance.cancelled_at)
+
+        # اتاق همچنان فعال می‌ماند
+        self.room.refresh_from_db()
+        self.assertTrue(self.room.is_active)
+
+
+
+class RoomMaintenanceHistoryAPITests(APITestCase):
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        self.manager = User.objects.create_user(
+            username="maintenance_history_manager",
+            password="TestPass!2026",
+            role=User.Role.MANAGER,
+        )
+
+        self.room = Room.objects.create(
+            number="801",
+            floor=8,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        self.today = timezone.localdate()
+
+        self.history_url = reverse(
+            "room-maintenance-history",
+            args=[self.room.pk],
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        # ایجاد یک تعمیر برنامه‌ریزی‌شده
+        self.planned = RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.PLANNED,
+            status=RoomMaintenancePeriod.MaintenanceStatus.PLANNED,
+            start_date=self.today + timedelta(days=5),
+            expected_end_date=self.today + timedelta(days=7),
+            reason="Planned maintenance",
+            created_by=self.manager,
+        )
+
+        # ایجاد یک تعمیر در حال انجام
+        self.in_progress = RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.UNPLANNED,
+            status=RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS,
+            start_date=self.today - timedelta(days=2),
+            expected_end_date=self.today + timedelta(days=2),
+            actual_start_date=self.today - timedelta(days=2),
+            reason="Emergency maintenance",
+            created_by=self.manager,
+        )
+
+        # ایجاد یک تعمیر تکمیل‌شده
+        self.completed = RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.UNPLANNED,
+            status=RoomMaintenancePeriod.MaintenanceStatus.COMPLETED,
+            start_date=self.today - timedelta(days=10),
+            expected_end_date=self.today - timedelta(days=5),
+            actual_start_date=self.today - timedelta(days=10),
+            actual_end_date=self.today - timedelta(days=6),
+            reason="Completed maintenance",
+            created_by=self.manager,
+        )
+
+        # ایجاد یک تعمیر لغوشده
+        self.cancelled = RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.PLANNED,
+            status=RoomMaintenancePeriod.MaintenanceStatus.CANCELLED,
+            start_date=self.today - timedelta(days=20),
+            expected_end_date=self.today - timedelta(days=18),
+            reason="Cancelled maintenance",
+            created_by=self.manager,
+            cancelled_at=timezone.now(),
+        )
+
+    # تاریخچه باید تمام وضعیت‌های تعمیرات را برگرداند
+    def test_history_returns_all_maintenance_statuses(self):
+        response = self.client.get(self.history_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        returned_statuses = {
+            item["status"]
+            for item in response.data
+        }
+
+        self.assertEqual(
+            returned_statuses,
+            {
+                RoomMaintenancePeriod.MaintenanceStatus.PLANNED,
+                RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS,
+                RoomMaintenancePeriod.MaintenanceStatus.COMPLETED,
+                RoomMaintenancePeriod.MaintenanceStatus.CANCELLED,
+            },
+        )
+
+        self.assertEqual(len(response.data), 4)
+
+    # سوابق باید از جدیدترین تاریخ شروع به قدیمی‌ترین مرتب شوند
+    def test_history_is_ordered_by_latest_start_date(self):
+        response = self.client.get(self.history_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        returned_ids = [
+            item["id"]
+            for item in response.data
+        ]
+
+        expected_ids = [
+            self.planned.id,
+            self.in_progress.id,
+            self.completed.id,
+            self.cancelled.id,
+        ]
+
+        self.assertEqual(returned_ids, expected_ids)
+
+    # اطلاعات ثبت‌کننده و علت تعمیر باید در تاریخچه وجود داشته باشند
+    def test_history_contains_maintenance_details(self):
+        response = self.client.get(self.history_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        item = next(
+            item
+            for item in response.data
+            if item["id"] == self.planned.id
+        )
+
+        self.assertEqual(
+            item["reason"],
+            "Planned maintenance",
+        )
+
+        self.assertEqual(
+            item["created_by"],
+            self.manager.id,
+        )
+
+        self.assertEqual(
+            item["created_by_name"],
+            self.manager.username,
+        )
+
+    # کاربر غیرمدیر نباید به تاریخچه تعمیرات دسترسی داشته باشد
+    def test_non_manager_cannot_view_maintenance_history(self):
+        reception = User.objects.create_user(
+            username="maintenance_history_reception",
+            password="TestPass!2026",
+            role=User.Role.RECEPTION,
+        )
+
+        self.client.force_authenticate(user=reception)
+
+        response = self.client.get(self.history_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+
+
+# =========================================================
+# تست‌های دستور شروع خودکار تعمیرات زمان‌بندی‌شده اتاق‌ها
+# =========================================================
+class ScheduledRoomMaintenanceCommandTests(TransactionTestCase):
+
+    def setUp(self):
+        self.today = date.today()
+
+        self.manager = User.objects.create_user(
+            username="scheduled_maintenance_manager",
+            password="TestPass!2026",
+            role=User.Role.MANAGER,
+        )
+
+        self.guest = Guest.objects.create(
+            first_name="Scheduled",
+            last_name="Guest",
+            phone="09120000123",
+        )
+
+        self.room = Room.objects.create(
+            number="901",
+            floor=9,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=150,
+            description="Scheduled maintenance test room",
+        )
+
+        self.maintenance_period = RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.PLANNED,
+            status=RoomMaintenancePeriod.MaintenanceStatus.PLANNED,
+            start_date=self.today,
+            expected_end_date=self.today + timedelta(days=3),
+            reason="Scheduled maintenance test",
+            created_by=self.manager,
+        )
+
+    def run_command(self):
+        call_command(
+            "start_scheduled_room_maintenance",
+            stdout=None,
+        )
+
+    # شروع تعمیرات در تاریخ مقرر و غیرفعال شدن اتاق
+    def test_due_maintenance_starts_and_deactivates_room(self):
+        self.run_command()
+
+        self.maintenance_period.refresh_from_db()
+        self.room.refresh_from_db()
+
+        self.assertEqual(
+            self.maintenance_period.status,
+            RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS,
+        )
+        self.assertEqual(
+            self.maintenance_period.actual_start_date,
+            self.today,
+        )
+        self.assertFalse(self.room.is_active)
+        self.assertEqual(
+            self.room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
+
+    # با شروع تعمیرات، QR قبلی اتاق باید نامعتبر شود
+    def test_starting_maintenance_invalidates_previous_qr_nonce(self):
+        old_nonce = self.room.qr_nonce
+
+        self.run_command()
+
+        self.room.refresh_from_db()
+
+        self.assertNotEqual(
+            self.room.qr_nonce,
+            old_nonce,
+        )
+
+    # رزرو متداخل نباید به‌صورت خودکار لغو یا منتقل شود
+    def test_overlapping_reservation_blocks_maintenance_start(self):
+        reservation = Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=1),
+            check_out=self.today + timedelta(days=2),
+            number_of_guests=1,
+            total_amount=150,
+            status=Reservation.Status.CONFIRMED,
+        )
+
+        self.run_command()
+
+        self.maintenance_period.refresh_from_db()
+        self.room.refresh_from_db()
+        reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.maintenance_period.status,
+            RoomMaintenancePeriod.MaintenanceStatus.PLANNED,
+        )
+        self.assertTrue(self.room.is_active)
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.CONFIRMED,
+        )
+
+    # در صورت وجود تعارض، مدیر باید اعلان دریافت کند
+    def test_blocked_maintenance_notifies_manager(self):
+        Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=1),
+            check_out=self.today + timedelta(days=2),
+            number_of_guests=1,
+            total_amount=150,
+            status=Reservation.Status.PENDING,
+        )
+
+        self.run_command()
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.manager,
+                notification_type=Notification.NotificationType.MAINTENANCE,
+                title__contains="Room 901",
+            ).exists()
+        )
+
+    # اجرای مجدد دستور نباید اعلان تکراری برای همان تعارض ایجاد کند
+    def test_repeated_command_does_not_duplicate_blocked_notification(self):
+        Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=1),
+            check_out=self.today + timedelta(days=2),
+            number_of_guests=1,
+            total_amount=150,
+            status=Reservation.Status.CONFIRMED,
+        )
+
+        self.run_command()
+        first_count = Notification.objects.filter(
+            recipient=self.manager,
+            notification_type=Notification.NotificationType.MAINTENANCE,
+        ).count()
+
+        self.run_command()
+        second_count = Notification.objects.filter(
+            recipient=self.manager,
+            notification_type=Notification.NotificationType.MAINTENANCE,
+        ).count()
+
+        self.assertEqual(first_count, second_count)
+
+    # اگر مهمان در اتاق حضور داشته باشد، تعمیرات نباید شروع شود
+    def test_checked_in_guest_blocks_maintenance_start(self):
+        reservation = Reservation.objects.create(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today,
+            check_out=self.today + timedelta(days=2),
+            number_of_guests=1,
+            total_amount=300,
+            status=Reservation.Status.CHECKED_IN,
+        )
+
+        old_nonce = self.room.qr_nonce
+
+        self.run_command()
+
+        self.maintenance_period.refresh_from_db()
+        self.room.refresh_from_db()
+        reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.maintenance_period.status,
+            RoomMaintenancePeriod.MaintenanceStatus.PLANNED,
+        )
+        self.assertTrue(self.room.is_active)
+        self.assertEqual(self.room.qr_nonce, old_nonce)
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.CHECKED_IN,
+        )
+
+
+class RoomMaintenanceCalendarAPITests(APITestCase):
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        self.manager = User.objects.create_user(
+            username="maintenance_calendar_manager",
+            password="TestPass!2026",
+            role=User.Role.MANAGER,
+        )
+
+        self.reception = User.objects.create_user(
+            username="maintenance_calendar_reception",
+            password="TestPass!2026",
+            role=User.Role.RECEPTION,
+        )
+
+        self.room = Room.objects.create(
+            number="802",
+            floor=8,
+            room_type=Room.RoomType.DOUBLE,
+            capacity=2,
+            price_per_night=200,
+        )
+
+        today = timezone.localdate()
+
+        self.calendar_url = reverse(
+            "room-maintenance-calendar",
+            args=[self.room.pk],
+        )
+
+        # ایجاد یک دوره تعمیر برنامه‌ریزی‌شده
+        self.planned = RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.PLANNED,
+            status=RoomMaintenancePeriod.MaintenanceStatus.PLANNED,
+            start_date=today + timedelta(days=5),
+            expected_end_date=today + timedelta(days=7),
+            reason="Planned maintenance",
+            created_by=self.manager,
+        )
+
+        # ایجاد یک دوره تعمیر در حال اجرا
+        self.in_progress = RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.UNPLANNED,
+            status=RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS,
+            start_date=today - timedelta(days=2),
+            expected_end_date=today + timedelta(days=2),
+            actual_start_date=today - timedelta(days=2),
+            reason="Emergency maintenance",
+            created_by=self.manager,
+        )
+
+        # ایجاد یک دوره تعمیر تکمیل‌شده
+        self.completed = RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.UNPLANNED,
+            status=RoomMaintenancePeriod.MaintenanceStatus.COMPLETED,
+            start_date=today - timedelta(days=10),
+            expected_end_date=today - timedelta(days=5),
+            actual_start_date=today - timedelta(days=10),
+            actual_end_date=today - timedelta(days=6),
+            reason="Completed maintenance",
+            created_by=self.manager,
+        )
+
+        # ایجاد یک دوره تعمیر لغوشده
+        self.cancelled = RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.PLANNED,
+            status=RoomMaintenancePeriod.MaintenanceStatus.CANCELLED,
+            start_date=today - timedelta(days=20),
+            expected_end_date=today - timedelta(days=18),
+            reason="Cancelled maintenance",
+            created_by=self.manager,
+            cancelled_at=timezone.now(),
+        )
+
+    # مدیر باید بتواند اطلاعات تقویم تعمیرات را مشاهده کند
+    def test_manager_can_view_maintenance_calendar(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.calendar_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # پذیرش باید بتواند اطلاعات تقویم تعمیرات را مشاهده کند
+    def test_reception_can_view_maintenance_calendar(self):
+        self.client.force_authenticate(user=self.reception)
+
+        response = self.client.get(self.calendar_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # فقط تعمیرات برنامه‌ریزی‌شده و در حال اجرا باید برگردانده شوند
+    def test_calendar_returns_only_planned_and_in_progress_periods(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.calendar_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        returned_ids = {
+            item["id"]
+            for item in response.data
+        }
+
+        self.assertEqual(
+            returned_ids,
+            {self.planned.id, self.in_progress.id},
+        )
+
+    # خروجی تقویم باید فقط شامل فیلدهای ضروری باشد
+    def test_calendar_returns_only_required_fields(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.get(self.calendar_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        expected_fields = {
+            "id",
+            "maintenance_type",
+            "status",
+            "start_date",
+            "expected_end_date",
+        }
+
+        for item in response.data:
+            self.assertEqual(set(item.keys()), expected_fields)
+
+    # کاربران احراز هویت‌نشده نباید به تقویم دسترسی داشته باشند
+    def test_unauthorized_user_cannot_view_maintenance_calendar(self):
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(self.calendar_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )

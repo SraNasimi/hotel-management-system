@@ -12,7 +12,7 @@ from rest_framework.test import APITestCase
 
 from users.models import User
 from guests.models import Guest
-from rooms.models import Room
+from rooms.models import Room, RoomMaintenancePeriod
 from reservations.models import Reservation
 from housekeeping.models import HousekeepingTask
 from hotel_timeline.models import TimelineEvent
@@ -422,6 +422,123 @@ class ReservationModelTests(TestCase):
             2,
         )
 
+    def create_maintenance_period(self, status=None):
+        manager = User.objects.create_user(
+            username="maintenance_test_manager",
+            password="TestPass!2026",
+            role=User.Role.MANAGER,
+        )
+
+        start_date = self.today + timedelta(days=5)
+        expected_end_date = self.today + timedelta(days=7)
+
+        if status is None:
+            status = RoomMaintenancePeriod.MaintenanceStatus.PLANNED
+
+        actual_start_date = None
+        actual_end_date = None
+        cancelled_at = None
+
+        if status == RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS:
+            actual_start_date = start_date
+
+        elif status == RoomMaintenancePeriod.MaintenanceStatus.COMPLETED:
+            actual_start_date = start_date
+            actual_end_date = expected_end_date
+
+        elif status == RoomMaintenancePeriod.MaintenanceStatus.CANCELLED:
+            cancelled_at = timezone.now()
+
+        return RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.PLANNED,
+            status=status,
+            start_date=start_date,
+            expected_end_date=expected_end_date,
+            actual_start_date=actual_start_date,
+            actual_end_date=actual_end_date,
+            reason="Scheduled room maintenance",
+            created_by=manager,
+            cancelled_at=cancelled_at,
+        )
+
+    def test_reservation_overlapping_planned_maintenance_is_rejected(self):
+        self.create_maintenance_period(
+            RoomMaintenancePeriod.MaintenanceStatus.PLANNED
+        )
+
+        reservation = Reservation(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=6),
+            check_out=self.today + timedelta(days=9),
+            number_of_guests=1,
+        )
+
+        with self.assertRaises(DjangoValidationError):
+            reservation.clean()
+
+    def test_reservation_overlapping_in_progress_maintenance_is_rejected(self):
+        self.create_maintenance_period(
+            RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS
+        )
+
+        reservation = Reservation(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=6),
+            check_out=self.today + timedelta(days=9),
+            number_of_guests=1,
+        )
+
+        with self.assertRaises(DjangoValidationError):
+            reservation.clean()
+
+    def test_reservation_starting_after_maintenance_end_is_allowed(self):
+        self.create_maintenance_period(
+            RoomMaintenancePeriod.MaintenanceStatus.PLANNED
+        )
+
+        reservation = Reservation(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=8),
+            check_out=self.today + timedelta(days=10),
+            number_of_guests=1,
+        )
+
+        reservation.clean()
+
+    def test_reservation_overlapping_cancelled_maintenance_is_allowed(self):
+        self.create_maintenance_period(
+            RoomMaintenancePeriod.MaintenanceStatus.CANCELLED
+        )
+
+        reservation = Reservation(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=6),
+            check_out=self.today + timedelta(days=9),
+            number_of_guests=1,
+        )
+
+        reservation.clean()
+
+    def test_reservation_overlapping_completed_maintenance_is_allowed(self):
+        self.create_maintenance_period(
+            RoomMaintenancePeriod.MaintenanceStatus.COMPLETED
+        )
+
+        reservation = Reservation(
+            guest=self.guest,
+            room=self.room,
+            check_in=self.today + timedelta(days=6),
+            check_out=self.today + timedelta(days=9),
+            number_of_guests=1,
+        )
+
+        reservation.clean()
+
 # ============================================================
 # تست‌های API رزرو
 # ============================================================
@@ -520,6 +637,37 @@ class ReservationAPITests(APITestCase):
         data.update(kwargs)
 
         return Reservation.objects.create(**data)
+
+    def create_maintenance_period(
+        self,
+        status=RoomMaintenancePeriod.MaintenanceStatus.PLANNED,
+        start_date=None,
+        expected_end_date=None,
+    ):
+        start_date = start_date or self.today
+        expected_end_date = (
+            expected_end_date or start_date + timedelta(days=2)
+        )
+
+        return RoomMaintenancePeriod.objects.create(
+            room=self.room,
+            maintenance_type=RoomMaintenancePeriod.MaintenanceType.PLANNED,
+            status=status,
+            start_date=start_date,
+            expected_end_date=expected_end_date,
+            actual_start_date=(
+                start_date
+                if status == RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS
+                else None
+            ),
+            reason="API maintenance test",
+            created_by=self.manager,
+            cancelled_at=(
+                timezone.now()
+                if status == RoomMaintenancePeriod.MaintenanceStatus.CANCELLED
+                else None
+            ),
+        )
 
     def reservation_payload(self, guest=None, room=None, **kwargs):
         # ساخت اطلاعات ورودی معتبر برای درخواست ایجاد رزرو
@@ -1328,6 +1476,32 @@ class ReservationAPITests(APITestCase):
             Reservation.Status.CONFIRMED,
         )
 
+        # بررسی جلوگیری از تأیید رزروی که با دوره تعمیر برنامه‌ریزی‌شده تداخل دارد
+    def test_cannot_confirm_reservation_overlapping_planned_maintenance(self):
+        self.create_maintenance_period(
+            start_date=self.today + timedelta(days=2),
+            expected_end_date=self.today + timedelta(days=4),
+        )
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-confirm", args=[self.reservation.id])
+        )
+
+        # انتظار داریم تأیید رزرو به دلیل تداخل با تعمیر رد شود
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی می‌کنیم وضعیت رزرو همچنان در انتظار تأیید باقی مانده باشد
+        self.reservation.refresh_from_db()
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.PENDING,
+        )
+
     # بررسی امکان تأیید رزرو PENDING توسط پذیرش
     def test_reception_can_confirm_pending_reservation(self):
         self.authenticate_as(self.reception)
@@ -1534,7 +1708,8 @@ class ReservationAPITests(APITestCase):
     # بررسی امکان Check-in رزرو تأییدشده توسط مدیر
     def test_manager_can_check_in_confirmed_reservation(self):
         self.reservation.status = Reservation.Status.CONFIRMED
-        self.reservation.save(update_fields=["status"])
+        self.reservation.check_in = timezone.localdate()
+        self.reservation.save(update_fields=["status", "check_in"])
 
         self.authenticate_as(self.manager)
 
@@ -1567,7 +1742,8 @@ class ReservationAPITests(APITestCase):
     # بررسی امکان Check-in رزرو تأییدشده توسط پذیرش
     def test_reception_can_check_in_confirmed_reservation(self):
         self.reservation.status = Reservation.Status.CONFIRMED
-        self.reservation.save(update_fields=["status"])
+        self.reservation.check_in = timezone.localdate()
+        self.reservation.save(update_fields=["status", "check_in"])
 
         self.authenticate_as(self.reception)
 
@@ -1576,6 +1752,196 @@ class ReservationAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    # بررسی ممنوعیت ورود مهمان قبل از تاریخ ورود رزرو
+    def test_cannot_check_in_before_reservation_date(self):
+        self.reservation.status = Reservation.Status.CONFIRMED
+        self.reservation.save(update_fields=["status"])
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        # انتظار داریم درخواست ورود به دلیل زود بودن رد شود
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی اینکه وضعیت رزرو همچنان تأییدشده باقی مانده است
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CONFIRMED,
+        )
+
+    # بررسی ممنوعیت ورود مهمان به اتاقی که آماده نیست
+    def test_cannot_check_in_when_room_is_not_ready(self):
+        self.reservation.status = Reservation.Status.CONFIRMED
+        self.reservation.check_in = timezone.localdate()
+        self.reservation.save(update_fields=["status", "check_in"])
+
+        # قرار دادن اتاق در وضعیت نظافت
+        self.room.status = Room.RoomStatus.CLEANING
+        self.room.save(update_fields=["status"])
+
+        # ایجاد تسک نظافت فعال برای اتاق
+        HousekeepingTask.objects.create(
+            room=self.room,
+            assigned_to=self.housekeeping,
+            status=HousekeepingTask.Status.IN_PROGRESS,
+        )
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        # انتظار داریم ورود مهمان به اتاق آماده‌نشده رد شود
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی اینکه رزرو همچنان تأییدشده باقی مانده است
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CONFIRMED,
+        )
+
+    # بررسی ممنوعیت ورود مهمان در روز خروج یا پس از انقضای رزرو
+    def test_cannot_check_in_on_or_after_checkout_date(self):
+        today = timezone.localdate()
+
+        # تأیید رزرو و قرار دادن تاریخ خروج در امروز
+        self.reservation.status = Reservation.Status.CONFIRMED
+        self.reservation.check_in = today - timedelta(days=2)
+        self.reservation.check_out = today
+        self.reservation.save(
+            update_fields=["status", "check_in", "check_out"]
+        )
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        # انتظار داریم ورود در روز خروج رزرو رد شود
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی اینکه وضعیت رزرو تغییر نکرده است
+        self.reservation.refresh_from_db()
+
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CONFIRMED,
+        )
+
+    # بررسی جلوگیری از ورود مهمان در روز شروع تعمیر برنامه‌ریزی‌شده
+    def test_cannot_check_in_when_planned_maintenance_starts_today(self):
+        self.reservation.status = Reservation.Status.CONFIRMED
+        self.reservation.check_in = self.today
+        self.reservation.check_out = self.today + timedelta(days=2)
+        self.reservation.save(
+            update_fields=["status", "check_in", "check_out"]
+        )
+
+        # ثبت دوره تعمیر که از امروز آغاز می‌شود
+        self.create_maintenance_period(
+            start_date=self.today,
+            expected_end_date=self.today + timedelta(days=2),
+        )
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        # انتظار داریم ورود مهمان به دلیل شروع تعمیر رد شود
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # بررسی می‌کنیم وضعیت رزرو همچنان تأییدشده باقی مانده باشد
+        self.reservation.refresh_from_db()
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CONFIRMED,
+        )
+
+    # جلوگیری از ورود مهمان وقتی تعمیرات در میانه مدت اقامت شروع می‌شود
+    def test_cannot_check_in_when_maintenance_starts_during_stay(self):
+        self.reservation.status = Reservation.Status.CONFIRMED
+        self.reservation.check_in = self.today
+        self.reservation.check_out = self.today + timedelta(days=6)
+        self.reservation.save(
+            update_fields=["status", "check_in", "check_out"]
+        )
+
+        # تعمیرات دو روز بعد از ورود مهمان شروع می‌شود
+        self.create_maintenance_period(
+            start_date=self.today + timedelta(days=2),
+            expected_end_date=self.today + timedelta(days=4),
+        )
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        # ورود باید به دلیل تداخل تعمیرات با مدت اقامت رد شود
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # وضعیت رزرو باید همچنان تأییدشده باقی بماند
+        self.reservation.refresh_from_db()
+        self.assertEqual(
+            self.reservation.status,
+            Reservation.Status.CONFIRMED,
+        )
+
+    # بررسی امکان ورود مهمان پس از لغو دوره تعمیر برنامه‌ریزی‌شده
+    def test_cancelled_maintenance_does_not_block_check_in(self):
+        self.reservation.status = Reservation.Status.CONFIRMED
+        self.reservation.check_in = self.today
+        self.reservation.check_out = self.today + timedelta(days=2)
+        self.reservation.save(
+            update_fields=["status", "check_in", "check_out"]
+        )
+
+        # ثبت دوره تعمیری که قبلاً لغو شده است
+        self.create_maintenance_period(
+            status=RoomMaintenancePeriod.MaintenanceStatus.CANCELLED,
+            start_date=self.today,
+            expected_end_date=self.today + timedelta(days=2),
+        )
+
+        self.authenticate_as(self.manager)
+
+        response = self.client.post(
+            reverse("reservation-check-in", args=[self.reservation.id])
+        )
+
+        # انتظار داریم پس از لغو تعمیر، ورود مهمان با موفقیت انجام شود
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
 
     # بررسی ممنوعیت Check-in رزرو PENDING
     def test_pending_reservation_cannot_check_in(self):
@@ -1764,7 +2130,7 @@ class ReservationAPITests(APITestCase):
     # بررسی Rollback تراکنش‌ها
     # --------------------------------------------------------
 
-    # بررسی بازگشت وضعیت رزرو و اتاق در صورت شکست ارسال اعلان Check-in
+        # بررسی بازگشت وضعیت رزرو و اتاق در صورت شکست ارسال اعلان Check-in
     @patch(
         "reservations.models.notify_managers_and_reception",
         side_effect=RuntimeError("Simulated notification failure"),
@@ -1773,11 +2139,16 @@ class ReservationAPITests(APITestCase):
         self,
         mocked_notification,
     ):
+        # تأیید رزرو و تنظیم تاریخ ورود برای امروز
         self.reservation.status = Reservation.Status.CONFIRMED
-        self.reservation.save(update_fields=["status"])
+        self.reservation.check_in = self.today
+        self.reservation.save(
+            update_fields=["status", "check_in"]
+        )
 
         self.authenticate_as(self.manager)
 
+        # شبیه‌سازی خطا هنگام ارسال اعلان و بررسی وقوع آن
         with self.assertRaises(RuntimeError):
             self.client.post(
                 reverse(
@@ -1789,11 +2160,13 @@ class ReservationAPITests(APITestCase):
         self.reservation.refresh_from_db()
         self.room.refresh_from_db()
 
+        # بررسی بازگشت وضعیت رزرو به حالت تأییدشده
         self.assertEqual(
             self.reservation.status,
             Reservation.Status.CONFIRMED,
         )
 
+        # بررسی بازگشت وضعیت اتاق به حالت آماده
         self.assertEqual(
             self.room.status,
             Room.RoomStatus.AVAILABLE,

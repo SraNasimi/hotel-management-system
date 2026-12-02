@@ -29,6 +29,15 @@ class MaintenanceTicket(models.Model):
         related_name="maintenance_tickets"
     )
 
+    # اتصال تیکت به دوره تعمیرات اتاق
+    maintenance_period = models.OneToOneField(
+        "rooms.RoomMaintenancePeriod",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="maintenance_ticket",
+    )
+
     asset = models.ForeignKey(
         Asset,
         on_delete=models.SET_NULL,

@@ -1,7 +1,9 @@
+
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import RoomAvailabilityCalendar from "@/components/RoomAvailabilityCalendar";
 
 interface Room {
   id: number;
@@ -22,6 +24,15 @@ interface Reservation {
   check_out: string;
   number_of_guests: number;
   notes: string;
+  status?: string;
+}
+
+interface MaintenancePeriod {
+  id: number;
+  maintenance_type: string;
+  status: string;
+  start_date: string;
+  expected_end_date: string;
 }
 
 interface AddReservationFormProps {
@@ -80,9 +91,19 @@ export default function AddReservationForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // اطلاعات تقویم اتاق انتخاب‌شده
+  const [roomReservations, setRoomReservations] = useState<Reservation[]>([]);
+  const [roomMaintenancePeriods, setRoomMaintenancePeriods] = useState<
+    MaintenancePeriod[]
+  >([]);
+  const [loadingCalendarReservations, setLoadingCalendarReservations] =
+    useState(false);
+  const [calendarError, setCalendarError] = useState("");
+
   const [currentStep, setCurrentStep] = useState(1);
 
   const [showCalendar, setShowCalendar] = useState(false);
+
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
@@ -96,7 +117,9 @@ export default function AddReservationForm({
     room: reservation ? String(reservation.room) : "",
     check_in: reservation?.check_in ?? "",
     check_out: reservation?.check_out ?? "",
-    number_of_guests: reservation ? String(reservation.number_of_guests) : "1",
+    number_of_guests: reservation
+      ? String(reservation.number_of_guests)
+      : "1",
     notes: reservation?.notes ?? "",
   });
 
@@ -109,19 +132,21 @@ export default function AddReservationForm({
     nationality: "",
     notes: "",
   });
+
   const [guestFieldErrors, setGuestFieldErrors] = useState<{
     phone?: string;
     national_id?: string;
   }>({});
 
+  // بارگذاری اتاق‌ها
   useEffect(() => {
     async function loadData() {
       try {
         setLoadingData(true);
 
         const roomsData = await apiFetch("/rooms/");
-
         const allRooms: Room[] = roomsData.results ?? roomsData;
+
         setRooms(
           allRooms.filter(
             (room) =>
@@ -136,8 +161,71 @@ export default function AddReservationForm({
       }
     }
 
-    loadData();
+    void loadData();
   }, []);
+
+  // دریافت رزروها و دوره‌های تعمیر اتاق انتخاب‌شده
+  useEffect(() => {
+    async function loadRoomCalendar() {
+      if (!form.room) {
+        setRoomReservations([]);
+        setRoomMaintenancePeriods([]);
+        setLoadingCalendarReservations(false);
+        setCalendarError("");
+        return;
+      }
+
+      try {
+        setLoadingCalendarReservations(true);
+        setCalendarError("");
+
+        const [reservationsData, maintenanceData] = await Promise.all([
+          apiFetch("/reservations/"),
+          apiFetch(`/rooms/${form.room}/maintenance-calendar/`),
+        ]);
+
+        const allReservations: Reservation[] =
+          reservationsData.results ?? reservationsData;
+
+        const allMaintenancePeriods: MaintenancePeriod[] =
+          maintenanceData.results ?? maintenanceData;
+
+        const blockingStatuses = ["PENDING", "CONFIRMED", "CHECKED_IN"];
+
+        const filteredReservations = allReservations.filter(
+          (item) =>
+            String(item.room) === form.room &&
+            blockingStatuses.includes(
+              String(item.status ?? "").toUpperCase(),
+            ) &&
+            item.id !== reservation?.id,
+        );
+
+        setRoomReservations(filteredReservations);
+
+        setRoomMaintenancePeriods(
+          allMaintenancePeriods.filter((item) =>
+            ["PLANNED", "IN_PROGRESS"].includes(
+              String(item.status ?? "").toUpperCase(),
+            ),
+          ),
+        );
+      } catch (error) {
+        console.error("Failed to load room calendar:", error);
+
+        setRoomReservations([]);
+        setRoomMaintenancePeriods([]);
+
+        setCalendarError(
+          "Unable to load room booking and maintenance calendar.",
+        );
+      } finally {
+        setLoadingCalendarReservations(false);
+      }
+    }
+
+    void loadRoomCalendar();
+  }, [form.room, reservation?.id]);
 
   function handleChange(
     event: React.ChangeEvent<
@@ -145,6 +233,22 @@ export default function AddReservationForm({
     >,
   ) {
     const { name, value } = event.target;
+
+    // با تغییر اتاق، تاریخ‌های قبلی پاک می‌شوند
+    if (name === "room") {
+      setForm((previous) => ({
+        ...previous,
+        room: value,
+        check_in: "",
+        check_out: "",
+      }));
+
+      setSelecting("CHECK_IN");
+      setCalendarError("");
+      setShowCalendar(Boolean(value));
+      setError("");
+      return;
+    }
 
     setForm((previous) => ({
       ...previous,
@@ -184,19 +288,81 @@ export default function AddReservationForm({
   }
 
   function openCalendar() {
+    if (!form.room) {
+      setError("Please select a room first.");
+      return;
+    }
+
     setShowCalendar(true);
+    setError("");
 
     if (form.check_in) {
       const date = parseDate(form.check_in);
 
       if (date) {
-        setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+        setCalendarMonth(
+          new Date(date.getFullYear(), date.getMonth(), 1),
+        );
       }
     }
   }
 
+  // بررسی اشغال بودن یک روز
+  function isOccupiedDate(value: string) {
+    return roomReservations.some(
+      (item) => value >= item.check_in && value < item.check_out,
+    );
+  }
+
+  // بررسی قرار داشتن یک روز در بازه تعمیرات
+  function isMaintenanceDate(value: string) {
+    return roomMaintenancePeriods.some(
+      (item) =>
+        value >= item.start_date && value <= item.expected_end_date,
+    );
+  }
+
+  // بررسی تداخل بازه اقامت با دوره تعمیرات
+  function isConflictingMaintenanceStay(
+    checkIn: string,
+    checkOut: string,
+  ) {
+    if (!checkIn || !checkOut) return false;
+
+    return roomMaintenancePeriods.some(
+      (item) =>
+        checkIn <= item.expected_end_date &&
+        checkOut > item.start_date,
+    );
+  }
+
+  // بررسی تداخل بازه اقامت با رزروها یا تعمیرات
+  function isConflictingStay(checkIn: string, checkOut: string) {
+    if (!checkIn || !checkOut) return false;
+
+    const reservationConflict = roomReservations.some(
+      (item) =>
+        checkIn < item.check_out &&
+        checkOut > item.check_in,
+    );
+
+    return (
+      reservationConflict ||
+      isConflictingMaintenanceStay(checkIn, checkOut)
+    );
+  }
+
+  // انتخاب تاریخ ورود و خروج
   function selectDate(value: string) {
+    // انتخاب تاریخ ورود
     if (!form.check_in || selecting === "CHECK_IN") {
+      if (isOccupiedDate(value) || isMaintenanceDate(value)) {
+        setError(
+          "This date is unavailable due to a booking or maintenance.",
+        );
+        return;
+      }
+
       setForm((previous) => ({
         ...previous,
         check_in: value,
@@ -208,7 +374,16 @@ export default function AddReservationForm({
       return;
     }
 
+    // اگر تاریخ خروج قبل یا مساوی ورود باشد،
+    // تاریخ جدید به عنوان تاریخ ورود در نظر گرفته می‌شود.
     if (value <= form.check_in) {
+      if (isOccupiedDate(value) || isMaintenanceDate(value)) {
+        setError(
+          "This date is unavailable due to a booking or maintenance.",
+        );
+        return;
+      }
+
       setForm((previous) => ({
         ...previous,
         check_in: value,
@@ -217,6 +392,14 @@ export default function AddReservationForm({
 
       setSelecting("CHECK_OUT");
       setError("");
+      return;
+    }
+
+    // جلوگیری از تداخل تاریخ‌های اقامت با رزروها و تعمیرات
+    if (isConflictingStay(form.check_in, value)) {
+      setError(
+        "The selected stay overlaps with a reservation or maintenance period.",
+      );
       return;
     }
 
@@ -230,43 +413,10 @@ export default function AddReservationForm({
     setError("");
   }
 
-  function changeMonth(amount: number) {
-    setCalendarMonth(
-      (previous) =>
-        new Date(previous.getFullYear(), previous.getMonth() + amount, 1),
-    );
-  }
+  const selectedRoom = rooms.find(
+    (room) => String(room.id) === form.room,
+  );
 
-  const calendarDays = useMemo(() => {
-    const year = calendarMonth.getFullYear();
-    const month = calendarMonth.getMonth();
-
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-
-    const days: Date[] = [];
-    const startOffset = firstDay.getDay();
-
-    for (let i = 0; i < startOffset; i++) {
-      days.push(new Date(year, month, i - startOffset + 1));
-    }
-
-    for (let day = 1; day <= lastDay.getDate(); day++) {
-      days.push(new Date(year, month, day));
-    }
-
-    while (days.length % 7 !== 0) {
-      const nextDay = days.length - (startOffset + lastDay.getDate()) + 1;
-
-      days.push(new Date(year, month + 1, nextDay));
-    }
-
-    return days;
-  }, [calendarMonth]);
-
-  const today = formatDate(new Date());
-
-  const selectedRoom = rooms.find((room) => String(room.id) === form.room);
   const numberOfNights =
     form.check_in && form.check_out
       ? Math.round(
@@ -305,7 +455,10 @@ export default function AddReservationForm({
           "Phone number must contain exactly 11 English digits.";
       }
 
-      if (guestData.national_id && !/^[0-9]{10}$/.test(guestData.national_id)) {
+      if (
+        guestData.national_id &&
+        !/^[0-9]{10}$/.test(guestData.national_id)
+      ) {
         fieldErrors.national_id =
           "National ID must contain exactly 10 English digits.";
       }
@@ -333,6 +486,25 @@ export default function AddReservationForm({
         return false;
       }
 
+      if (loadingCalendarReservations) {
+        setError("Please wait until room bookings finish loading.");
+        return false;
+      }
+
+      if (calendarError) {
+        setError(
+          "Room booking information could not be loaded. Please try again before continuing.",
+        );
+        return false;
+      }
+
+      if (isConflictingStay(form.check_in, form.check_out)) {
+        setError(
+          "The selected dates overlap with another reservation or maintenance period.",
+        );
+        return false;
+      }
+
       const numberOfGuests = Number(form.number_of_guests);
 
       if (
@@ -344,7 +516,10 @@ export default function AddReservationForm({
         return false;
       }
 
-      if (selectedRoom && numberOfGuests > selectedRoom.capacity) {
+      if (
+        selectedRoom &&
+        numberOfGuests > selectedRoom.capacity
+      ) {
         setError(
           `This room can accommodate a maximum of ${selectedRoom.capacity} guests. Please reduce the number of guests.`,
         );
@@ -420,7 +595,9 @@ export default function AddReservationForm({
           };
 
       await apiFetch(
-        reservation ? `/reservations/${reservation.id}/` : "/reservations/",
+        reservation
+          ? `/reservations/${reservation.id}/`
+          : "/reservations/",
         {
           method: reservation ? "PATCH" : "POST",
           body: JSON.stringify(payload),
@@ -708,8 +885,8 @@ export default function AddReservationForm({
 
                   <div className="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700">
                     If this guest already exists, the system will connect the
-                    reservation to the existing guest record instead of creating
-                    a duplicate.
+                    reservation to the existing guest record instead of
+                    creating a duplicate.
                   </div>
 
                   <div>
@@ -777,7 +954,9 @@ export default function AddReservationForm({
                       >
                         Room {room.number} — {room.room_type ?? ""} —{" "}
                         {room.price_per_night} / night
-                        {room.status !== "AVAILABLE" ? ` (${room.status})` : ""}
+                        {room.status !== "AVAILABLE"
+                          ? ` (${room.status})`
+                          : ""}
                       </option>
                     ))}
                   </select>
@@ -854,106 +1033,54 @@ export default function AddReservationForm({
                     <span className="text-lg">📅</span>
                   </button>
 
+                  {/* Shared Room Availability Calendar */}
                   {showCalendar && (
-                    <div className="relative mt-2 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-lg">
-                      <div className="mb-4 flex items-center justify-between">
-                        <button
-                          type="button"
-                          onClick={() => changeMonth(-1)}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
-                        >
-                          ‹
-                        </button>
+                    <div className="relative mt-2 w-full max-w-md">
+                      {loadingCalendarReservations && (
+                        <p className="mb-3 text-center text-xs text-slate-500">
+                          Loading room bookings...
+                        </p>
+                      )}
 
-                        <div className="text-sm font-semibold text-slate-800">
-                          {calendarMonth.toLocaleDateString("en-US", {
-                            month: "long",
-                            year: "numeric",
-                          })}
-                        </div>
+                      {calendarError && (
+                        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                          {calendarError}
+                        </p>
+                      )}
 
-                        <button
-                          type="button"
-                          onClick={() => changeMonth(1)}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
-                        >
-                          ›
-                        </button>
-                      </div>
+                      <RoomAvailabilityCalendar
+                        key={form.room}
+                        roomId={form.room}
+                        roomNumber={selectedRoom?.number ?? form.room}
+                        mode="select"
+                        reservations={roomReservations}
+                        maintenancePeriods={roomMaintenancePeriods}
+                        checkIn={form.check_in}
+                        checkOut={form.check_out}
+                        selecting={selecting}
+                        displayedMonth={calendarMonth}
+                        onMonthChange={setCalendarMonth}
+                        onSelectDate={selectDate}
+                        onClose={() => setShowCalendar(false)}
+                        isDateDisabled={(value) => {
+                          const occupied = isOccupiedDate(value);
+                          const maintenance = isMaintenanceDate(value);
 
-                      <div className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-center text-xs text-slate-600">
-                        {selecting === "CHECK_IN"
-                          ? "Select check-in date"
-                          : "Select check-out date"}
-                      </div>
-
-                      <div className="mb-2 grid grid-cols-7 text-center text-xs font-medium text-slate-400">
-                        <span>Sun</span>
-                        <span>Mon</span>
-                        <span>Tue</span>
-                        <span>Wed</span>
-                        <span>Thu</span>
-                        <span>Fri</span>
-                        <span>Sat</span>
-                      </div>
-
-                      <div className="grid grid-cols-7 gap-1">
-                        {calendarDays.map((day, index) => {
-                          const value = formatDate(day);
-
-                          const isCurrentMonth =
-                            day.getMonth() === calendarMonth.getMonth();
-
-                          const isPast = value < today;
-                          const isCheckIn = value === form.check_in;
-                          const isCheckOut = value === form.check_out;
-
-                          const inRange =
-                            form.check_in &&
-                            form.check_out &&
+                          const conflicting =
+                            selecting === "CHECK_OUT" &&
+                            Boolean(form.check_in) &&
                             value > form.check_in &&
-                            value < form.check_out;
-
-                          const disabled = isPast || !isCurrentMonth;
+                            isConflictingStay(form.check_in, value);
 
                           return (
-                            <button
-                              key={`${value}-${index}`}
-                              type="button"
-                              disabled={disabled}
-                              onClick={() => selectDate(value)}
-                              className={`h-9 rounded-lg text-sm transition
-                                ${
-                                  !isCurrentMonth
-                                    ? "text-slate-200"
-                                    : disabled
-                                      ? "cursor-not-allowed text-slate-300"
-                                      : "text-slate-700 hover:bg-slate-100"
-                                }
-                                ${
-                                  isCheckIn || isCheckOut
-                                    ? "bg-slate-900 font-semibold text-white hover:bg-slate-800"
-                                    : ""
-                                }
-                                ${
-                                  inRange ? "bg-slate-100 text-slate-800" : ""
-                                }`}
-                            >
-                              {day.getDate()}
-                            </button>
+                            loadingCalendarReservations ||
+                            Boolean(calendarError) ||
+                            (selecting === "CHECK_IN" &&
+                              (occupied || maintenance)) ||
+                            Boolean(conflicting)
                           );
-                        })}
-                      </div>
-
-                      <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
-                        <button
-                          type="button"
-                          onClick={() => setShowCalendar(false)}
-                          className="text-sm font-medium text-slate-500 hover:text-slate-800"
-                        >
-                          Close
-                        </button>
-                      </div>
+                        }}
+                      />
                     </div>
                   )}
                 </div>
@@ -1113,6 +1240,7 @@ export default function AddReservationForm({
                       {selectedRoom?.price_per_night ?? "—"}
                     </p>
                   </div>
+
                   <div>
                     <p className="text-xs text-slate-400">Number of Nights</p>
                     <p className="mt-1 font-medium text-slate-800">
@@ -1123,12 +1251,16 @@ export default function AddReservationForm({
                   <div>
                     <p className="text-xs text-slate-400">Total Amount</p>
                     <p className="mt-1 font-semibold text-slate-900">
-                      {totalAmount !== null ? formatAmount(totalAmount) : "—"}
+                      {totalAmount !== null
+                        ? formatAmount(totalAmount)
+                        : "—"}
                     </p>
                   </div>
 
                   <div>
-                    <p className="text-xs text-slate-400">Reservation Notes</p>
+                    <p className="text-xs text-slate-400">
+                      Reservation Notes
+                    </p>
                     <p className="mt-1 whitespace-pre-wrap text-slate-700">
                       {form.notes || "—"}
                     </p>
@@ -1138,8 +1270,8 @@ export default function AddReservationForm({
 
               {!reservation && (
                 <div className="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700">
-                  The system will check whether this guest already exists before
-                  creating a new guest profile.
+                  The system will check whether this guest already exists
+                  before creating a new guest profile.
                 </div>
               )}
             </div>

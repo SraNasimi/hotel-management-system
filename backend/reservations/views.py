@@ -11,7 +11,7 @@ from .models import Reservation
 from .serializers import ReservationSerializer
 from guests.models import Guest
 from guests.serializers import GuestSerializer
-from rooms.models import Room
+from rooms.models import Room, RoomMaintenancePeriod
 from users.permissions import IsManagerOrReception
 from hotel_timeline.utils import create_timeline_event
 
@@ -275,17 +275,59 @@ class ReservationViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="confirm")
     @transaction.atomic
     def confirm(self, request, pk=None):
-        reservation = self._get_locked_reservation()
+        # دریافت رزرو برای مشخص شدن اتاق مربوط به آن
+        initial_reservation = self.get_object()
+        initial_room_id = initial_reservation.room_id
 
+        # قفل‌گذاری ابتدا روی اتاق و سپس روی رزرو
+        self._lock_rooms([initial_room_id])
+
+        reservation = Reservation.objects.select_for_update().get(
+            pk=initial_reservation.pk
+        )
+
+        # بررسی اینکه اتاق رزرو هم‌زمان توسط درخواست دیگری تغییر نکرده باشد
+        if reservation.room_id != initial_room_id:
+            return Response(
+                {"detail": "Reservation room changed. Please try again."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # فقط رزروهای در انتظار تأیید امکان تأیید دارند
         if reservation.status != Reservation.Status.PENDING:
             return Response(
                 {"detail": "Only pending reservations can be confirmed."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # بررسی تداخل بازه اقامت با دوره‌های تعمیر فعال یا برنامه‌ریزی‌شده
+        overlapping_maintenance = RoomMaintenancePeriod.objects.filter(
+            room_id=reservation.room_id,
+            status__in=[
+                RoomMaintenancePeriod.MaintenanceStatus.PLANNED,
+                RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS,
+            ],
+            start_date__lt=reservation.check_out,
+            expected_end_date__gte=reservation.check_in,
+        )
+
+        # جلوگیری از تأیید رزرو در صورت وجود تداخل با تعمیرات
+        if overlapping_maintenance.exists():
+            return Response(
+                {
+                    "detail": (
+                        "This reservation overlaps with a scheduled "
+                        "or active maintenance period."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # تأیید رزرو پس از عبور از تمام بررسی‌ها
         reservation.status = Reservation.Status.CONFIRMED
         reservation.save(update_fields=["status"])
 
+        # ثبت رویداد تأیید رزرو در Timeline
         create_timeline_event(
             title="Reservation Confirmed",
             description=f"Reservation #{reservation.id} was confirmed.",

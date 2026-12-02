@@ -1,7 +1,8 @@
 
 from django.db import transaction
+from django.db.models import Q
 
-from rooms.models import Room
+from rooms.models import Room, RoomMaintenancePeriod
 
 
 @transaction.atomic
@@ -9,10 +10,10 @@ def refresh_room_status(room):
     """
     محاسبه مجدد وضعیت اتاق بر اساس تعمیرات، نظافت و رزرو فعال.
 
-    اولویت وضعیت‌ها:
+    اولویت:
     1. تعمیر فعال یا Asset در حال تعمیر
     2. نظافت فعال
-    3. رزرو با وضعیت CHECKED_IN
+    3. رزرو CHECKED_IN
     4. اتاق آزاد
     """
 
@@ -21,25 +22,36 @@ def refresh_room_status(room):
     from maintenance.models import MaintenanceTicket
     from reservations.models import Reservation
 
-    # دریافت قفل اتاق برای جلوگیری از تغییر هم‌زمان وضعیت آن
+    # قفل اتاق برای جلوگیری از تغییر هم‌زمان وضعیت
     room = Room.objects.select_for_update().get(pk=room.pk)
 
-    # بررسی وجود تیکت تعمیر فعال
-    active_maintenance = MaintenanceTicket.objects.filter(
+    # بررسی دوره تعمیرات در حال اجرا
+    active_maintenance_period = RoomMaintenancePeriod.objects.filter(
         room=room,
-        status__in=[
-            MaintenanceTicket.Status.OPEN,
-            MaintenanceTicket.Status.IN_PROGRESS,
-        ],
+        status=RoomMaintenancePeriod.MaintenanceStatus.IN_PROGRESS,
     ).exists()
 
-    # بررسی وجود Asset در حال تعمیر
+    # تیکت‌های فعال:
+    # تیکت IN_PROGRESS همیشه فعال است.
+    # تیکت OPEN قدیمی که به دوره تعمیرات متصل نیست نیز فعال است.
+    # تیکت OPEN مربوط به تعمیر Planned اتاق را غیرفعال نمی‌کند.
+    active_maintenance_ticket = MaintenanceTicket.objects.filter(
+        room=room,
+    ).filter(
+        Q(status=MaintenanceTicket.Status.IN_PROGRESS)
+        | Q(
+            status=MaintenanceTicket.Status.OPEN,
+            maintenance_period__isnull=True,
+        )
+    ).exists()
+
+    # بررسی Asset در حال تعمیر
     assets_under_maintenance = Asset.objects.filter(
         room=room,
         status=Asset.Status.UNDER_MAINTENANCE,
     ).exists()
 
-    # بررسی وجود تسک نظافت فعال
+    # بررسی تسک نظافت فعال
     active_housekeeping = HousekeepingTask.objects.filter(
         room=room,
         status__in=[
@@ -54,8 +66,12 @@ def refresh_room_status(room):
         status=Reservation.Status.CHECKED_IN,
     ).exists()
 
-    # تعیین وضعیت نهایی بر اساس اولویت
-    if active_maintenance or assets_under_maintenance:
+    # تعیین وضعیت بر اساس اولویت
+    if (
+        active_maintenance_period
+        or active_maintenance_ticket
+        or assets_under_maintenance
+    ):
         new_status = Room.RoomStatus.MAINTENANCE
 
     elif active_housekeeping:

@@ -120,6 +120,7 @@ class Room(models.Model):
             self.guest_requests,
             self.housekeeping_tasks,
             self.maintenance_tickets,
+            self.maintenance_periods,  # سوابق تعمیرات دوره‌ای اتاق
             self.reservations,
             self.reviews,
         ]
@@ -148,3 +149,112 @@ class Room(models.Model):
 
     def __str__(self):
         return f"Room {self.number}"
+
+
+class RoomMaintenancePeriod(models.Model):
+
+    class MaintenanceType(models.TextChoices):
+        PLANNED = "PLANNED", "Planned"
+        UNPLANNED = "UNPLANNED", "Unplanned"
+
+    class MaintenanceStatus(models.TextChoices):
+        PLANNED = "PLANNED", "Planned"
+        IN_PROGRESS = "IN_PROGRESS", "In Progress"
+        COMPLETED = "COMPLETED", "Completed"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    room = models.ForeignKey(
+        Room,
+        on_delete=models.PROTECT,
+        related_name="maintenance_periods",
+    )
+
+    maintenance_type = models.CharField(
+        max_length=20,
+        choices=MaintenanceType.choices,
+        default=MaintenanceType.UNPLANNED,
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=MaintenanceStatus.choices,
+        default=MaintenanceStatus.IN_PROGRESS,
+    )
+
+    # Planned maintenance start date
+    start_date = models.DateField()
+
+    # Estimated maintenance end date
+    expected_end_date = models.DateField()
+
+    # Actual maintenance dates
+    actual_start_date = models.DateField(
+        null=True,
+        blank=True,
+    )
+
+    actual_end_date = models.DateField(
+        null=True,
+        blank=True,
+    )
+
+    reason = models.TextField()
+
+    created_by = models.ForeignKey(
+        "users.User",
+        on_delete=models.PROTECT,
+        related_name="room_maintenance_periods",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ["-start_date", "-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    expected_end_date__gte=models.F("start_date")
+                ),
+                name="room_maintenance_expected_end_gte_start",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(actual_start_date__isnull=True)
+                    | models.Q(
+                        actual_start_date__gte=models.F("start_date")
+                    )
+                ),
+                name="room_maintenance_actual_start_gte_start",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(actual_end_date__isnull=True)
+                    | models.Q(
+                        actual_start_date__isnull=False,
+                        actual_end_date__gte=models.F(
+                            "actual_start_date"
+                        ),
+                    )
+                ),
+                name="room_maintenance_actual_end_gte_actual_start",
+            ),
+        ]
+
+    @property
+    def is_active(self):
+        return self.status == self.MaintenanceStatus.IN_PROGRESS
+
+    @property
+    def is_cancelled(self):
+        return self.status == self.MaintenanceStatus.CANCELLED
+
+    def __str__(self):
+        return (
+            f"Room {self.room.number} maintenance "
+            f"({self.start_date} - {self.expected_end_date})"
+        )
