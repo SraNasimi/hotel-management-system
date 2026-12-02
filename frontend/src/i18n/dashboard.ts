@@ -250,5 +250,70 @@ export function dashboardActivityTitle(
     if (language === "en") return title;
 
     const normalized = eventType.trim().toUpperCase();
-    return activityTranslations[normalized] ?? dashboardText(title, language);
+
+    const translatedByType = activityTranslations[normalized];
+    if (translatedByType) return translatedByType;
+
+    const titleTranslations: Record<string, string> = {
+        "reservation created": "رزرو جدید ثبت شد",
+        "reservation updated": "رزرو به‌روزرسانی شد",
+        "reservation cancelled": "رزرو لغو شد",
+    };
+
+    return titleTranslations[title.trim().toLowerCase()]
+        ?? dashboardText(title, language);
+}
+
+export function dashboardActivityDescription(
+    eventType: string,
+    description: string,
+    language: Language,
+): string {
+    if (language === "en") return description;
+
+    const normalized = eventType.trim().toUpperCase();
+    const text = description.trim();
+
+    const patterns: Record<string, RegExp> = {
+        RESERVATION_CREATED: /^Reservation #(\d+) was created\.?$/i,
+        RESERVATION_UPDATED: /^Reservation #(\d+) was updated\.?$/i,
+        RESERVATION_CANCELLED: /^Reservation #(\d+) was cancelled\.?$/i,
+    };
+
+    const translations: Record<string, string> = {
+        RESERVATION_CREATED: "رزرو شماره $1 ثبت شد.",
+        RESERVATION_UPDATED: "رزرو شماره $1 به‌روزرسانی شد.",
+        RESERVATION_CANCELLED: "رزرو شماره $1 لغو شد.",
+    };
+
+    // ابتدا بر اساس نوع رویداد بررسی می‌کنیم.
+    const typePattern = patterns[normalized];
+
+    if (typePattern?.test(text)) {
+        return text.replace(typePattern, translations[normalized]);
+    }
+
+    // اگر نوع رویداد متفاوت بود، خود متن را بررسی می‌کنیم.
+    const fallbackPatterns: [RegExp, string][] = [
+        [
+            /^Reservation #(\d+) was created\.?$/i,
+            "رزرو شماره $1 ثبت شد.",
+        ],
+        [
+            /^Reservation #(\d+) was updated\.?$/i,
+            "رزرو شماره $1 به‌روزرسانی شد.",
+        ],
+        [
+            /^Reservation #(\d+) was cancelled\.?$/i,
+            "رزرو شماره $1 لغو شد.",
+        ],
+    ];
+
+    for (const [pattern, translation] of fallbackPatterns) {
+        if (pattern.test(text)) {
+            return text.replace(pattern, translation);
+        }
+    }
+
+    return description;
 }

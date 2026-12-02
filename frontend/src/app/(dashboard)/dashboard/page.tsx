@@ -9,13 +9,13 @@ import RoleDashboard from "./RoleDashboard";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { formatNumber } from "@/i18n/numbers";
-import { toEnglishDigits } from "@/i18n/numbers";
 import { formatDate } from "@/i18n/date";
 import {
   dashboardText,
   dashboardStatus,
   dashboardExpenseLabel,
   dashboardActivityTitle,
+  dashboardActivityDescription,
 } from "@/i18n/dashboard";
 import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
 
@@ -896,7 +896,11 @@ export default function DashboardPage() {
                 </p>
 
                 <p className="mt-1 break-words text-sm leading-5 text-gray-500">
-                  {activity.description}
+                  {dashboardActivityDescription(
+                    activity.event_type,
+                    activity.description,
+                    language,
+                  )}
                 </p>
               </div>
 
