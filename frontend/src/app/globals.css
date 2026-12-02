@@ -21,3 +21,21 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* فونت فارسی */
+html[lang="fa"] body {
+  font-family: var(--font-vazirmatn), sans-serif;
+}
+
+/* حفظ فونت مناسب برای انگلیسی */
+html[lang="en"] body {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* اعمال فونت روی فرم‌ها و کنترل‌های ورودی */
+html[lang="fa"] button,
+html[lang="fa"] input,
+html[lang="fa"] textarea,
+html[lang="fa"] select {
+  font-family: inherit;
+}

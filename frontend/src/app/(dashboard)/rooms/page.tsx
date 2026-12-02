@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber, toEnglishDigits } from "@/i18n/numbers";
 
 interface Room {
   id: number;
@@ -17,10 +19,23 @@ interface Room {
 
 export default function RoomsPage() {
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+
+  const isPersian = language === "fa";
+
+  const t = (english: string, persian: string) =>
+    isPersian ? persian : english;
+
+  const number = (value: number) => formatNumber(value, language);
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentUserRole, setCurrentUserRole] = useState("");
+
+  const [showFilters, setShowFilters] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [roomTypeFilter, setRoomTypeFilter] = useState("");
 
   // دریافت نقش کاربر از توکن ورود
   useEffect(() => {
@@ -35,11 +50,6 @@ export default function RoomsPage() {
       setCurrentUserRole("");
     }
   }, []);
-
-  const [showFilters, setShowFilters] = useState(false);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [roomTypeFilter, setRoomTypeFilter] = useState("");
 
   // اعمال فیلتر وضعیت اتاق در صورت ورود از داشبورد
   useEffect(() => {
@@ -75,7 +85,9 @@ export default function RoomsPage() {
 
         if (isMounted) {
           showGlobalError(
-            error instanceof Error ? error.message : "Failed to load rooms.",
+            error instanceof Error
+              ? error.message
+              : t("Failed to load rooms.", "بارگذاری اتاق‌ها ناموفق بود."),
           );
         }
       } finally {
@@ -101,11 +113,11 @@ export default function RoomsPage() {
   };
 
   const statusLabels: Record<string, string> = {
-    AVAILABLE: "Available",
-    OCCUPIED: "Occupied",
-    CLEANING: "Cleaning",
-    MAINTENANCE: "Maintenance",
-    INACTIVE: "Inactive",
+    AVAILABLE: t("Available", "آزاد"),
+    OCCUPIED: t("Occupied", "اشغال‌شده"),
+    CLEANING: t("Cleaning", "در حال نظافت"),
+    MAINTENANCE: t("Maintenance", "در حال تعمیر"),
+    INACTIVE: t("Inactive", "غیرفعال"),
   };
 
   const roomTypeOptions = useMemo(() => {
@@ -121,12 +133,13 @@ export default function RoomsPage() {
   }, [rooms]);
 
   const filteredRooms = useMemo(() => {
-    const normalizedSearch = search.trim().toLowerCase();
+    const normalizedSearch = toEnglishDigits(search.trim()).toLowerCase();
 
     return rooms.filter((room) => {
+      const normalizedRoomNumber = toEnglishDigits(room.number).toLowerCase();
+
       const matchesSearch =
-        !normalizedSearch ||
-        room.number.toLowerCase().includes(normalizedSearch);
+        !normalizedSearch || normalizedRoomNumber.includes(normalizedSearch);
 
       const matchesStatus = !statusFilter
         ? true
@@ -153,16 +166,23 @@ export default function RoomsPage() {
   }
 
   return (
-    <main className="p-6 lg:p-8">
+    <main className="p-6 lg:p-8" dir={direction}>
       <div className="mx-auto max-w-6xl">
         {/* Header */}
         <div className="mb-8">
-          <p className="mb-1 text-sm text-slate-500">Hotel Operations</p>
+          <p className="mb-1 text-sm text-slate-500">
+            {t("Hotel Operations", "عملیات هتل")}
+          </p>
 
-          <h1 className="text-3xl font-bold text-slate-800">Rooms</h1>
+          <h1 className="text-3xl font-bold text-slate-800">
+            {t("Rooms", "اتاق‌ها")}
+          </h1>
 
           <p className="mt-2 text-slate-500">
-            Manage hotel rooms and monitor their current status.
+            {t(
+              "Manage hotel rooms and monitor their current status.",
+              "اتاق‌های هتل را مدیریت کنید و وضعیت فعلی آن‌ها را مشاهده کنید.",
+            )}
           </p>
         </div>
 
@@ -171,16 +191,16 @@ export default function RoomsPage() {
           <button
             type="button"
             onClick={() => setShowFilters(!showFilters)}
-            className="flex w-full items-center justify-between px-5 py-4 text-left"
+            className="flex w-full items-center justify-between px-5 py-4 text-start"
           >
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-slate-700">
-                🔍 Search & Filter
+                🔍 {t("Search & Filter", "جست‌وجو و فیلتر")}
               </span>
 
               {hasFilters && (
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                  Active
+                  {t("Active", "فعال")}
                 </span>
               )}
             </div>
@@ -189,13 +209,14 @@ export default function RoomsPage() {
               {showFilters ? "⌃" : "⌄"}
             </span>
           </button>
+
           {showFilters && (
             <div className="border-t border-slate-100 px-5 py-5">
               <div className="grid gap-4 md:grid-cols-3">
                 {/* Room Number */}
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Room Number
+                    {t("Room Number", "شماره اتاق")}
                   </label>
 
                   <select
@@ -203,18 +224,20 @@ export default function RoomsPage() {
                     onChange={(event) => setSearch(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
-                    <option value="">All rooms</option>
-                    {roomNumberOptions.map((number) => (
-                      <option key={number} value={number}>
-                        {number}
+                    <option value="">{t("All rooms", "همه اتاق‌ها")}</option>
+
+                    {roomNumberOptions.map((roomNumber) => (
+                      <option key={roomNumber} value={roomNumber}>
+                        {roomNumber}
                       </option>
                     ))}
                   </select>
                 </div>
+
                 {/* Status */}
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Status
+                    {t("Status", "وضعیت")}
                   </label>
 
                   <select
@@ -222,19 +245,23 @@ export default function RoomsPage() {
                     onChange={(event) => setStatusFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
-                    <option value="">All Statuses</option>
-                    <option value="AVAILABLE">Available</option>
-                    <option value="OCCUPIED">Occupied</option>
-                    <option value="CLEANING">Cleaning</option>
-                    <option value="MAINTENANCE">Maintenance</option>
-                    <option value="INACTIVE">Inactive</option>
+                    <option value="">
+                      {t("All Statuses", "همه وضعیت‌ها")}
+                    </option>
+                    <option value="AVAILABLE">{statusLabels.AVAILABLE}</option>
+                    <option value="OCCUPIED">{statusLabels.OCCUPIED}</option>
+                    <option value="CLEANING">{statusLabels.CLEANING}</option>
+                    <option value="MAINTENANCE">
+                      {statusLabels.MAINTENANCE}
+                    </option>
+                    <option value="INACTIVE">{statusLabels.INACTIVE}</option>
                   </select>
                 </div>
 
                 {/* Room Type */}
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Room Type
+                    {t("Room Type", "نوع اتاق")}
                   </label>
 
                   <select
@@ -242,7 +269,9 @@ export default function RoomsPage() {
                     onChange={(event) => setRoomTypeFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
-                    <option value="">All Room Types</option>
+                    <option value="">
+                      {t("All Room Types", "همه انواع اتاق")}
+                    </option>
 
                     {roomTypeOptions.map((roomType) => (
                       <option key={roomType} value={roomType}>
@@ -260,7 +289,7 @@ export default function RoomsPage() {
                     onClick={clearFilters}
                     className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                   >
-                    Clear Filters
+                    {t("Clear Filters", "پاک کردن فیلترها")}
                   </button>
                 </div>
               )}
@@ -271,7 +300,7 @@ export default function RoomsPage() {
         {/* Loading */}
         {loading && (
           <div className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-slate-500">
-            Loading rooms...
+            {t("Loading rooms...", "در حال بارگذاری اتاق‌ها...")}
           </div>
         )}
 
@@ -281,11 +310,14 @@ export default function RoomsPage() {
             <div className="mb-3 text-4xl">🛏</div>
 
             <h2 className="text-lg font-semibold text-slate-800">
-              No rooms found
+              {t("No rooms found", "اتاقی پیدا نشد")}
             </h2>
 
             <p className="mt-2 text-sm text-slate-500">
-              There are no rooms registered in the system yet.
+              {t(
+                "There are no rooms registered in the system yet.",
+                "هنوز هیچ اتاقی در سیستم ثبت نشده است.",
+              )}
             </p>
           </div>
         )}
@@ -294,12 +326,19 @@ export default function RoomsPage() {
         {!loading && rooms.length > 0 && filteredRooms.length === 0 && (
           <div className="rounded-2xl border border-slate-100 bg-white p-10 text-center">
             <div className="mb-3 text-4xl">🔍</div>
+
             <h2 className="text-lg font-semibold text-slate-800">
-              No rooms match your filters
+              {t(
+                "No rooms match your filters",
+                "هیچ اتاقی با فیلترهای انتخاب‌شده مطابقت ندارد",
+              )}
             </h2>
 
             <p className="mt-2 text-sm text-slate-500">
-              Try changing or clearing the selected filters.
+              {t(
+                "Try changing or clearing the selected filters.",
+                "فیلترهای انتخاب‌شده را تغییر دهید یا پاک کنید.",
+              )}
             </p>
           </div>
         )}
@@ -308,11 +347,11 @@ export default function RoomsPage() {
         {!loading && filteredRooms.length > 0 && (
           <>
             <div className="mb-4 text-sm text-slate-500">
-              Showing{" "}
+              {t("Showing", "نمایش")}{" "}
               <span className="font-medium text-slate-700">
-                {filteredRooms.length}
+                {number(filteredRooms.length)}
               </span>{" "}
-              room{filteredRooms.length !== 1 ? "s" : ""}
+              {t("rooms", "اتاق")}
             </div>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -323,7 +362,9 @@ export default function RoomsPage() {
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <p className="text-sm text-slate-400">Room</p>
+                      <p className="text-sm text-slate-400">
+                        {t("Room", "اتاق")}
+                      </p>
 
                       <h2 className="mt-1 text-2xl font-bold text-slate-800">
                         {room.number}
@@ -340,13 +381,15 @@ export default function RoomsPage() {
                     >
                       {room.is_active
                         ? statusLabels[room.status] || room.status
-                        : "Inactive"}
+                        : statusLabels.INACTIVE}
                     </span>
                   </div>
 
                   <div className="mt-6 grid grid-cols-3 gap-4 border-t border-slate-100 pt-5">
                     <div>
-                      <p className="text-xs text-slate-400">Type</p>
+                      <p className="text-xs text-slate-400">
+                        {t("Type", "نوع")}
+                      </p>
 
                       <p className="mt-1 text-sm font-medium text-slate-700">
                         {room.room_type}
@@ -354,21 +397,26 @@ export default function RoomsPage() {
                     </div>
 
                     <div>
-                      <p className="text-xs text-slate-400">Floor</p>
+                      <p className="text-xs text-slate-400">
+                        {t("Floor", "طبقه")}
+                      </p>
 
                       <p className="mt-1 text-sm font-medium text-slate-700">
-                        {room.floor}
+                        {number(room.floor)}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-xs text-slate-400">Capacity</p>
+                      <p className="text-xs text-slate-400">
+                        {t("Capacity", "ظرفیت")}
+                      </p>
 
                       <p className="mt-1 text-sm font-medium text-slate-700">
-                        {room.capacity}
+                        {number(room.capacity)}
                       </p>
                     </div>
                   </div>
+
                   {/* View Details */}
                   {(currentUserRole === "MANAGER" ||
                     currentUserRole === "RECEPTION") && (
@@ -377,7 +425,7 @@ export default function RoomsPage() {
                         href={`/rooms/${room.id}`}
                         className="block w-full rounded-xl bg-slate-900 px-4 py-2.5 text-center text-sm font-medium text-white transition hover:bg-slate-800"
                       >
-                        View Details
+                        {t("View Details", "مشاهده جزئیات")}
                       </a>
                     </div>
                   )}

@@ -6,6 +6,10 @@ import { QRCodeSVG } from "qrcode.react";
 import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import RoomAvailabilityCalendar from "@/components/RoomAvailabilityCalendar";
+import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatDate, toISODate } from "@/i18n/date";
+import { formatNumber } from "@/i18n/numbers";
 
 interface Review {
   id: number;
@@ -69,9 +73,297 @@ interface MaintenanceForm {
   assigned_to: string;
 }
 
+const translations = {
+  fa: {
+    loading: "در حال بارگذاری جزئیات اتاق...",
+    roomNotFound: "اتاق پیدا نشد.",
+    active: "فعال",
+    inactive: "غیرفعال",
+    startMaintenance: "شروع تعمیرات",
+    processing: "در حال پردازش...",
+    deactivateRoom: "غیرفعال‌سازی اتاق",
+    activateRoom: "فعال‌سازی اتاق",
+    maintenanceSuccess: "عملیات تعمیرات با موفقیت انجام شد.",
+    conflictingReservations: "رزروهای دارای تداخل",
+    conflictDescription:
+      "رزروهای زیر با دوره تعمیرات تداخل دارند. این رزروها به‌صورت خودکار لغو یا تغییر داده نشده‌اند.",
+    reservation: "رزرو",
+    guest: "مهمان",
+    checkIn: "تاریخ ورود",
+    checkOut: "تاریخ خروج",
+    status: "وضعیت",
+    roomType: "نوع اتاق",
+    floor: "طبقه",
+    capacity: "ظرفیت",
+    pricePerNight: "قیمت هر شب",
+    description: "توضیحات",
+    noDescription: "توضیحاتی ثبت نشده است.",
+    maintenanceHistory: "تاریخچه تعمیرات",
+    maintenanceHistoryDescription:
+      "تمام دوره‌های تعمیرات برنامه‌ریزی‌شده، در حال انجام، تکمیل‌شده و لغوشده.",
+    records: "مورد",
+    noMaintenanceHistory: "تاریخچه تعمیراتی برای این اتاق ثبت نشده است.",
+    planned: "برنامه‌ریزی‌شده",
+    unplanned: "اضطراری / برنامه‌ریزی‌نشده",
+    inProgress: "در حال انجام",
+    completed: "تکمیل‌شده",
+    cancelled: "لغوشده",
+    record: "رکورد",
+    startDate: "تاریخ شروع",
+    expectedEndDate: "تاریخ پایان مورد انتظار",
+    actualStartDate: "تاریخ شروع واقعی",
+    actualEndDate: "تاریخ پایان واقعی",
+    notStarted: "شروع نشده",
+    notCompleted: "تکمیل نشده",
+    createdBy: "ثبت‌کننده",
+    createdAt: "تاریخ ثبت",
+    cancelledAt: "تاریخ لغو",
+    extendMaintenance: "تمدید تعمیرات",
+    finishMaintenance: "اتمام تعمیرات",
+    cancelPlannedMaintenance: "لغو تعمیرات برنامه‌ریزی‌شده",
+    guestQr: "کد QR مهمان",
+    inactiveQr: "این اتاق غیرفعال است و کد QR آن در دسترس نیست.",
+    printDialogClosed: "پنجره چاپ بسته شد.",
+    printQr: "چاپ کد QR",
+    loadingQr: "در حال بارگذاری کد QR...",
+    reviews: "نظرات مهمان‌ها",
+    noReviews: "هنوز نظری برای این اتاق ثبت نشده است.",
+    resolvedIssues: "موارد برطرف‌شده",
+    staffReply: "پاسخ کارکنان",
+    editReply: "ویرایش پاسخ",
+    reply: "پاسخ دادن",
+    writeReply: "پاسخ خود را برای این نظر بنویسید...",
+    cancel: "انصراف",
+    saving: "در حال ذخیره...",
+    saveReply: "ذخیره پاسخ",
+    startRoomMaintenance: "شروع تعمیرات اتاق",
+    createTicket: "ثبت درخواست تعمیرات برای اتاق",
+    maintenanceType: "نوع تعمیرات",
+    plannedMaintenance: "تعمیرات برنامه‌ریزی‌شده",
+    emergencyMaintenance: "تعمیرات اضطراری / برنامه‌ریزی‌نشده",
+    emergencyStartsToday: "تعمیرات اضطراری از امروز آغاز می‌شود.",
+    emergencyDateInfo:
+      "به دلیل اضطراری بودن این تعمیرات، تاریخ شروع به‌صورت خودکار امروز تنظیم شده است.",
+    ticketTitle: "عنوان درخواست",
+    enterTitle: "عنوان تعمیرات را وارد کنید...",
+    priority: "اولویت",
+    low: "کم",
+    medium: "متوسط",
+    high: "زیاد",
+    urgent: "فوری",
+    describeWork: "شرح تعمیرات را وارد کنید...",
+    registerMaintenance: "ثبت تعمیرات",
+    finishMaintenanceQuestion: "تعمیرات به پایان برسد؟",
+    cancelMaintenanceQuestion: "تعمیرات برنامه‌ریزی‌شده لغو شود؟",
+    finishConfirmation:
+      "آیا مطمئن هستید که می‌خواهید تعمیرات اتاق را به پایان برسانید؟ اتاق دوباره فعال می‌شود و کد QR جدیدی تولید خواهد شد.",
+    cancelConfirmation:
+      "آیا مطمئن هستید که می‌خواهید تعمیرات برنامه‌ریزی‌شده این اتاق را لغو کنید؟",
+    back: "بازگشت",
+    confirmCancellation: "تأیید لغو",
+    newExpectedEndDate: "تاریخ جدید پایان مورد انتظار",
+    enterNewDate: "تاریخ جدید مورد انتظار برای اتمام تعمیرات را انتخاب کنید.",
+    extend: "تمدید",
+    deactivateQuestion: "اتاق غیرفعال شود؟",
+    deactivateConfirmation:
+      "آیا مطمئن هستید که می‌خواهید این اتاق را غیرفعال کنید؟ کد QR فعلی آن نامعتبر خواهد شد.",
+    preservedRecords:
+      "رزروهای موجود، درخواست‌های مهمان‌ها و سوابق تاریخی حفظ خواهند شد.",
+    deactivating: "در حال غیرفعال‌سازی...",
+    room: "اتاق",
+    printPopup: "برای چاپ کد QR، اجازه باز شدن پنجره‌های جدید را بدهید.",
+    qrNotFound: "کد QR پیدا نشد.",
+    qrGenerationError: "تولید کد QR اتاق ناموفق بود.",
+    qrLoadError: "اتاق فعال شد، اما کد QR بارگذاری نشد.",
+    roomLoadError: "بارگذاری جزئیات اتاق ناموفق بود.",
+    maintenanceHistoryError: "بارگذاری تاریخچه تعمیرات ناموفق بود.",
+    replyError: "ذخیره پاسخ ناموفق بود.",
+    maintenanceError: "ثبت تعمیرات ناموفق بود.",
+    extendError: "تمدید تعمیرات ناموفق بود.",
+    finishError: "اتمام تعمیرات ناموفق بود.",
+    cancelError: "لغو تعمیرات ناموفق بود.",
+    activationError: "به‌روزرسانی وضعیت اتاق ناموفق بود.",
+  },
+  en: {
+    loading: "Loading room details...",
+    roomNotFound: "Room not found.",
+    active: "Active",
+    inactive: "Inactive",
+    startMaintenance: "Start Maintenance",
+    processing: "Processing...",
+    deactivateRoom: "Deactivate Room",
+    activateRoom: "Activate Room",
+    maintenanceSuccess: "Maintenance operation completed successfully.",
+    conflictingReservations: "Conflicting Reservations",
+    conflictDescription:
+      "The following reservations overlap with this maintenance period. They have not been cancelled or changed automatically.",
+    reservation: "Reservation",
+    guest: "Guest",
+    checkIn: "Check-in",
+    checkOut: "Check-out",
+    status: "Status",
+    roomType: "Room Type",
+    floor: "Floor",
+    capacity: "Capacity",
+    pricePerNight: "Price per Night",
+    description: "Description",
+    noDescription: "No description available.",
+    maintenanceHistory: "Maintenance History",
+    maintenanceHistoryDescription:
+      "All planned, ongoing, completed and cancelled maintenance periods.",
+    records: "Records",
+    noMaintenanceHistory: "No maintenance history available for this room.",
+    planned: "Planned",
+    unplanned: "Emergency / Unplanned",
+    inProgress: "In Progress",
+    completed: "Completed",
+    cancelled: "Cancelled",
+    record: "Record",
+    startDate: "Start Date",
+    expectedEndDate: "Expected End Date",
+    actualStartDate: "Actual Start Date",
+    actualEndDate: "Actual End Date",
+    notStarted: "Not started",
+    notCompleted: "Not completed",
+    createdBy: "Created By",
+    createdAt: "Created At",
+    cancelledAt: "Cancelled At",
+    extendMaintenance: "Extend Maintenance",
+    finishMaintenance: "Finish Maintenance",
+    cancelPlannedMaintenance: "Cancel Planned Maintenance",
+    guestQr: "Guest QR Code",
+    inactiveQr: "This room is inactive. Its QR code is unavailable.",
+    printDialogClosed: "Print dialog closed.",
+    printQr: "Print QR Code",
+    loadingQr: "Loading QR code...",
+    reviews: "Guest Reviews",
+    noReviews: "No reviews available for this room.",
+    resolvedIssues: "Resolved Issues",
+    staffReply: "Staff Reply",
+    editReply: "Edit Reply",
+    reply: "Reply",
+    writeReply: "Write your reply to this review...",
+    cancel: "Cancel",
+    saving: "Saving...",
+    saveReply: "Save Reply",
+    startRoomMaintenance: "Start Room Maintenance",
+    createTicket: "Create a maintenance ticket for Room",
+    maintenanceType: "Maintenance Type",
+    plannedMaintenance: "Planned Maintenance",
+    emergencyMaintenance: "Emergency / Unplanned Maintenance",
+    emergencyStartsToday: "Emergency maintenance starts today.",
+    emergencyDateInfo:
+      "Because this maintenance is urgent, its start date is automatically set to today.",
+    ticketTitle: "Ticket Title",
+    enterTitle: "Enter maintenance title...",
+    priority: "Priority",
+    low: "Low",
+    medium: "Medium",
+    high: "High",
+    urgent: "Urgent",
+    describeWork: "Describe the maintenance work...",
+    registerMaintenance: "Register Maintenance",
+    finishMaintenanceQuestion: "Finish Maintenance?",
+    cancelMaintenanceQuestion: "Cancel Planned Maintenance?",
+    finishConfirmation:
+      "Are you sure you want to finish maintenance for this room? The room will become active again and a new QR code will be generated.",
+    cancelConfirmation:
+      "Are you sure you want to cancel the planned maintenance for this room?",
+    back: "Back",
+    confirmCancellation: "Confirm Cancellation",
+    newExpectedEndDate: "New Expected End Date",
+    enterNewDate: "Enter the new expected completion date.",
+    extend: "Extend",
+    deactivateQuestion: "Deactivate Room?",
+    deactivateConfirmation:
+      "Are you sure you want to deactivate this room? Its current QR code will become invalid.",
+    preservedRecords:
+      "Existing reservations, guest requests, and historical records will be preserved.",
+    deactivating: "Deactivating...",
+    room: "Room",
+    printPopup: "Please allow pop-ups to print the QR code.",
+    qrNotFound: "QR code could not be found.",
+    qrGenerationError: "Failed to generate room QR code.",
+    qrLoadError: "Room activated, but QR code could not be loaded.",
+    roomLoadError: "Failed to load room details.",
+    maintenanceHistoryError: "Failed to load maintenance history.",
+    replyError: "Failed to save review reply.",
+    maintenanceError: "Failed to register maintenance.",
+    extendError: "Failed to extend maintenance.",
+    finishError: "Failed to finish maintenance.",
+    cancelError: "Failed to cancel maintenance.",
+    activationError: "Failed to update room activation status.",
+  },
+};
+
+type TranslationKey = keyof typeof translations.en;
+
+function formatDateTime(value: string, language: "fa" | "en") {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return value;
+
+  return new Intl.DateTimeFormat(language === "fa" ? "fa-IR" : "en-GB", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function getStatusLabel(status: string, language: "fa" | "en") {
+  const labels: Record<string, { fa: string; en: string }> = {
+    AVAILABLE: { fa: "آماده", en: "Available" },
+    OCCUPIED: { fa: "اشغال‌شده", en: "Occupied" },
+    CLEANING: { fa: "در حال نظافت", en: "Cleaning" },
+    MAINTENANCE: { fa: "در حال تعمیر", en: "Maintenance" },
+    INACTIVE: { fa: "غیرفعال", en: "Inactive" },
+    PLANNED: { fa: "برنامه‌ریزی‌شده", en: "Planned" },
+    IN_PROGRESS: { fa: "در حال انجام", en: "In Progress" },
+    COMPLETED: { fa: "تکمیل‌شده", en: "Completed" },
+    CANCELLED: { fa: "لغوشده", en: "Cancelled" },
+    PENDING: { fa: "در انتظار", en: "Pending" },
+    CONFIRMED: { fa: "تأییدشده", en: "Confirmed" },
+    CHECKED_IN: { fa: "پذیرش‌شده", en: "Checked In" },
+    CHECKED_OUT: { fa: "تسویه‌شده", en: "Checked Out" },
+    REJECTED: { fa: "ردشده", en: "Rejected" },
+  };
+
+  return labels[status]?.[language] ?? status;
+}
+
+function getPriorityLabel(priority: string, language: "fa" | "en") {
+  const labels: Record<string, { fa: string; en: string }> = {
+    LOW: { fa: "کم", en: "Low" },
+    MEDIUM: { fa: "متوسط", en: "Medium" },
+    HIGH: { fa: "زیاد", en: "High" },
+    URGENT: { fa: "فوری", en: "Urgent" },
+  };
+
+  return labels[priority]?.[language] ?? priority;
+}
+
+function getRoomTypeLabel(roomType: string, language: "fa" | "en") {
+  const labels: Record<string, { fa: string; en: string }> = {
+    SINGLE: { fa: "یک‌نفره", en: "Single" },
+    DOUBLE: { fa: "دو‌نفره", en: "Double" },
+    TWIN: { fa: "دو تخت یک‌نفره", en: "Twin" },
+    TRIPLE: { fa: "سه‌نفره", en: "Triple" },
+    SUITE: { fa: "سوئیت", en: "Suite" },
+    FAMILY: { fa: "خانوادگی", en: "Family" },
+  };
+
+  return labels[roomType]?.[language] ?? roomType;
+}
+
 export default function RoomDetailsPage() {
   const params = useParams();
   const roomId = params.id;
+
+  const { language, direction } = useLanguage();
+  const isPersian = language === "fa";
+  const t = (key: TranslationKey) => translations[language][key];
 
   const [room, setRoom] = useState<Room | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,7 +379,6 @@ export default function RoomDetailsPage() {
   const [replyText, setReplyText] = useState("");
   const [replyLoading, setReplyLoading] = useState(false);
 
-  // اطلاعات و وضعیت تعمیرات اتاق
   const [maintenanceHistory, setMaintenanceHistory] = useState<
     MaintenancePeriod[]
   >([]);
@@ -99,7 +390,6 @@ export default function RoomDetailsPage() {
     MaintenanceConflict[]
   >([]);
 
-  // وضعیت عملیات تمدید و اتمام تعمیرات
   const [showExtendMaintenanceModal, setShowExtendMaintenanceModal] =
     useState(false);
   const [newExpectedEndDate, setNewExpectedEndDate] = useState("");
@@ -111,7 +401,6 @@ export default function RoomDetailsPage() {
     "FINISH" | "CANCEL" | null
   >(null);
 
-  // اطلاعات فرم ثبت تعمیرات
   const [maintenanceForm, setMaintenanceForm] = useState<MaintenanceForm>({
     maintenance_type: "PLANNED",
     start_date: "",
@@ -132,20 +421,15 @@ export default function RoomDetailsPage() {
         return;
       }
 
-      setQrPrintMessage("Print dialog closed.");
+      setQrPrintMessage(t("printDialogClosed"));
     }
 
     window.addEventListener("message", handlePrintMessage);
+    return () => window.removeEventListener("message", handlePrintMessage);
+  }, [language]);
 
-    return () => {
-      window.removeEventListener("message", handlePrintMessage);
-    };
-  }, []);
-
-  // دریافت نقش کاربر از توکن ورود
   useEffect(() => {
     const token = localStorage.getItem("access_token");
-
     if (!token) return;
 
     try {
@@ -156,7 +440,6 @@ export default function RoomDetailsPage() {
     }
   }, []);
 
-  // دریافت تاریخچه تعمیرات برای مدیر
   useEffect(() => {
     if (!roomId || currentUserRole !== "MANAGER") {
       setMaintenanceHistory([]);
@@ -169,13 +452,11 @@ export default function RoomDetailsPage() {
       try {
         const data = await apiFetch(`/rooms/${roomId}/maintenance-history/`);
 
-        if (!cancelled) {
-          setMaintenanceHistory(data);
-        }
+        if (!cancelled) setMaintenanceHistory(data);
       } catch (error) {
         if (!cancelled) {
           console.error("Failed to load maintenance history:", error);
-          setMaintenanceError("Failed to load maintenance history.");
+          setMaintenanceError(t("maintenanceHistoryError"));
         }
       }
     }
@@ -185,7 +466,7 @@ export default function RoomDetailsPage() {
     return () => {
       cancelled = true;
     };
-  }, [roomId, currentUserRole]);
+  }, [roomId, currentUserRole, language]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -213,11 +494,9 @@ export default function RoomDetailsPage() {
 
         setRoom(loadedRoom);
 
-        // دریافت QR فقط برای اتاق فعال
         if (loadedRoom.is_active) {
           try {
             const qrData = await apiFetch(`/rooms/${roomId}/qr-token/`);
-
             if (cancelled) return;
 
             const guestUrl = new URL(
@@ -230,19 +509,17 @@ export default function RoomDetailsPage() {
           } catch (qrError) {
             if (!cancelled) {
               console.error("Failed to load room QR token:", qrError);
-              setQrError("Failed to generate room QR code.");
+              setQrError(t("qrGenerationError"));
             }
           }
         }
       } catch (error) {
         if (!cancelled) {
           console.error("Failed to load room details:", error);
-          setError("Failed to load room details.");
+          setError(t("roomLoadError"));
         }
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
     }
 
@@ -251,13 +528,12 @@ export default function RoomDetailsPage() {
     return () => {
       cancelled = true;
     };
-  }, [roomId]);
+  }, [roomId, language]);
 
   async function handleSaveReply() {
     if (selectedReviewId === null || replyLoading) return;
 
     const trimmedReply = replyText.trim();
-
     if (!trimmedReply) return;
 
     setReplyLoading(true);
@@ -265,9 +541,7 @@ export default function RoomDetailsPage() {
     try {
       await apiFetch(`/reviews/${selectedReviewId}/reply/`, {
         method: "POST",
-        body: JSON.stringify({
-          staff_reply: trimmedReply,
-        }),
+        body: JSON.stringify({ staff_reply: trimmedReply }),
       });
 
       const reviewsData = await apiFetch(`/reviews/?room=${roomId}`);
@@ -280,9 +554,7 @@ export default function RoomDetailsPage() {
       setReplyText("");
     } catch (error) {
       console.error("Failed to save review reply:", error);
-      alert(
-        error instanceof Error ? error.message : "Failed to save review reply.",
-      );
+      alert(error instanceof Error ? error.message : t("replyError"));
     } finally {
       setReplyLoading(false);
     }
@@ -315,10 +587,7 @@ export default function RoomDetailsPage() {
 
       setRoom((previousRoom) =>
         previousRoom
-          ? {
-              ...response.room,
-              reviews: previousRoom.reviews,
-            }
+          ? { ...response.room, reviews: previousRoom.reviews }
           : previousRoom,
       );
 
@@ -328,13 +597,16 @@ export default function RoomDetailsPage() {
       }
 
       const history = await apiFetch(`/rooms/${room.id}/maintenance-history/`);
-
       setMaintenanceHistory(history);
 
       setMaintenanceSuccess(
         maintenanceForm.maintenance_type === "PLANNED"
-          ? "Planned maintenance registered successfully."
-          : "Maintenance started successfully.",
+          ? isPersian
+            ? "تعمیرات برنامه‌ریزی‌شده با موفقیت ثبت شد."
+            : "Planned maintenance registered successfully."
+          : isPersian
+            ? "تعمیرات با موفقیت آغاز شد."
+            : "Maintenance started successfully.",
       );
 
       setShowMaintenanceModal(false);
@@ -351,18 +623,14 @@ export default function RoomDetailsPage() {
       });
     } catch (error) {
       console.error("Failed to start room maintenance:", error);
-
       setMaintenanceError(
-        error instanceof Error
-          ? error.message
-          : "Failed to register maintenance.",
+        error instanceof Error ? error.message : t("maintenanceError"),
       );
     } finally {
       setMaintenanceLoading(false);
     }
   }
 
-  // تمدید دوره تعمیرات
   async function handleExtendMaintenance() {
     if (!room || !newExpectedEndDate || maintenanceActionLoading) return;
 
@@ -391,16 +659,18 @@ export default function RoomDetailsPage() {
       setMaintenanceHistory(history);
 
       setMaintenanceActionSuccess(
-        response.detail || "Maintenance period extended successfully.",
+        response.detail ||
+          (isPersian
+            ? "دوره تعمیرات با موفقیت تمدید شد."
+            : "Maintenance period extended successfully."),
       );
+
       setShowExtendMaintenanceModal(false);
       setNewExpectedEndDate("");
     } catch (error) {
       console.error("Failed to extend maintenance:", error);
       setMaintenanceActionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to extend maintenance.",
+        error instanceof Error ? error.message : t("extendError"),
       );
     } finally {
       setMaintenanceActionLoading(false);
@@ -430,7 +700,10 @@ export default function RoomDetailsPage() {
       setMaintenanceHistory(history);
 
       setMaintenanceActionSuccess(
-        response.detail || "Maintenance completed successfully.",
+        response.detail ||
+          (isPersian
+            ? "تعمیرات با موفقیت تکمیل شد."
+            : "Maintenance completed successfully."),
       );
 
       const qrResponse = await apiFetch(`/rooms/${room.id}/qr-token/`);
@@ -448,9 +721,7 @@ export default function RoomDetailsPage() {
     } catch (error) {
       console.error("Failed to finish maintenance:", error);
       setMaintenanceActionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to finish maintenance.",
+        error instanceof Error ? error.message : t("finishError"),
       );
     } finally {
       setMaintenanceActionLoading(false);
@@ -479,23 +750,23 @@ export default function RoomDetailsPage() {
       setMaintenanceHistory(history);
 
       setMaintenanceActionSuccess(
-        response.detail || "Planned maintenance cancelled successfully.",
+        response.detail ||
+          (isPersian
+            ? "تعمیرات برنامه‌ریزی‌شده با موفقیت لغو شد."
+            : "Planned maintenance cancelled successfully."),
       );
 
       setMaintenanceConfirmation(null);
     } catch (error) {
       console.error("Failed to cancel maintenance:", error);
       setMaintenanceActionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to cancel maintenance.",
+        error instanceof Error ? error.message : t("cancelError"),
       );
     } finally {
       setMaintenanceActionLoading(false);
     }
   }
 
-  // تغییر وضعیت فعال بودن اتاق از طریق API اختصاصی
   async function updateRoomActivationStatus(): Promise<boolean> {
     if (!room || actionLoading) return false;
 
@@ -517,7 +788,6 @@ export default function RoomDetailsPage() {
         reviews: previousRoom?.reviews ?? [],
       }));
 
-      // QR قبلی پس از تغییر وضعیت نباید باقی بماند
       setPageUrl("");
 
       if (updatedRoom.is_active) {
@@ -533,27 +803,22 @@ export default function RoomDetailsPage() {
           setPageUrl(guestUrl.toString());
         } catch (qrError) {
           console.error("Failed to load new room QR token:", qrError);
-          setQrError("Room activated, but QR code could not be loaded.");
+          setQrError(t("qrLoadError"));
         }
       }
 
       return true;
     } catch (error) {
       console.error("Failed to change room activation status:", error);
-
       setActionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to update room activation status.",
+        error instanceof Error ? error.message : t("activationError"),
       );
-
       return false;
     } finally {
       setActionLoading(false);
     }
   }
 
-  // مدیریت کلیک روی دکمه فعال‌سازی یا غیرفعال‌سازی
   function handleRoomActivationChange() {
     if (!room || actionLoading) return;
 
@@ -566,7 +831,6 @@ export default function RoomDetailsPage() {
     void updateRoomActivationStatus();
   }
 
-  // تأیید نهایی غیرفعال‌سازی اتاق
   async function confirmRoomDeactivation() {
     await updateRoomActivationStatus();
     setShowDeactivateModal(false);
@@ -581,7 +845,7 @@ export default function RoomDetailsPage() {
     const printWindow = window.open("", "_blank", "width=600,height=700");
 
     if (!printWindow) {
-      setQrError("Please allow pop-ups to print the QR code.");
+      setQrError(t("printPopup"));
       return;
     }
 
@@ -589,58 +853,50 @@ export default function RoomDetailsPage() {
 
     if (!qrSvg) {
       printWindow.close();
-      setQrError("QR code could not be found.");
+      setQrError(t("qrNotFound"));
       return;
     }
 
+    const printTitle = isPersian ? "کد QR مهمان" : "Guest QR Code";
+    const roomLabel = isPersian ? "اتاق" : "Room";
+
     printWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <title>Room ${room.number} - Guest QR Code</title>
-        <style>
-          @page {
-            size: A4;
-            margin: 20mm;
-          }
-
-          body {
-            margin: 0;
-            padding: 40px 20px;
-            font-family: Arial, sans-serif;
-            text-align: center;
-          }
-
-          h2 {
-            margin-bottom: 30px;
-          }
-
-          svg {
-            width: 220px;
-            height: 220px;
-          }
-
-          .room-number {
-            margin-top: 24px;
-            font-size: 20px;
-            font-weight: bold;
-          }
-
-          .url {
-            margin-top: 16px;
-            font-size: 11px;
-            overflow-wrap: anywhere;
-          }
-        </style>
-      </head>
-      <body>
-        <h2>Guest QR Code</h2>
-        ${qrSvg}
-        <p class="room-number">Room ${room.number}</p>
-        <p class="url">${pageUrl}</p>
-      </body>
-    </html>
-  `);
+      <!DOCTYPE html>
+      <html lang="${isPersian ? "fa" : "en"}" dir="${direction}">
+        <head>
+          <meta charset="UTF-8" />
+          <title>${roomLabel} ${room.number} - ${printTitle}</title>
+          <style>
+            @page { size: A4; margin: 20mm; }
+            body {
+              margin: 0;
+              padding: 40px 20px;
+              font-family: Arial, sans-serif;
+              text-align: center;
+            }
+            h2 { margin-bottom: 30px; }
+            svg { width: 220px; height: 220px; }
+            .room-number {
+              margin-top: 24px;
+              font-size: 20px;
+              font-weight: bold;
+            }
+            .url {
+              margin-top: 16px;
+              font-size: 11px;
+              overflow-wrap: anywhere;
+              direction: ltr;
+            }
+          </style>
+        </head>
+        <body>
+          <h2>${printTitle}</h2>
+          ${qrSvg}
+          <p class="room-number">${roomLabel} ${room.number}</p>
+          <p class="url">${pageUrl}</p>
+        </body>
+      </html>
+    `);
 
     printWindow.document.close();
 
@@ -648,28 +904,36 @@ export default function RoomDetailsPage() {
       printWindow.focus();
       printWindow.print();
       printWindow.close();
-      setQrPrintMessage("Print dialog closed.");
+      setQrPrintMessage(t("printDialogClosed"));
     };
   }
 
+  const today = toISODate(new Date());
+
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-gray-600">Loading room details...</p>
+      <div
+        dir={direction}
+        className="flex min-h-screen items-center justify-center"
+      >
+        <p className="text-gray-600">{t("loading")}</p>
       </div>
     );
   }
 
   if (error || !room) {
     return (
-      <div className="m-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-        {error || "Room not found."}
+      <div
+        dir={direction}
+        className="m-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700"
+      >
+        {error || t("roomNotFound")}
       </div>
     );
   }
 
   return (
-    <main className="room-details-page p-6 lg:p-8">
+    <main dir={direction} className="room-details-page p-6 lg:p-8">
       <style jsx global>{`
         @media print {
           body * {
@@ -707,11 +971,10 @@ export default function RoomDetailsPage() {
       `}</style>
 
       <div className="mx-auto max-w-5xl space-y-6">
-        {/* Room details */}
         <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-2xl font-bold text-gray-900">
-              Room {room.number}
+              {t("room")} {formatNumber(Number(room.number), language)}
             </h1>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -722,11 +985,11 @@ export default function RoomDetailsPage() {
                     : "bg-red-100 text-red-800"
                 }`}
               >
-                {room.is_active ? "Active" : "Inactive"}
+                {room.is_active ? t("active") : t("inactive")}
               </span>
 
               <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">
-                {room.status}
+                {getStatusLabel(room.status, language)}
               </span>
 
               {currentUserRole === "MANAGER" && (
@@ -754,7 +1017,7 @@ export default function RoomDetailsPage() {
                     }
                     className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Start Maintenance
+                    {t("startMaintenance")}
                   </button>
 
                   <button
@@ -774,10 +1037,10 @@ export default function RoomDetailsPage() {
                     }`}
                   >
                     {actionLoading
-                      ? "Processing..."
+                      ? t("processing")
                       : room.is_active
-                        ? "Deactivate Room"
-                        : "Activate Room"}
+                        ? t("deactivateRoom")
+                        : t("activateRoom")}
                   </button>
                 </>
               )}
@@ -811,16 +1074,14 @@ export default function RoomDetailsPage() {
             </div>
           )}
 
-          {/* نمایش رزروهای دارای تداخل */}
           {maintenanceConflicts.length > 0 && (
             <div className="mt-4 rounded-lg border border-orange-200 bg-orange-50 p-4">
               <h3 className="font-semibold text-orange-900">
-                Conflicting Reservations
+                {t("conflictingReservations")}
               </h3>
 
               <p className="mt-1 text-sm text-orange-800">
-                The following reservations overlap with this maintenance period.
-                They have not been cancelled or changed automatically.
+                {t("conflictDescription")}
               </p>
 
               <div className="mt-3 space-y-3">
@@ -830,18 +1091,22 @@ export default function RoomDetailsPage() {
                     className="rounded-lg border border-orange-200 bg-white p-3 text-sm"
                   >
                     <p className="font-semibold text-gray-900">
-                      Reservation #{conflict.reservation_id}
+                      {t("reservation")} #
+                      {formatNumber(conflict.reservation_id, language)}
                     </p>
                     <p className="mt-1 text-gray-700">
-                      Guest: {conflict.guest}
+                      {t("guest")}: {conflict.guest}
                     </p>
                     <p className="text-gray-700">
-                      Check-in: {conflict.check_in}
+                      {t("checkIn")}: {formatDate(conflict.check_in, language)}
                     </p>
                     <p className="text-gray-700">
-                      Check-out: {conflict.check_out}
+                      {t("checkOut")}:{" "}
+                      {formatDate(conflict.check_out, language)}
                     </p>
-                    <p className="text-gray-700">Status: {conflict.status}</p>
+                    <p className="text-gray-700">
+                      {t("status")}: {getStatusLabel(conflict.status, language)}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -850,62 +1115,63 @@ export default function RoomDetailsPage() {
 
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <p className="text-sm text-gray-500">Room Type</p>
+              <p className="text-sm text-gray-500">{t("roomType")}</p>
               <p className="mt-1 font-semibold text-gray-900">
-                {room.room_type}
+                {getRoomTypeLabel(room.room_type, language)}
               </p>
             </div>
 
             <div>
-              <p className="text-sm text-gray-500">Floor</p>
-              <p className="mt-1 font-semibold text-gray-900">{room.floor}</p>
-            </div>
-
-            <div>
-              <p className="text-sm text-gray-500">Capacity</p>
+              <p className="text-sm text-gray-500">{t("floor")}</p>
               <p className="mt-1 font-semibold text-gray-900">
-                {room.capacity}
+                {formatNumber(room.floor, language)}
               </p>
             </div>
 
             <div>
-              <p className="text-sm text-gray-500">Price per Night</p>
+              <p className="text-sm text-gray-500">{t("capacity")}</p>
               <p className="mt-1 font-semibold text-gray-900">
-                {Number(room.price_per_night).toLocaleString()}
+                {formatNumber(room.capacity, language)}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-sm text-gray-500">{t("pricePerNight")}</p>
+              <p className="mt-1 font-semibold text-gray-900">
+                {formatNumber(Number(room.price_per_night), language)}
               </p>
             </div>
 
             <div className="sm:col-span-2">
-              <p className="text-sm text-gray-500">Description</p>
+              <p className="text-sm text-gray-500">{t("description")}</p>
               <p className="mt-1 whitespace-pre-wrap text-gray-900">
-                {room.description || "No description available."}
+                {room.description || t("noDescription")}
               </p>
             </div>
           </div>
         </section>
 
-        {/* تاریخچه تعمیرات اتاق */}
         {currentUserRole === "MANAGER" && (
           <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold text-gray-900">
-                  Maintenance History
+                  {t("maintenanceHistory")}
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  All planned, ongoing, completed and cancelled maintenance
-                  periods.
+                  {t("maintenanceHistoryDescription")}
                 </p>
               </div>
 
               <span className="rounded-full bg-orange-100 px-3 py-1 text-sm font-semibold text-orange-800">
-                {maintenanceHistory.length} Records
+                {formatNumber(maintenanceHistory.length, language)}{" "}
+                {t("records")}
               </span>
             </div>
 
             {maintenanceHistory.length === 0 ? (
               <p className="mt-5 rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
-                No maintenance history available for this room.
+                {t("noMaintenanceHistory")}
               </p>
             ) : (
               <div className="mt-5 space-y-4">
@@ -917,7 +1183,9 @@ export default function RoomDetailsPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-gray-900">
-                          {maintenance.maintenance_type_display}
+                          {maintenance.maintenance_type === "PLANNED"
+                            ? t("plannedMaintenance")
+                            : t("emergencyMaintenance")}
                         </span>
 
                         <span
@@ -931,12 +1199,12 @@ export default function RoomDetailsPage() {
                                   : "bg-gray-100 text-gray-700"
                           }`}
                         >
-                          {maintenance.status_display}
+                          {getStatusLabel(maintenance.status, language)}
                         </span>
                       </div>
 
                       <span className="text-xs text-gray-500">
-                        Record #{maintenance.id}
+                        {t("record")} #{formatNumber(maintenance.id, language)}
                       </span>
                     </div>
 
@@ -946,107 +1214,109 @@ export default function RoomDetailsPage() {
 
                     <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                       <div>
-                        <p className="text-gray-500">Start Date</p>
+                        <p className="text-gray-500">{t("startDate")}</p>
                         <p className="font-medium text-gray-900">
-                          {maintenance.start_date}
+                          {formatDate(maintenance.start_date, language)}
                         </p>
                       </div>
 
                       <div>
-                        <p className="text-gray-500">Expected End Date</p>
+                        <p className="text-gray-500">{t("expectedEndDate")}</p>
                         <p className="font-medium text-gray-900">
-                          {maintenance.expected_end_date}
+                          {formatDate(maintenance.expected_end_date, language)}
                         </p>
                       </div>
 
                       <div>
-                        <p className="text-gray-500">Actual Start Date</p>
+                        <p className="text-gray-500">{t("actualStartDate")}</p>
                         <p className="font-medium text-gray-900">
-                          {maintenance.actual_start_date || "Not started"}
+                          {maintenance.actual_start_date
+                            ? formatDate(
+                                maintenance.actual_start_date,
+                                language,
+                              )
+                            : t("notStarted")}
                         </p>
                       </div>
 
                       <div>
-                        <p className="text-gray-500">Actual End Date</p>
+                        <p className="text-gray-500">{t("actualEndDate")}</p>
                         <p className="font-medium text-gray-900">
-                          {maintenance.actual_end_date || "Not completed"}
+                          {maintenance.actual_end_date
+                            ? formatDate(maintenance.actual_end_date, language)
+                            : t("notCompleted")}
                         </p>
                       </div>
 
                       <div>
-                        <p className="text-gray-500">Created By</p>
+                        <p className="text-gray-500">{t("createdBy")}</p>
                         <p className="font-medium text-gray-900">
                           {maintenance.created_by_name}
                         </p>
                       </div>
 
                       <div>
-                        <p className="text-gray-500">Created At</p>
+                        <p className="text-gray-500">{t("createdAt")}</p>
                         <p className="font-medium text-gray-900">
-                          {new Date(maintenance.created_at).toLocaleString()}
+                          {formatDateTime(maintenance.created_at, language)}
                         </p>
                       </div>
 
                       {maintenance.cancelled_at && (
                         <div>
-                          <p className="text-gray-500">Cancelled At</p>
+                          <p className="text-gray-500">{t("cancelledAt")}</p>
                           <p className="font-medium text-gray-900">
-                            {new Date(
-                              maintenance.cancelled_at,
-                            ).toLocaleString()}
+                            {formatDateTime(maintenance.cancelled_at, language)}
                           </p>
                         </div>
                       )}
                     </div>
 
-                    {/* عملیات دوره تعمیرات */}
-                    {currentUserRole === "MANAGER" && (
-                      <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-4">
-                        {maintenance.status === "IN_PROGRESS" && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={maintenanceActionLoading}
-                              onClick={() => {
-                                setMaintenanceActionError("");
-                                setMaintenanceActionSuccess("");
-                                setNewExpectedEndDate("");
-                                setShowExtendMaintenanceModal(true);
-                              }}
-                              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                            >
-                              Extend Maintenance
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={maintenanceActionLoading}
-                              onClick={() => {
-                                setMaintenanceActionError("");
-                                setMaintenanceConfirmation("FINISH");
-                              }}
-                              className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
-                            >
-                              Finish Maintenance
-                            </button>
-                          </>
-                        )}
-
-                        {maintenance.status === "PLANNED" && (
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-4">
+                      {maintenance.status === "IN_PROGRESS" && (
+                        <>
                           <button
                             type="button"
                             disabled={maintenanceActionLoading}
                             onClick={() => {
                               setMaintenanceActionError("");
-                              setMaintenanceConfirmation("CANCEL");
+                              setMaintenanceActionSuccess("");
+                              setNewExpectedEndDate("");
+                              setShowExtendMaintenanceModal(true);
                             }}
-                            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                           >
-                            Cancel Planned Maintenance
+                            {t("extendMaintenance")}
                           </button>
-                        )}
-                      </div>
-                    )}
+
+                          <button
+                            type="button"
+                            disabled={maintenanceActionLoading}
+                            onClick={() => {
+                              setMaintenanceActionError("");
+                              setMaintenanceConfirmation("FINISH");
+                            }}
+                            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+                          >
+                            {t("finishMaintenance")}
+                          </button>
+                        </>
+                      )}
+
+                      {maintenance.status === "PLANNED" && (
+                        <button
+                          type="button"
+                          disabled={maintenanceActionLoading}
+                          onClick={() => {
+                            setMaintenanceActionError("");
+                            setMaintenanceConfirmation("CANCEL");
+                          }}
+                          className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {t("cancelPlannedMaintenance")}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1054,16 +1324,15 @@ export default function RoomDetailsPage() {
           </section>
         )}
 
-        {/* QR Code */}
         <section className="qr-print-area rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm">
-          <h2 className="text-xl font-bold text-gray-900">Guest QR Code</h2>
+          <h2 className="text-xl font-bold text-gray-900">{t("guestQr")}</h2>
 
           {!room.is_active ? (
             <div
               role="status"
               className="mx-auto mt-5 max-w-lg rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800"
             >
-              This room is inactive. Its QR code is unavailable.
+              {t("inactiveQr")}
             </div>
           ) : qrError ? (
             <div
@@ -1079,10 +1348,13 @@ export default function RoomDetailsPage() {
               </div>
 
               <p className="mt-4 font-semibold text-gray-900">
-                Room {room.number}
+                {t("room")} {formatNumber(Number(room.number), language)}
               </p>
 
-              <p className="mt-2 max-w-full break-all text-xs text-gray-500">
+              <p
+                dir="ltr"
+                className="mt-2 max-w-full break-all text-xs text-gray-500"
+              >
                 {pageUrl}
               </p>
 
@@ -1100,14 +1372,14 @@ export default function RoomDetailsPage() {
                 onClick={handlePrintQRCode}
                 className="no-print mt-5 rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white transition hover:bg-blue-700"
               >
-                Print QR Code
+                {t("printQr")}
               </button>
             </div>
           ) : (
-            <p className="mt-5 text-sm text-gray-500">Loading QR code...</p>
+            <p className="mt-5 text-sm text-gray-500">{t("loadingQr")}</p>
           )}
         </section>
-        {/* Room Availability Calendar */}
+
         <section className="mx-auto w-full max-w-3xl rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
           <RoomAvailabilityCalendar
             roomId={room.id}
@@ -1115,13 +1387,13 @@ export default function RoomDetailsPage() {
             mode="view"
           />
         </section>
-        {/* Guest reviews */}
+
         <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold text-gray-900">Guest Reviews</h2>
+          <h2 className="text-xl font-bold text-gray-900">{t("reviews")}</h2>
 
           {room.reviews.length === 0 ? (
             <p className="mt-5 rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
-              No reviews available for this room.
+              {t("noReviews")}
             </p>
           ) : (
             <div className="mt-5 space-y-4">
@@ -1135,7 +1407,10 @@ export default function RoomDetailsPage() {
                       {review.guest_name}
                     </p>
 
-                    <span className="text-sm font-semibold text-amber-600">
+                    <span
+                      dir="ltr"
+                      className="text-sm font-semibold text-amber-600"
+                    >
                       {"★".repeat(review.rating)}
                       {"☆".repeat(5 - review.rating)}
                     </span>
@@ -1148,10 +1423,10 @@ export default function RoomDetailsPage() {
                   {review.resolved_issues.length > 0 && (
                     <div className="mt-3">
                       <p className="text-xs font-semibold text-gray-500">
-                        Resolved Issues
+                        {t("resolvedIssues")}
                       </p>
                       <p className="mt-1 text-sm text-gray-700">
-                        {review.resolved_issues.join(", ")}
+                        {review.resolved_issues.join(isPersian ? "، " : ", ")}
                       </p>
                     </div>
                   )}
@@ -1159,7 +1434,7 @@ export default function RoomDetailsPage() {
                   {review.staff_reply && (
                     <div className="mt-4 rounded-lg bg-blue-50 p-4">
                       <p className="text-sm font-semibold text-blue-900">
-                        Staff Reply
+                        {t("staffReply")}
                       </p>
 
                       <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-blue-800">
@@ -1168,7 +1443,7 @@ export default function RoomDetailsPage() {
 
                       {review.replied_at && (
                         <p className="mt-2 text-xs text-blue-600">
-                          {new Date(review.replied_at).toLocaleString()}
+                          {formatDateTime(review.replied_at, language)}
                         </p>
                       )}
                     </div>
@@ -1186,7 +1461,7 @@ export default function RoomDetailsPage() {
                           }}
                           className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
                         >
-                          {review.staff_reply ? "Edit Reply" : "Reply"}
+                          {review.staff_reply ? t("editReply") : t("reply")}
                         </button>
                       ) : (
                         <div className="space-y-3">
@@ -1197,12 +1472,13 @@ export default function RoomDetailsPage() {
                             }
                             maxLength={2000}
                             rows={4}
-                            placeholder="Write your reply to this review..."
+                            placeholder={t("writeReply")}
                             className="w-full rounded-lg border border-gray-300 p-3 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                           />
 
-                          <p className="text-right text-xs text-gray-500">
-                            {replyText.length}/2000
+                          <p className="text-end text-xs text-gray-500">
+                            {formatNumber(replyText.length, language)}/
+                            {formatNumber(2000, language)}
                           </p>
 
                           <div className="flex flex-wrap gap-2">
@@ -1215,7 +1491,7 @@ export default function RoomDetailsPage() {
                               disabled={replyLoading}
                               className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
                             >
-                              Cancel
+                              {t("cancel")}
                             </button>
 
                             <button
@@ -1224,7 +1500,7 @@ export default function RoomDetailsPage() {
                               disabled={replyLoading || !replyText.trim()}
                               className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                              {replyLoading ? "Saving..." : "Save Reply"}
+                              {replyLoading ? t("saving") : t("saveReply")}
                             </button>
                           </div>
                         </div>
@@ -1233,7 +1509,7 @@ export default function RoomDetailsPage() {
                   )}
 
                   <p className="mt-4 text-xs text-gray-400">
-                    {new Date(review.created_at).toLocaleString()}
+                    {formatDateTime(review.created_at, language)}
                   </p>
                 </article>
               ))}
@@ -1242,24 +1518,24 @@ export default function RoomDetailsPage() {
         </section>
       </div>
 
-      {/* پنجره ثبت دوره تعمیرات */}
       {showMaintenanceModal && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4 py-6">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="maintenance-modal-title"
+            dir={direction}
             className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
           >
             <h2
               id="maintenance-modal-title"
               className="text-xl font-bold text-slate-900"
             >
-              Start Room Maintenance
+              {t("startRoomMaintenance")}
             </h2>
 
             <p className="mt-2 text-sm text-slate-500">
-              Create a maintenance ticket for Room {room.number}.
+              {t("createTicket")} {formatNumber(Number(room.number), language)}.
             </p>
 
             {maintenanceError && (
@@ -1280,18 +1556,12 @@ export default function RoomDetailsPage() {
             >
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Maintenance Type
+                  {t("maintenanceType")}
                 </label>
                 <select
                   value={maintenanceForm.maintenance_type}
                   onChange={(event) => {
                     const type = event.target.value as "PLANNED" | "UNPLANNED";
-                    const now = new Date();
-                    const today = [
-                      now.getFullYear(),
-                      String(now.getMonth() + 1).padStart(2, "0"),
-                      String(now.getDate()).padStart(2, "0"),
-                    ].join("-");
 
                     setMaintenanceForm((previous) => ({
                       ...previous,
@@ -1302,66 +1572,67 @@ export default function RoomDetailsPage() {
                   }}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 >
-                  <option value="PLANNED">Planned Maintenance</option>
-                  <option value="UNPLANNED">
-                    Emergency / Unplanned Maintenance
-                  </option>
+                  <option value="PLANNED">{t("plannedMaintenance")}</option>
+                  <option value="UNPLANNED">{t("emergencyMaintenance")}</option>
                 </select>
               </div>
 
               {maintenanceForm.maintenance_type === "PLANNED" ? (
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Start Date
+                    {t("startDate")}
                   </label>
-                  <input
-                    type="date"
-                    required
-                    min={new Date().toLocaleDateString("en-CA")}
+                  <LocalizedDatePicker
                     value={maintenanceForm.start_date}
-                    onChange={(event) =>
+                    onChange={(value) =>
                       setMaintenanceForm((previous) => ({
                         ...previous,
-                        start_date: event.target.value,
+                        start_date: value,
                       }))
                     }
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    minDate={today}
+                    required
+                    placeholder={
+                      isPersian
+                        ? "تاریخ شروع را انتخاب کنید"
+                        : "Select start date"
+                    }
                   />
                 </div>
               ) : (
                 <div className="rounded-lg border border-orange-200 bg-orange-50 p-3">
                   <p className="text-sm font-medium text-orange-800">
-                    Emergency maintenance starts today.
+                    {t("emergencyStartsToday")}
                   </p>
                   <p className="mt-1 text-xs text-orange-700">
-                    Because this maintenance is urgent, its start date is
-                    automatically set to today.
+                    {t("emergencyDateInfo")}
                   </p>
                 </div>
               )}
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Expected End Date
+                  {t("expectedEndDate")}
                 </label>
-                <input
-                  type="date"
-                  required
-                  min={maintenanceForm.start_date || undefined}
+                <LocalizedDatePicker
                   value={maintenanceForm.expected_end_date}
-                  onChange={(event) =>
+                  onChange={(value) =>
                     setMaintenanceForm((previous) => ({
                       ...previous,
-                      expected_end_date: event.target.value,
+                      expected_end_date: value,
                     }))
                   }
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  minDate={maintenanceForm.start_date || today}
+                  required
+                  placeholder={
+                    isPersian ? "تاریخ پایان را انتخاب کنید" : "Select end date"
+                  }
                 />
               </div>
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Ticket Title
+                  {t("ticketTitle")}
                 </label>
                 <input
                   type="text"
@@ -1374,14 +1645,14 @@ export default function RoomDetailsPage() {
                       title: event.target.value,
                     }))
                   }
-                  placeholder="Enter maintenance title..."
+                  placeholder={t("enterTitle")}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Priority
+                  {t("priority")}
                 </label>
                 <select
                   value={maintenanceForm.priority}
@@ -1394,16 +1665,16 @@ export default function RoomDetailsPage() {
                   }
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 >
-                  <option value="LOW">Low</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="HIGH">High</option>
-                  <option value="URGENT">Urgent</option>
+                  <option value="LOW">{t("low")}</option>
+                  <option value="MEDIUM">{t("medium")}</option>
+                  <option value="HIGH">{t("high")}</option>
+                  <option value="URGENT">{t("urgent")}</option>
                 </select>
               </div>
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Description
+                  {t("description")}
                 </label>
                 <textarea
                   required
@@ -1416,7 +1687,7 @@ export default function RoomDetailsPage() {
                       description: event.target.value,
                     }))
                   }
-                  placeholder="Describe the maintenance work..."
+                  placeholder={t("describeWork")}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -1428,7 +1699,7 @@ export default function RoomDetailsPage() {
                   onClick={() => setShowMaintenanceModal(false)}
                   className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                 >
-                  Cancel
+                  {t("cancel")}
                 </button>
 
                 <button
@@ -1444,8 +1715,8 @@ export default function RoomDetailsPage() {
                   className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {maintenanceLoading
-                    ? "Processing..."
-                    : "Register Maintenance"}
+                    ? t("processing")
+                    : t("registerMaintenance")}
                 </button>
               </div>
             </form>
@@ -1466,6 +1737,7 @@ export default function RoomDetailsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="maintenance-confirmation-title"
+            dir={direction}
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
@@ -1479,14 +1751,14 @@ export default function RoomDetailsPage() {
                 className="text-xl font-bold text-slate-900"
               >
                 {maintenanceConfirmation === "FINISH"
-                  ? "Finish Maintenance?"
-                  : "Cancel Planned Maintenance?"}
+                  ? t("finishMaintenanceQuestion")
+                  : t("cancelMaintenanceQuestion")}
               </h2>
 
               <p className="mt-3 text-sm leading-6 text-slate-600">
                 {maintenanceConfirmation === "FINISH"
-                  ? `Are you sure you want to finish maintenance for Room ${room.number}? The room will become active again and a new QR code will be generated.`
-                  : `Are you sure you want to cancel the planned maintenance for Room ${room.number}?`}
+                  ? `${t("finishConfirmation")} (${t("room")} ${formatNumber(Number(room.number), language)})`
+                  : `${t("cancelConfirmation")} (${t("room")} ${formatNumber(Number(room.number), language)})`}
               </p>
 
               {maintenanceActionError && (
@@ -1503,7 +1775,7 @@ export default function RoomDetailsPage() {
                 onClick={() => setMaintenanceConfirmation(null)}
                 className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
               >
-                Back
+                {t("back")}
               </button>
 
               <button
@@ -1523,17 +1795,16 @@ export default function RoomDetailsPage() {
                 }`}
               >
                 {maintenanceActionLoading
-                  ? "Processing..."
+                  ? t("processing")
                   : maintenanceConfirmation === "FINISH"
-                    ? "Finish Maintenance"
-                    : "Confirm Cancellation"}
+                    ? t("finishMaintenance")
+                    : t("confirmCancellation")}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* پنجره تمدید دوره تعمیرات */}
       {showExtendMaintenanceModal && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
@@ -1546,16 +1817,15 @@ export default function RoomDetailsPage() {
           <div
             role="dialog"
             aria-modal="true"
+            dir={direction}
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <h2 className="text-xl font-bold text-slate-900">
-              Extend Maintenance
+              {t("extendMaintenance")}
             </h2>
 
-            <p className="mt-2 text-sm text-slate-600">
-              Enter the new expected completion date.
-            </p>
+            <p className="mt-2 text-sm text-slate-600">{t("enterNewDate")}</p>
 
             <form
               className="mt-5 space-y-4"
@@ -1566,18 +1836,17 @@ export default function RoomDetailsPage() {
             >
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
-                  New Expected End Date
+                  {t("newExpectedEndDate")}
                 </label>
 
-                <input
-                  type="date"
-                  required
-                  min={new Date().toLocaleDateString("en-CA")}
+                <LocalizedDatePicker
                   value={newExpectedEndDate}
-                  onChange={(event) =>
-                    setNewExpectedEndDate(event.target.value)
+                  onChange={setNewExpectedEndDate}
+                  minDate={today}
+                  required
+                  placeholder={
+                    isPersian ? "تاریخ جدید را انتخاب کنید" : "Select new date"
                   }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900"
                 />
               </div>
 
@@ -1592,7 +1861,7 @@ export default function RoomDetailsPage() {
                   onClick={() => setShowExtendMaintenanceModal(false)}
                   className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm text-slate-700 disabled:opacity-50"
                 >
-                  Cancel
+                  {t("cancel")}
                 </button>
 
                 <button
@@ -1600,7 +1869,7 @@ export default function RoomDetailsPage() {
                   disabled={maintenanceActionLoading || !newExpectedEndDate}
                   className="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
                 >
-                  {maintenanceActionLoading ? "Saving..." : "Extend"}
+                  {maintenanceActionLoading ? t("saving") : t("extend")}
                 </button>
               </div>
             </form>
@@ -1608,20 +1877,18 @@ export default function RoomDetailsPage() {
         </div>
       )}
 
-      {/* Deactivate Room Confirmation Modal */}
       {showDeactivateModal && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
           onClick={() => {
-            if (!actionLoading) {
-              setShowDeactivateModal(false);
-            }
+            if (!actionLoading) setShowDeactivateModal(false);
           }}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="deactivate-room-title"
+            dir={direction}
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
@@ -1634,17 +1901,16 @@ export default function RoomDetailsPage() {
                 id="deactivate-room-title"
                 className="text-xl font-bold text-slate-900"
               >
-                Deactivate Room?
+                {t("deactivateQuestion")}
               </h2>
 
               <p className="mt-3 text-sm leading-6 text-slate-600">
-                Are you sure you want to deactivate Room {room.number}? Its
-                current QR code will become invalid.
+                {t("deactivateConfirmation")} ({t("room")}{" "}
+                {formatNumber(Number(room.number), language)})
               </p>
 
               <p className="mt-2 text-xs leading-5 text-slate-500">
-                Existing reservations, guest requests, and historical records
-                will be preserved.
+                {t("preservedRecords")}
               </p>
             </div>
 
@@ -1655,7 +1921,7 @@ export default function RoomDetailsPage() {
                 onClick={() => setShowDeactivateModal(false)}
                 className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
               >
-                Cancel
+                {t("cancel")}
               </button>
 
               <button
@@ -1664,7 +1930,7 @@ export default function RoomDetailsPage() {
                 onClick={() => void confirmRoomDeactivation()}
                 className="flex-1 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {actionLoading ? "Deactivating..." : "Deactivate Room"}
+                {actionLoading ? t("deactivating") : t("deactivateRoom")}
               </button>
             </div>
           </div>

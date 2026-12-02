@@ -1,7 +1,14 @@
-﻿
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
+import { Vazirmatn } from "next/font/google";
+
 import "./globals.css";
 import { LanguageProvider } from "@/i18n/LanguageProvider";
+
+const vazirmatn = Vazirmatn({
+  subsets: ["arabic", "latin"],
+  variable: "--font-vazirmatn",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Hotel Management System",
@@ -15,10 +22,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" dir="ltr">
-      <body>
-        <LanguageProvider>
-          {children}
-        </LanguageProvider>
+      <body className={vazirmatn.variable}>
+        <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>
   );

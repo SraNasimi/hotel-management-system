@@ -2,6 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { toEnglishDigits } from "@/i18n/numbers";
+import DateObject from "react-date-object";
+import persian from "react-date-object/calendars/persian";
+import gregorian from "react-date-object/calendars/gregorian";
 
 export interface CalendarReservation {
   id: number;
@@ -22,7 +27,7 @@ export interface CalendarMaintenancePeriod {
 
 interface CalendarDay {
   date: string;
-  day: number;
+  day: string;
   isCurrentMonth: boolean;
 }
 
@@ -45,6 +50,108 @@ interface Props {
 const BLOCKING_STATUSES = ["PENDING", "CONFIRMED", "CHECKED_IN"];
 const ACTIVE_MAINTENANCE_STATUSES = ["PLANNED", "IN_PROGRESS"];
 
+const translations = {
+  fa: {
+    room: "اتاق",
+    calendarTitle: "تقویم وضعیت اتاق",
+    calendarDescription: "مشاهده رزروها، دوره‌های تعمیرات و تاریخ‌های آزاد",
+    refresh: "به‌روزرسانی",
+    loading: "در حال بارگذاری تقویم اتاق...",
+    loadError: "بارگذاری تقویم اتاق با مشکل مواجه شد.",
+    tryAgain: "تلاش مجدد",
+    previousMonth: "ماه قبل",
+    nextMonth: "ماه بعد",
+    today: "رفتن به امروز",
+    selectCheckIn: "تاریخ ورود را انتخاب کنید",
+    selectCheckOut: "تاریخ خروج را انتخاب کنید",
+    booked: "رزرو شده",
+    maintenance: "تعمیرات",
+    selectedStay: "بازه اقامت",
+    checkInOut: "ورود / خروج",
+    dateBooked: "این تاریخ رزرو شده است",
+    dateMaintenance: "این تاریخ به دلیل تعمیرات مسدود است",
+    close: "بستن",
+    available: "آزاد",
+    reserved: "رزرو",
+    reservationAndMaintenance: "رزرو و تعمیرات",
+    availableOnDate: "این اتاق در این تاریخ آزاد است.",
+    reservedFor: "رزرو برای",
+    maintenanceTitle: "تعمیرات",
+    checkOutExcluded: "روز خروج در بازه رزرو محاسبه نمی‌شود",
+    reservationNumber: "شماره رزرو",
+    status: "وضعیت",
+    weekdays: ["ش", "ی", "د", "س", "چ", "پ", "ج"],
+    months: [
+      "فروردین",
+      "اردیبهشت",
+      "خرداد",
+      "تیر",
+      "مرداد",
+      "شهریور",
+      "مهر",
+      "آبان",
+      "آذر",
+      "دی",
+      "بهمن",
+      "اسفند",
+    ],
+    statuses: {
+      PLANNED: "برنامه‌ریزی‌شده",
+      IN_PROGRESS: "در حال انجام",
+      COMPLETED: "تکمیل‌شده",
+      CANCELLED: "لغوشده",
+      PENDING: "در انتظار",
+      CONFIRMED: "تأییدشده",
+      CHECKED_IN: "پذیرش‌شده",
+      CHECKED_OUT: "خروج‌شده",
+    } as Record<string, string>,
+    maintenanceTypes: {
+      REPAIR: "تعمیر",
+      CLEANING: "نظافت",
+      INSPECTION: "بازرسی",
+      RENOVATION: "بازسازی",
+      ELECTRICAL: "تأسیسات برقی",
+      PLUMBING: "لوله‌کشی",
+      OTHER: "سایر",
+    } as Record<string, string>,
+  },
+  en: {
+    room: "Room",
+    calendarTitle: "Room Availability Calendar",
+    calendarDescription:
+      "View reservations, maintenance periods and available dates.",
+    refresh: "Refresh",
+    loading: "Loading room calendar...",
+    loadError: "Unable to load room availability calendar.",
+    tryAgain: "Try Again",
+    previousMonth: "Previous month",
+    nextMonth: "Next month",
+    today: "Go to today",
+    selectCheckIn: "Select check-in date",
+    selectCheckOut: "Select check-out date",
+    booked: "Booked",
+    maintenance: "Maintenance",
+    selectedStay: "Selected stay",
+    checkInOut: "Check-in / Check-out",
+    dateBooked: "This date is booked",
+    dateMaintenance: "This date is blocked for maintenance",
+    close: "Close",
+    available: "Available",
+    reserved: "Reserved",
+    reservationAndMaintenance: "Reservation + Maintenance",
+    availableOnDate: "This room is available on this date.",
+    reservedFor: "Reserved",
+    maintenanceTitle: "Maintenance",
+    checkOutExcluded: "check-out date excluded",
+    reservationNumber: "Reservation",
+    status: "Status",
+    weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    months: [],
+    statuses: {} as Record<string, string>,
+    maintenanceTypes: {} as Record<string, string>,
+  },
+};
+
 function toDateString(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -52,19 +159,75 @@ function toDateString(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function formatDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
+function getDateParts(date: Date, isPersian: boolean) {
+  const formatter = new Intl.DateTimeFormat(
+    isPersian ? "fa-IR-u-ca-persian" : "en-US",
+    {
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    },
+  );
 
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+  const parts = formatter.formatToParts(date);
+
+  return {
+    year: Number(
+      toEnglishDigits(parts.find((part) => part.type === "year")?.value ?? ""),
+    ),
+    month: Number(
+      toEnglishDigits(parts.find((part) => part.type === "month")?.value ?? ""),
+    ),
+    day: Number(
+      toEnglishDigits(parts.find((part) => part.type === "day")?.value ?? ""),
+    ),
+  };
+}
+
+function formatDate(value: string, isPersian: boolean) {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day, 12);
+
+  return new Intl.DateTimeFormat(isPersian ? "fa-IR-u-ca-persian" : "en-GB", {
     year: "numeric",
     month: "short",
     day: "numeric",
-  });
+  }).format(date);
 }
 
-function getCalendarDays(year: number, month: number): CalendarDay[] {
-  const firstDay = new Date(year, month, 1);
-  const gridStart = new Date(year, month, 1 - firstDay.getDay());
+function getCalendarDays(
+  displayedMonth: Date,
+  isPersian: boolean,
+): CalendarDay[] {
+  let firstDay: Date;
+
+  if (isPersian) {
+    const firstPersianDay = new DateObject({
+      date: displayedMonth,
+      calendar: gregorian,
+    })
+      .convert(persian)
+      .toFirstOfMonth();
+
+    firstDay = firstPersianDay.toDate();
+  } else {
+    firstDay = new Date(
+      displayedMonth.getFullYear(),
+      displayedMonth.getMonth(),
+      1,
+    );
+  }
+
+  // تقویم فارسی از شنبه و تقویم میلادی از یکشنبه شروع می‌شود.
+  const offset = isPersian ? (firstDay.getDay() + 1) % 7 : firstDay.getDay();
+
+  const gridStart = new Date(
+    firstDay.getFullYear(),
+    firstDay.getMonth(),
+    firstDay.getDate() - offset,
+  );
+
+  const targetParts = getDateParts(displayedMonth, isPersian);
 
   return Array.from({ length: 42 }, (_, index) => {
     const date = new Date(
@@ -73,12 +236,25 @@ function getCalendarDays(year: number, month: number): CalendarDay[] {
       gridStart.getDate() + index,
     );
 
+    const parts = getDateParts(date, isPersian);
+
     return {
       date: toDateString(date),
-      day: date.getDate(),
-      isCurrentMonth: date.getMonth() === month,
+      day: new Intl.NumberFormat(isPersian ? "fa-IR" : "en-US").format(
+        parts.day,
+      ),
+      isCurrentMonth:
+        parts.year === targetParts.year && parts.month === targetParts.month,
     };
   });
+}
+
+function getLocalizedStatus(
+  value: string,
+  translationsMap: Record<string, string>,
+) {
+  const normalized = value.toUpperCase();
+  return translationsMap[normalized] ?? normalized.replaceAll("_", " ");
 }
 
 export default function RoomAvailabilityCalendar({
@@ -96,6 +272,10 @@ export default function RoomAvailabilityCalendar({
   displayedMonth: controlledMonth,
   onMonthChange,
 }: Props) {
+  const { language, direction } = useLanguage();
+  const isPersian = language === "fa";
+  const t = translations[language];
+
   const today = toDateString(new Date());
   const isSelectMode = mode === "select";
 
@@ -161,14 +341,12 @@ export default function RoomAvailabilityCalendar({
       );
     } catch (err) {
       setError(
-        err instanceof Error && err.message.trim()
-          ? err.message
-          : "Unable to load room availability calendar.",
+        err instanceof Error && err.message.trim() ? err.message : t.loadError,
       );
     } finally {
       setLoading(false);
     }
-  }, [roomId, isSelectMode]);
+  }, [roomId, isSelectMode, t.loadError]);
 
   useEffect(() => {
     if (!isSelectMode) {
@@ -176,12 +354,9 @@ export default function RoomAvailabilityCalendar({
     }
   }, [loadCalendar, isSelectMode]);
 
-  const year = displayedMonth.getFullYear();
-  const month = displayedMonth.getMonth();
-
   const calendarDays = useMemo(
-    () => getCalendarDays(year, month),
-    [year, month],
+    () => getCalendarDays(displayedMonth, isPersian),
+    [displayedMonth, isPersian],
   );
 
   const selectedReservations = reservations.filter(
@@ -194,7 +369,26 @@ export default function RoomAvailabilityCalendar({
   );
 
   function changeMonth(amount: number) {
-    const next = new Date(year, month + amount, 1);
+    let next: Date;
+
+    if (isPersian) {
+      const nextPersianMonth = new DateObject({
+        date: displayedMonth,
+        calendar: gregorian,
+      })
+        .convert(persian)
+        .add(amount, "month")
+        .toFirstOfMonth()
+        .convert(gregorian);
+
+      next = nextPersianMonth.toDate();
+    } else {
+      next = new Date(
+        displayedMonth.getFullYear(),
+        displayedMonth.getMonth() + amount,
+        1,
+      );
+    }
 
     if (onMonthChange) {
       onMonthChange(next);
@@ -237,13 +431,21 @@ export default function RoomAvailabilityCalendar({
     };
   }
 
-  const monthTitle = displayedMonth.toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
+  const monthTitle = isPersian
+    ? (() => {
+        const parts = getDateParts(displayedMonth, true);
+        return `${t.months[parts.month - 1]} ${new Intl.NumberFormat("fa-IR", {
+          useGrouping: false,
+        }).format(parts.year)}`;
+      })()
+    : displayedMonth.toLocaleDateString("en-US", {
+        month: "long",
+        year: "numeric",
+      });
 
   return (
     <section
+      dir={direction}
       className={
         isSelectMode
           ? "w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-lg"
@@ -252,15 +454,17 @@ export default function RoomAvailabilityCalendar({
     >
       {!isSelectMode && (
         <div className="border-b border-slate-100 px-3 py-3">
-          <p className="text-xs text-slate-500">Room {roomNumber}</p>
+          <p className="text-xs text-slate-500">
+            {t.room} {roomNumber}
+          </p>
 
           <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-base font-semibold text-slate-800">
-                Room Availability Calendar
+                {t.calendarTitle}
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                View reservations, maintenance periods and available dates.
+                {t.calendarDescription}
               </p>
             </div>
 
@@ -270,7 +474,7 @@ export default function RoomAvailabilityCalendar({
               disabled={loading}
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
             >
-              Refresh
+              {t.refresh}
             </button>
           </div>
         </div>
@@ -280,9 +484,7 @@ export default function RoomAvailabilityCalendar({
         {loading && (
           <div className="flex flex-col items-center justify-center py-12">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-700" />
-            <p className="mt-3 text-sm text-slate-500">
-              Loading room calendar...
-            </p>
+            <p className="mt-3 text-sm text-slate-500">{t.loading}</p>
           </div>
         )}
 
@@ -295,21 +497,25 @@ export default function RoomAvailabilityCalendar({
               onClick={() => void loadCalendar()}
               className="mt-3 rounded-lg bg-white px-4 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50"
             >
-              Try Again
+              {t.tryAgain}
             </button>
           </div>
         )}
 
         {!loading && !error && (
           <>
-            <div className="mb-3 flex items-center justify-between gap-2">
+            <div
+              className={`mb-3 flex items-center justify-between gap-2 ${
+                isPersian ? "flex-row-reverse" : ""
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => changeMonth(-1)}
-                aria-label="Previous month"
+                aria-label={t.previousMonth}
                 className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-600 transition hover:bg-slate-50"
               >
-                ‹
+                {isPersian ? "›" : "‹"}
               </button>
 
               <div className="text-center">
@@ -323,15 +529,15 @@ export default function RoomAvailabilityCalendar({
                     onClick={goToToday}
                     className="mt-1 text-xs font-medium text-blue-600 hover:text-blue-700"
                   >
-                    Go to today
+                    {t.today}
                   </button>
                 )}
 
                 {isSelectMode && (
                   <p className="mt-1 text-xs text-slate-500">
                     {selecting === "CHECK_IN"
-                      ? "Select check-in date"
-                      : "Select check-out date"}
+                      ? t.selectCheckIn
+                      : t.selectCheckOut}
                   </p>
                 )}
               </div>
@@ -339,10 +545,10 @@ export default function RoomAvailabilityCalendar({
               <button
                 type="button"
                 onClick={() => changeMonth(1)}
-                aria-label="Next month"
+                aria-label={t.nextMonth}
                 className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-600 transition hover:bg-slate-50"
               >
-                ›
+                {isPersian ? "‹" : "›"}
               </button>
             </div>
 
@@ -350,19 +556,19 @@ export default function RoomAvailabilityCalendar({
               <div className="mb-3 flex flex-wrap justify-center gap-3 text-xs">
                 <span className="flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded bg-rose-100" />
-                  Booked
+                  {t.booked}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded bg-orange-100" />
-                  Maintenance
+                  {t.maintenance}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded bg-slate-100" />
-                  Selected stay
+                  {t.selectedStay}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded bg-slate-900" />
-                  Check-in / Check-out
+                  {t.checkInOut}
                 </span>
               </div>
             )}
@@ -372,7 +578,7 @@ export default function RoomAvailabilityCalendar({
                 isSelectMode ? "gap-1 sm:gap-2" : "gap-1"
               }`}
             >
-              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+              {t.weekdays.map((day) => (
                 <div
                   key={day}
                   className={`text-center text-xs font-semibold text-slate-400 ${
@@ -431,9 +637,9 @@ export default function RoomAvailabilityCalendar({
                       onClick={() => onSelectDate?.(day.date)}
                       title={
                         events.isOccupied
-                          ? "This date is booked"
+                          ? t.dateBooked
                           : events.isMaintenance
-                            ? "This date is blocked for maintenance"
+                            ? t.dateMaintenance
                             : undefined
                       }
                       className={`h-9 rounded-lg text-sm transition ${style} ${
@@ -467,12 +673,16 @@ export default function RoomAvailabilityCalendar({
                     type="button"
                     onClick={() => setSelectedDate(day.date)}
                     title={[
-                      formatDate(day.date),
+                      formatDate(day.date, isPersian),
                       ...events.reservations.map(
-                        (item) => `Reserved: ${item.guest_name}`,
+                        (item) => `${t.reservedFor}: ${item.guest_name}`,
                       ),
                       ...events.maintenance.map(
-                        (item) => `Maintenance: ${item.maintenance_type}`,
+                        (item) =>
+                          `${t.maintenanceTitle}: ${getLocalizedStatus(
+                            item.maintenance_type,
+                            t.maintenanceTypes,
+                          )}`,
                       ),
                     ].join(" | ")}
                     className={`relative flex min-h-9 flex-col items-center justify-center rounded-lg border p-0.5 text-xs transition sm:min-h-11 sm:p-1 ${statusStyle} ${
@@ -509,7 +719,7 @@ export default function RoomAvailabilityCalendar({
                   onClick={onClose}
                   className="text-sm font-medium text-slate-500 hover:text-slate-800"
                 >
-                  Close
+                  {t.close}
                 </button>
               </div>
             ) : (
@@ -517,31 +727,31 @@ export default function RoomAvailabilityCalendar({
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 border-t border-slate-100 pt-3">
                   <div className="flex items-center gap-2 text-xs text-slate-600">
                     <span className="h-3 w-3 rounded bg-green-100 ring-1 ring-green-200" />
-                    Available
+                    {t.available}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-600">
                     <span className="h-3 w-3 rounded bg-red-100 ring-1 ring-red-200" />
-                    Reserved
+                    {t.reserved}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-600">
                     <span className="h-3 w-3 rounded bg-orange-100 ring-1 ring-orange-200" />
-                    Maintenance
+                    {t.maintenance}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-600">
                     <span className="h-3 w-3 rounded bg-purple-100 ring-1 ring-purple-200" />
-                    Reservation + Maintenance
+                    {t.reservationAndMaintenance}
                   </div>
                 </div>
 
                 <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <h4 className="text-sm font-semibold text-slate-800">
-                    {formatDate(selectedDate)}
+                    {formatDate(selectedDate, isPersian)}
                   </h4>
 
                   {selectedReservations.length === 0 &&
                     selectedMaintenance.length === 0 && (
                       <p className="mt-2 text-xs text-green-700">
-                        This room is available on this date.
+                        {t.availableOnDate}
                       </p>
                     )}
 
@@ -551,14 +761,18 @@ export default function RoomAvailabilityCalendar({
                       className="mt-2 rounded-lg border border-red-100 bg-white p-2"
                     >
                       <p className="text-xs font-medium text-red-700">
-                        Reserved · {item.guest_name}
+                        {t.reservedFor} · {item.guest_name}
                       </p>
                       <p className="mt-1 text-xs text-slate-500">
-                        {formatDate(item.check_in)} –{" "}
-                        {formatDate(item.check_out)} (check-out date excluded)
+                        {formatDate(item.check_in, isPersian)} –{" "}
+                        {formatDate(item.check_out, isPersian)} (
+                        {t.checkOutExcluded})
                       </p>
                       <p className="mt-1 text-xs text-slate-500">
-                        Reservation #{item.id}
+                        {t.reservationNumber} #
+                        {new Intl.NumberFormat(
+                          isPersian ? "fa-IR" : "en-US",
+                        ).format(item.id)}
                       </p>
                     </div>
                   ))}
@@ -569,15 +783,19 @@ export default function RoomAvailabilityCalendar({
                       className="mt-2 rounded-lg border border-orange-100 bg-white p-2"
                     >
                       <p className="text-xs font-medium text-orange-700">
-                        Maintenance ·{" "}
-                        {item.maintenance_type.replaceAll("_", " ")}
+                        {t.maintenanceTitle} ·{" "}
+                        {getLocalizedStatus(
+                          item.maintenance_type,
+                          t.maintenanceTypes,
+                        )}
                       </p>
                       <p className="mt-1 text-xs text-slate-500">
-                        {formatDate(item.start_date)} –{" "}
-                        {formatDate(item.expected_end_date)}
+                        {formatDate(item.start_date, isPersian)} –{" "}
+                        {formatDate(item.expected_end_date, isPersian)}
                       </p>
                       <p className="mt-1 text-xs text-slate-500">
-                        Status: {item.status.replaceAll("_", " ")}
+                        {t.status}:{" "}
+                        {getLocalizedStatus(item.status, t.statuses)}
                       </p>
                     </div>
                   ))}
