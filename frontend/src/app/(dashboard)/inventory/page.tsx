@@ -10,6 +10,10 @@ import {
 import { apiFetch } from "@/lib/api";
 import { jwtDecode } from "jwt-decode";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
+import { formatDate as formatLocalizedDate } from "@/i18n/date";
+import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
 
 // ==================== Types ====================
 
@@ -110,6 +114,12 @@ const inputClass =
 
 export default function InventoryPage() {
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+  const isFa = language === "fa";
+  const t = useCallback(
+    (english: string, persian: string) => (isFa ? persian : english),
+    [isFa],
+  );
 
   // ==================== Data ====================
 
@@ -268,11 +278,17 @@ export default function InventoryPage() {
 
       setInventoryItems(Array.isArray(data) ? data : (data?.results ?? []));
     } catch (error) {
-      showError(error, "Could not load inventory items.");
+      showError(
+        error,
+        t(
+          "Could not load inventory items.",
+          "بارگذاری اقلام انبار ناموفق بود.",
+        ),
+      );
     } finally {
       setLoading(false);
     }
-  }, [showError]);
+  }, [showError, t]);
 
   const loadFoods = useCallback(async () => {
     try {
@@ -282,11 +298,14 @@ export default function InventoryPage() {
 
       setFoods(Array.isArray(data) ? data : (data?.results ?? []));
     } catch (error) {
-      showError(error, "Could not load foods.");
+      showError(
+        error,
+        t("Could not load foods.", "بارگذاری فهرست مواد غذایی ناموفق بود."),
+      );
     } finally {
       setFoodsLoading(false);
     }
-  }, [showError]);
+  }, [showError, t]);
 
   const loadFoodItems = useCallback(async () => {
     try {
@@ -294,9 +313,12 @@ export default function InventoryPage() {
 
       setFoodItems(Array.isArray(data) ? data : (data?.results ?? []));
     } catch (error) {
-      showError(error, "Could not load food items.");
+      showError(
+        error,
+        t("Could not load food items.", "بارگذاری اقلام غذایی ناموفق بود."),
+      );
     }
-  }, [showError]);
+  }, [showError, t]);
 
   const loadFoodStocks = useCallback(async () => {
     try {
@@ -304,9 +326,15 @@ export default function InventoryPage() {
 
       setFoodStocks(Array.isArray(data) ? data : (data?.results ?? []));
     } catch (error) {
-      showError(error, "Could not load food stock.");
+      showError(
+        error,
+        t(
+          "Could not load food stock.",
+          "بارگذاری موجودی مواد غذایی ناموفق بود.",
+        ),
+      );
     }
-  }, [showError]);
+  }, [showError, t]);
 
   useEffect(() => {
     void loadInventory();
@@ -343,11 +371,17 @@ export default function InventoryPage() {
         ),
       );
     } catch (error) {
-      showError(error, "Could not load inventory tasks.");
+      showError(
+        error,
+        t(
+          "Could not load inventory tasks.",
+          "بارگذاری وظایف انبار ناموفق بود.",
+        ),
+      );
     } finally {
       setTasksLoading(false);
     }
-  }, [userRole, showError]);
+  }, [userRole, showError, t]);
 
   const filteredGeneralTasks = generalTasks.filter((task) => {
     const matchesTab =
@@ -385,7 +419,10 @@ export default function InventoryPage() {
 
       await loadTasks();
     } catch (error) {
-      showError(error, "Could not start the task.");
+      showError(
+        error,
+        t("Could not start the task.", "شروع وظیفه ناموفق بود."),
+      );
     }
   };
 
@@ -397,7 +434,10 @@ export default function InventoryPage() {
 
       await loadTasks();
     } catch (error) {
-      showError(error, "Could not complete the task.");
+      showError(
+        error,
+        t("Could not complete the task.", "تکمیل وظیفه ناموفق بود."),
+      );
     }
   };
 
@@ -405,14 +445,18 @@ export default function InventoryPage() {
 
   const parseNonNegativeNumber = (value: string, fieldName: string) => {
     if (value.trim() === "") {
-      throw new ValidationError(`${fieldName} is required.`);
+      throw new ValidationError(
+        isFa ? `${fieldName} الزامی است.` : `${fieldName} is required.`,
+      );
     }
 
     const number = Number(value);
 
     if (!Number.isFinite(number) || number < 0) {
       throw new ValidationError(
-        `${fieldName} must be a valid non-negative number.`,
+        isFa
+          ? `${fieldName} باید یک عدد معتبر و غیرمنفی باشد.`
+          : `${fieldName} must be a valid non-negative number.`,
       );
     }
 
@@ -421,13 +465,19 @@ export default function InventoryPage() {
 
   const parsePositiveNumber = (value: string, fieldName: string) => {
     if (value.trim() === "") {
-      throw new ValidationError(`${fieldName} is required.`);
+      throw new ValidationError(
+        isFa ? `${fieldName} الزامی است.` : `${fieldName} is required.`,
+      );
     }
 
     const number = Number(value);
 
     if (!Number.isFinite(number) || number <= 0) {
-      throw new ValidationError(`${fieldName} must be greater than zero.`);
+      throw new ValidationError(
+        isFa
+          ? `${fieldName} باید بیشتر از صفر باشد.`
+          : `${fieldName} must be greater than zero.`,
+      );
     }
 
     return number;
@@ -435,7 +485,9 @@ export default function InventoryPage() {
 
   const validateRequiredText = (value: string, fieldName: string) => {
     if (!value.trim()) {
-      throw new ValidationError(`${fieldName} is required.`);
+      throw new ValidationError(
+        isFa ? `${fieldName} الزامی است.` : `${fieldName} is required.`,
+      );
     }
 
     return value.trim();
@@ -456,11 +508,11 @@ export default function InventoryPage() {
   const getStockStatusLabel = (status: StockStatus) => {
     switch (status) {
       case "IN_STOCK":
-        return "In Stock";
+        return t("In Stock", "موجود");
       case "LOW_STOCK":
-        return "Low Stock";
+        return t("Low Stock", "موجودی کم");
       case "OUT_OF_STOCK":
-        return "Out of Stock";
+        return t("Out of Stock", "ناموجود");
     }
   };
 
@@ -472,6 +524,21 @@ export default function InventoryPage() {
         return "bg-yellow-100 text-yellow-700";
       case "OUT_OF_STOCK":
         return "bg-red-100 text-red-700";
+    }
+  };
+
+  const getUnitLabel = (unit: string) => {
+    switch (unit) {
+      case "PIECE":
+        return t("Piece", "عدد");
+      case "KG":
+        return t("Kilogram", "کیلوگرم");
+      case "LITER":
+        return t("Liter", "لیتر");
+      case "BOX":
+        return t("Box", "بسته");
+      default:
+        return unit;
     }
   };
 
@@ -505,11 +572,11 @@ export default function InventoryPage() {
   const getExpiryStatusLabel = (status: ExpiryStatus) => {
     switch (status) {
       case "VALID":
-        return "Valid";
+        return t("Valid", "معتبر");
       case "EXPIRING_SOON":
-        return "Expiring Soon";
+        return t("Expiring Soon", "در آستانه انقضا");
       case "EXPIRED":
-        return "Expired";
+        return t("Expired", "منقضی‌شده");
     }
   };
   const getExpiryStatusClass = (status: ExpiryStatus) => {
@@ -541,7 +608,10 @@ export default function InventoryPage() {
       const decoded = jwtDecode<{ role?: string }>(token);
       setUserRole(decoded.role ?? "");
     } catch (error) {
-      console.error("Could not decode the access token:", error);
+      console.error(
+        t("Could not decode the access token:", "رمز دسترسی قابل پردازش نبود:"),
+        error,
+      );
       setUserRole("");
     }
   }, []);
@@ -761,25 +831,28 @@ export default function InventoryPage() {
     const wasEditing = Boolean(editingInventoryItem);
 
     try {
-      const name = validateRequiredText(inventoryForm.name, "Name");
+      const name = validateRequiredText(inventoryForm.name, t("Name", "نام"));
 
-      const category = validateRequiredText(inventoryForm.category, "Category");
+      const category = validateRequiredText(
+        inventoryForm.category,
+        t("Category", "دسته‌بندی"),
+      );
 
-      const unit = validateRequiredText(inventoryForm.unit, "Unit");
+      const unit = validateRequiredText(inventoryForm.unit, t("Unit", "واحد"));
 
       const quantity = parseNonNegativeNumber(
         inventoryForm.quantity,
-        "Quantity",
+        t("Quantity", "مقدار"),
       );
 
       const minimum_quantity = parseNonNegativeNumber(
         inventoryForm.minimum_quantity,
-        "Minimum quantity",
+        t("Minimum quantity", "حداقل موجودی"),
       );
 
       const unit_price = parseNonNegativeNumber(
         inventoryForm.unit_price,
-        "Unit price",
+        t("Unit price", "قیمت واحد"),
       );
 
       const payload = {
@@ -812,11 +885,20 @@ export default function InventoryPage() {
       await loadInventory();
       setSuccessMessage(
         wasEditing
-          ? "Inventory item updated successfully."
-          : "Inventory item added successfully.",
+          ? t(
+              "Inventory item updated successfully.",
+              "قلم انبار با موفقیت به‌روزرسانی شد.",
+            )
+          : t(
+              "Inventory item added successfully.",
+              "قلم انبار با موفقیت اضافه شد.",
+            ),
       );
     } catch (error) {
-      handleFormError(error, "Could not save the inventory item.");
+      handleFormError(
+        error,
+        t("Could not save the inventory item.", "ذخیره قلم انبار ناموفق بود."),
+      );
     } finally {
       setSaving(false);
     }
@@ -835,9 +917,17 @@ export default function InventoryPage() {
 
       setInventoryItemToDelete(null);
       await loadInventory();
-      setSuccessMessage("Inventory item deleted successfully.");
+      setSuccessMessage(
+        t(
+          "Inventory item deleted successfully.",
+          "قلم انبار با موفقیت حذف شد.",
+        ),
+      );
     } catch (error) {
-      showError(error, "Could not delete the inventory item.");
+      showError(
+        error,
+        t("Could not delete the inventory item.", "حذف قلم انبار ناموفق بود."),
+      );
     }
   };
 
@@ -877,19 +967,30 @@ export default function InventoryPage() {
 
     if (!stockMovementItem) return;
     if (!stockMovementQuantity.trim()) {
-      setErrorMessage("Please enter a quantity greater than zero.");
+      setErrorMessage(
+        t(
+          "Please enter a quantity greater than zero.",
+          "لطفاً مقداری بیشتر از صفر وارد کنید.",
+        ),
+      );
       return;
     }
 
     try {
-      const quantity = parsePositiveNumber(stockMovementQuantity, "Quantity");
+      const quantity = parsePositiveNumber(
+        stockMovementQuantity,
+        t("Quantity", "مقدار"),
+      );
 
       if (
         stockMovementType === "OUT" &&
         quantity > Number(stockMovementItem.quantity)
       ) {
         throw new ValidationError(
-          "Stock Out quantity cannot be greater than available stock.",
+          t(
+            "Stock Out quantity cannot be greater than available stock.",
+            "مقدار خروج نمی‌تواند از موجودی قابل دسترس بیشتر باشد.",
+          ),
         );
       }
 
@@ -914,11 +1015,23 @@ export default function InventoryPage() {
       await loadInventory();
       setSuccessMessage(
         stockMovementType === "IN"
-          ? "Stock In completed successfully."
-          : "Stock Out completed successfully.",
+          ? t(
+              "Stock In completed successfully.",
+              "ورود موجودی با موفقیت ثبت شد.",
+            )
+          : t(
+              "Stock Out completed successfully.",
+              "خروج موجودی با موفقیت ثبت شد.",
+            ),
       );
     } catch (error) {
-      handleFormError(error, "Could not record the stock movement.");
+      handleFormError(
+        error,
+        t(
+          "Could not record the stock movement.",
+          "ثبت گردش موجودی ناموفق بود.",
+        ),
+      );
     } finally {
       setSaving(false);
     }
@@ -974,22 +1087,36 @@ export default function InventoryPage() {
 
     try {
       if (!foodForm.item.trim()) {
-        throw new ValidationError("Please select a food item.");
+        throw new ValidationError(
+          t("Please select a food item.", "لطفاً یک قلم غذایی انتخاب کنید."),
+        );
       }
 
       if (!isEditing && !foodForm.quantity.trim()) {
-        throw new ValidationError("Please enter a quantity greater than zero.");
+        throw new ValidationError(
+          t(
+            "Please enter a quantity greater than zero.",
+            "لطفاً مقداری بیشتر از صفر وارد کنید.",
+          ),
+        );
       }
-      const item = parsePositiveNumber(foodForm.item, "Food item");
+      const item = parsePositiveNumber(
+        foodForm.item,
+        t("Food item", "قلم غذایی"),
+      );
 
       if (!foodForm.expiration_date.trim()) {
-        throw new ValidationError("Expiration date is required.");
+        throw new ValidationError(
+          t("Expiration date is required.", "تاریخ انقضا الزامی است."),
+        );
       }
 
       const expirationDate = new Date(`${foodForm.expiration_date}T00:00:00`);
 
       if (Number.isNaN(expirationDate.getTime())) {
-        throw new ValidationError("Expiration date must be valid.");
+        throw new ValidationError(
+          t("Expiration date must be valid.", "تاریخ انقضا معتبر نیست."),
+        );
       }
 
       const payload: {
@@ -1006,7 +1133,10 @@ export default function InventoryPage() {
       // مقدار اولیه فقط هنگام ایجاد Batch جدید ثبت می‌شود.
       // در ویرایش، Quantity فقط از طریق Stock In/Out تغییر می‌کند.
       if (!isEditing) {
-        payload.quantity = parsePositiveNumber(foodForm.quantity, "Quantity");
+        payload.quantity = parsePositiveNumber(
+          foodForm.quantity,
+          t("Quantity", "مقدار"),
+        );
       }
 
       setSaving(true);
@@ -1030,11 +1160,23 @@ export default function InventoryPage() {
 
       setSuccessMessage(
         isEditing
-          ? "Food stock updated successfully."
-          : "Food stock added successfully.",
+          ? t(
+              "Food stock updated successfully.",
+              "موجودی ماده غذایی با موفقیت به‌روزرسانی شد.",
+            )
+          : t(
+              "Food stock added successfully.",
+              "موجودی ماده غذایی با موفقیت ثبت شد.",
+            ),
       );
     } catch (error) {
-      handleFormError(error, "Could not save the food stock.");
+      handleFormError(
+        error,
+        t(
+          "Could not save the food stock.",
+          "ذخیره موجودی ماده غذایی ناموفق بود.",
+        ),
+      );
     } finally {
       setSaving(false);
     }
@@ -1054,9 +1196,20 @@ export default function InventoryPage() {
       setFoodStockToDelete(null);
 
       await Promise.all([loadFoodStocks(), loadFoodItems()]);
-      setSuccessMessage("Food stock deleted successfully.");
+      setSuccessMessage(
+        t(
+          "Food stock deleted successfully.",
+          "موجودی ماده غذایی با موفقیت حذف شد.",
+        ),
+      );
     } catch (error) {
-      showError(error, "Could not delete the food stock.");
+      showError(
+        error,
+        t(
+          "Could not delete the food stock.",
+          "حذف موجودی ماده غذایی ناموفق بود.",
+        ),
+      );
     }
   };
 
@@ -1098,19 +1251,30 @@ export default function InventoryPage() {
 
     if (!foodMovementItem) return;
     if (!foodMovementQuantity.trim()) {
-      setErrorMessage("Please enter a quantity greater than zero.");
+      setErrorMessage(
+        t(
+          "Please enter a quantity greater than zero.",
+          "لطفاً مقداری بیشتر از صفر وارد کنید.",
+        ),
+      );
       return;
     }
 
     try {
-      const quantity = parsePositiveNumber(foodMovementQuantity, "Quantity");
+      const quantity = parsePositiveNumber(
+        foodMovementQuantity,
+        t("Quantity", "مقدار"),
+      );
 
       if (
         foodMovementType === "OUT" &&
         quantity > Number(foodMovementItem.quantity)
       ) {
         throw new ValidationError(
-          "Stock Out quantity cannot be greater than available stock.",
+          t(
+            "Stock Out quantity cannot be greater than available stock.",
+            "مقدار خروج نمی‌تواند از موجودی قابل دسترس بیشتر باشد.",
+          ),
         );
       }
 
@@ -1135,11 +1299,23 @@ export default function InventoryPage() {
       await Promise.all([loadFoodStocks(), loadFoodItems()]);
       setSuccessMessage(
         foodMovementType === "IN"
-          ? "Food stock In completed successfully."
-          : "Food stock Out completed successfully.",
+          ? t(
+              "Food stock In completed successfully.",
+              "ورود موجودی ماده غذایی با موفقیت ثبت شد.",
+            )
+          : t(
+              "Food stock Out completed successfully.",
+              "خروج موجودی ماده غذایی با موفقیت ثبت شد.",
+            ),
       );
     } catch (error) {
-      handleFormError(error, "Could not record the food stock movement.");
+      handleFormError(
+        error,
+        t(
+          "Could not record the food stock movement.",
+          "ثبت گردش موجودی ماده غذایی ناموفق بود.",
+        ),
+      );
     } finally {
       setSaving(false);
     }
@@ -1156,7 +1332,7 @@ export default function InventoryPage() {
 
     const stock = foodStocks.find((item) => item.item === foodItemId);
 
-    return stock?.food_name ?? "Unknown food";
+    return stock?.food_name ?? t("Unknown food", "ماده غذایی نامشخص");
   };
 
   const getFoodItemUnit = (foodItemId: number) => {
@@ -1192,17 +1368,15 @@ export default function InventoryPage() {
       return date;
     }
 
-    return parsedDate.toLocaleDateString();
+    return formatLocalizedDate(date, language);
   };
 
   const formatCurrency = (amount: number | string) => {
     const value = Number(amount);
 
-    if (!Number.isFinite(value)) return "0";
+    if (!Number.isFinite(value)) return formatNumber(0, language);
 
-    return new Intl.NumberFormat("en-US", {
-      maximumFractionDigits: 2,
-    }).format(value);
+    return formatNumber(value, language, { maximumFractionDigits: 2 });
   };
 
   // ==================== Task helpers ====================
@@ -1210,13 +1384,13 @@ export default function InventoryPage() {
   const getTaskStatusLabel = (status: string) => {
     switch (status) {
       case "PENDING":
-        return "Pending";
+        return t("Pending", "در انتظار");
       case "IN_PROGRESS":
-        return "In Progress";
+        return t("In Progress", "در حال انجام");
       case "COMPLETED":
-        return "Completed";
+        return t("Completed", "تکمیل‌شده");
       case "CANCELLED":
-        return "Cancelled";
+        return t("Cancelled", "لغوشده");
       default:
         return status.replaceAll("_", " ");
     }
@@ -1234,6 +1408,21 @@ export default function InventoryPage() {
         return "bg-red-100 text-red-700";
       default:
         return "bg-slate-100 text-slate-700";
+    }
+  };
+
+  const getTaskPriorityLabel = (priority: string) => {
+    switch (priority) {
+      case "URGENT":
+        return t("Urgent", "فوری");
+      case "HIGH":
+        return t("High", "زیاد");
+      case "MEDIUM":
+        return t("Medium", "متوسط");
+      case "LOW":
+        return t("Low", "کم");
+      default:
+        return priority.replaceAll("_", " ");
     }
   };
 
@@ -1280,7 +1469,7 @@ export default function InventoryPage() {
           <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600" />
 
           <p className="mt-4 text-sm font-medium text-slate-600">
-            Loading inventory...
+            {t("Loading inventory...", "در حال بارگذاری انبار...")}
           </p>
         </div>
       </div>
@@ -1288,18 +1477,24 @@ export default function InventoryPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 p-4 sm:p-6 lg:p-8">
+    <div
+      dir={direction}
+      className="min-h-screen bg-slate-100 p-4 sm:p-6 lg:p-8"
+    >
       <div className="mx-auto max-w-7xl space-y-6">
         {/* ==================== Page Header ==================== */}
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-              Inventory Management
+              {t("Inventory Management", "مدیریت انبار")}
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
-              Manage supplies, food stock, and inventory tasks.
+              {t(
+                "Manage supplies, food stock, and inventory tasks.",
+                "مدیریت ملزومات، موجودی مواد غذایی و وظایف انبار.",
+              )}
             </p>
           </div>
 
@@ -1310,7 +1505,7 @@ export default function InventoryPage() {
                 onClick={openAddInventoryForm}
                 className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
               >
-                + Add Inventory Item
+                {t("+ Add Inventory Item", "+ افزودن قلم انبار")}
               </button>
             )}
 
@@ -1319,7 +1514,7 @@ export default function InventoryPage() {
               onClick={openAddFoodForm}
               className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
             >
-              + Add Food Stock
+              {t("+ Add Food Stock", "+ ثبت موجودی غذایی")}
             </button>
           </div>
         </div>
@@ -1338,53 +1533,60 @@ export default function InventoryPage() {
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-sm font-medium text-slate-500">
-              Inventory Items
+              {t("Inventory Items", "اقلام انبار")}
             </p>
 
             <p className="mt-3 text-3xl font-bold text-slate-900">
-              {totalInventoryItems}
+              {formatNumber(totalInventoryItems, language)}
             </p>
 
             <p className="mt-2 text-xs text-slate-400">
-              Registered supply items
+              {t("Registered supply items", "اقلام ملزومات ثبت‌شده")}
             </p>
           </div>
 
           <div className="rounded-2xl border border-yellow-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-medium text-yellow-700">Low Stock</p>
+            <p className="text-sm font-medium text-yellow-700">
+              {t("Low Stock", "موجودی کم")}
+            </p>
 
             <p className="mt-3 text-3xl font-bold text-yellow-700">
-              {lowStockItemsCount}
+              {formatNumber(lowStockItemsCount, language)}
             </p>
 
             <p className="mt-2 text-xs text-slate-400">
-              Items with quantity above zero and at or below minimum quantity
+              {t(
+                "Items with quantity above zero and at or below minimum quantity",
+                "اقلامی که موجودی آن‌ها بیشتر از صفر و برابر یا کمتر از حداقل موجودی است",
+              )}
             </p>
           </div>
 
           <div className="rounded-2xl border border-red-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-medium text-red-700">Out of Stock</p>
+            <p className="text-sm font-medium text-red-700">
+              {t("Out of Stock", "ناموجود")}
+            </p>
 
             <p className="mt-3 text-3xl font-bold text-red-700">
-              {outOfStockItemsCount}
+              {formatNumber(outOfStockItemsCount, language)}
             </p>
 
             <p className="mt-2 text-xs text-slate-400">
-              Items requiring replenishment
+              {t("Items requiring replenishment", "اقلام نیازمند تأمین مجدد")}
             </p>
           </div>
 
           <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm">
             <p className="text-sm font-medium text-emerald-700">
-              Food Stock Records
+              {t("Food Stock Records", "سوابق موجودی مواد غذایی")}
             </p>
 
             <p className="mt-3 text-3xl font-bold text-emerald-700">
-              {totalFoodStockRecords}
+              {formatNumber(totalFoodStockRecords, language)}
             </p>
 
             <p className="mt-2 text-xs text-slate-400">
-              Food batches registered
+              {t("Food batches registered", "بچ‌های مواد غذایی ثبت‌شده")}
             </p>
           </div>
         </section>
@@ -1394,30 +1596,37 @@ export default function InventoryPage() {
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-yellow-200 bg-yellow-50 p-4">
             <p className="text-sm font-medium text-yellow-800">
-              Low Food Stock
+              {t("Low Food Stock", "موجودی کم مواد غذایی")}
             </p>
 
             <p className="mt-2 text-2xl font-bold text-yellow-900">
-              {lowFoodStockCount}
+              {formatNumber(lowFoodStockCount, language)}
             </p>
           </div>
 
           <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
-            <p className="text-sm font-medium text-orange-800">Expiring Soon</p>
+            <p className="text-sm font-medium text-orange-800">
+              {t("Expiring Soon", "در آستانه انقضا")}
+            </p>
 
             <p className="mt-2 text-2xl font-bold text-orange-900">
-              {expiringFoodCount}
+              {formatNumber(expiringFoodCount, language)}
             </p>
             <p className="mt-1 text-xs text-orange-700">
-              Expiring within the next three days
+              {t(
+                "Expiring within the next three days",
+                "موادی که طی سه روز آینده منقضی می‌شوند",
+              )}
             </p>
           </div>
 
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
-            <p className="text-sm font-medium text-red-800">Expired Food</p>
+            <p className="text-sm font-medium text-red-800">
+              {t("Expired Food", "مواد غذایی منقضی‌شده")}
+            </p>
 
             <p className="mt-2 text-2xl font-bold text-red-900">
-              {expiredFoodCount}
+              {formatNumber(expiredFoodCount, language)}
             </p>
           </div>
         </section>
@@ -1430,11 +1639,14 @@ export default function InventoryPage() {
               {" "}
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  My Inventory Tasks
+                  {t("My Inventory Tasks", "وظایف انبار من")}
                 </h2>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Tasks assigned to the inventory team.
+                  {t(
+                    "Tasks assigned to the inventory team.",
+                    "وظایف محول‌شده به تیم انبار.",
+                  )}
                 </p>
               </div>
               <button
@@ -1443,7 +1655,9 @@ export default function InventoryPage() {
                 disabled={tasksLoading}
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {tasksLoading ? "Refreshing..." : "Refresh Tasks"}
+                {tasksLoading
+                  ? t("Refreshing...", "در حال تازه‌سازی...")
+                  : t("Refresh Tasks", "تازه‌سازی وظایف")}
               </button>
             </div>
 
@@ -1452,7 +1666,10 @@ export default function InventoryPage() {
               <div
                 className="flex gap-6"
                 role="tablist"
-                aria-label="Inventory task categories"
+                aria-label={t(
+                  "Inventory task categories",
+                  "دسته‌بندی وظایف انبار",
+                )}
               >
                 <button
                   type="button"
@@ -1465,7 +1682,7 @@ export default function InventoryPage() {
                       : "border-transparent text-slate-500 hover:text-slate-800"
                   }`}
                 >
-                  Active
+                  {t("Active", "فعال")}
                   <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
                     {
                       generalTasks.filter(
@@ -1488,7 +1705,7 @@ export default function InventoryPage() {
                       : "border-transparent text-slate-500 hover:text-slate-800"
                   }`}
                 >
-                  History
+                  {t("History", "سوابق")}
                   <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
                     {
                       generalTasks.filter(
@@ -1512,12 +1729,12 @@ export default function InventoryPage() {
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold text-slate-700">
-                    🔍 Search & Filter
+                    {t("🔍 Search & Filter", "🔍 جست‌وجو و فیلتر")}
                   </span>
 
                   {(taskSearch || taskStatusFilter || taskPriorityFilter) && (
                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                      Active
+                      {t("Active", "فعال")}
                     </span>
                   )}
                 </div>
@@ -1535,14 +1752,14 @@ export default function InventoryPage() {
                         htmlFor="inventory-task-search"
                         className="mb-1.5 block text-xs font-medium text-slate-600"
                       >
-                        Search
+                        {t("Search", "جست‌وجو")}
                       </label>
                       <input
                         id="inventory-task-search"
                         type="search"
                         value={taskSearch}
                         onChange={(event) => setTaskSearch(event.target.value)}
-                        placeholder="Search tasks..."
+                        placeholder={t("Search tasks...", "جست‌وجوی وظایف...")}
                         className={inputClass}
                       />
                     </div>
@@ -1552,7 +1769,7 @@ export default function InventoryPage() {
                         htmlFor="inventory-task-status"
                         className="mb-1.5 block text-xs font-medium text-slate-600"
                       >
-                        Status
+                        {t("Status", "وضعیت")}
                       </label>
                       <select
                         id="inventory-task-status"
@@ -1562,11 +1779,21 @@ export default function InventoryPage() {
                         }
                         className={inputClass}
                       >
-                        <option value="">All Statuses</option>
-                        <option value="PENDING">Pending</option>
-                        <option value="IN_PROGRESS">In Progress</option>
-                        <option value="COMPLETED">Completed</option>
-                        <option value="CANCELLED">Cancelled</option>
+                        <option value="">
+                          {t("All Statuses", "همه وضعیت‌ها")}
+                        </option>
+                        <option value="PENDING">
+                          {t("Pending", "در انتظار")}
+                        </option>
+                        <option value="IN_PROGRESS">
+                          {t("In Progress", "در حال انجام")}
+                        </option>
+                        <option value="COMPLETED">
+                          {t("Completed", "تکمیل‌شده")}
+                        </option>
+                        <option value="CANCELLED">
+                          {t("Cancelled", "لغوشده")}
+                        </option>
                       </select>
                     </div>
 
@@ -1575,7 +1802,7 @@ export default function InventoryPage() {
                         htmlFor="inventory-task-priority"
                         className="mb-1.5 block text-xs font-medium text-slate-600"
                       >
-                        Priority
+                        {t("Priority", "اولویت")}
                       </label>
                       <select
                         id="inventory-task-priority"
@@ -1585,11 +1812,13 @@ export default function InventoryPage() {
                         }
                         className={inputClass}
                       >
-                        <option value="">All Priorities</option>
-                        <option value="LOW">Low</option>
-                        <option value="MEDIUM">Medium</option>
-                        <option value="HIGH">High</option>
-                        <option value="URGENT">Urgent</option>
+                        <option value="">
+                          {t("All Priorities", "همه اولویت‌ها")}
+                        </option>
+                        <option value="LOW">{t("Low", "کم")}</option>
+                        <option value="MEDIUM">{t("Medium", "متوسط")}</option>
+                        <option value="HIGH">{t("High", "زیاد")}</option>
+                        <option value="URGENT">{t("Urgent", "فوری")}</option>
                       </select>
                     </div>
                   </div>
@@ -1605,7 +1834,7 @@ export default function InventoryPage() {
                         }}
                         className="inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium transition border border-slate-200 text-slate-600 hover:bg-slate-50"
                       >
-                        Clear Filters
+                        {t("Clear Filters", "پاک کردن فیلترها")}
                       </button>
                     </div>
                   )}
@@ -1615,16 +1844,22 @@ export default function InventoryPage() {
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               {tasksLoading && generalTasks.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-500">
-                  Loading tasks...
+                  {t("Loading tasks...", "در حال بارگذاری وظایف...")}
                 </div>
               ) : filteredGeneralTasks.length === 0 ? (
                 <div className="p-8 text-center">
                   <p className="font-medium text-slate-700">
-                    No inventory tasks found.
+                    {t(
+                      "No inventory tasks found.",
+                      "وظیفه‌ای برای انبار پیدا نشد.",
+                    )}
                   </p>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Assigned tasks will appear here.
+                    {t(
+                      "Assigned tasks will appear here.",
+                      "وظایف محول‌شده در اینجا نمایش داده می‌شوند.",
+                    )}
                   </p>
                 </div>
               ) : (
@@ -1632,16 +1867,24 @@ export default function InventoryPage() {
                   <table className="w-full min-w-[850px] text-left text-sm">
                     <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                       <tr>
-                        <th className="px-5 py-4 font-semibold">Task</th>
+                        <th className="px-5 py-4 font-semibold">
+                          {t("Task", "وظیفه")}
+                        </th>
 
-                        <th className="px-5 py-4 font-semibold">Priority</th>
+                        <th className="px-5 py-4 font-semibold">
+                          {t("Priority", "اولویت")}
+                        </th>
 
-                        <th className="px-5 py-4 font-semibold">Status</th>
+                        <th className="px-5 py-4 font-semibold">
+                          {t("Status", "وضعیت")}
+                        </th>
 
-                        <th className="px-5 py-4 font-semibold">Assigned To</th>
+                        <th className="px-5 py-4 font-semibold">
+                          {t("Assigned To", "مسئول")}
+                        </th>
 
                         <th className="px-5 py-4 text-right font-semibold">
-                          Actions
+                          {t("Actions", "عملیات")}
                         </th>
                       </tr>
                     </thead>
@@ -1649,7 +1892,7 @@ export default function InventoryPage() {
                     <tbody className="divide-y divide-slate-100">
                       {filteredGeneralTasks.map((task) => (
                         <tr
-                          key={task.id}
+                          key={formatNumber(task.id, language)}
                           className="transition hover:bg-slate-50"
                         >
                           <td className="px-5 py-4">
@@ -1665,7 +1908,7 @@ export default function InventoryPage() {
 
                             {task.room_number && (
                               <p className="mt-1 text-xs text-slate-400">
-                                Room: {task.room_number}
+                                {t("Room", "اتاق")}: {task.room_number}
                               </p>
                             )}
                           </td>
@@ -1675,7 +1918,7 @@ export default function InventoryPage() {
                                 task.priority,
                               )}`}
                             >
-                              {task.priority.replaceAll("_", " ")}
+                              {getTaskPriorityLabel(task.priority)}
                             </span>
                           </td>
 
@@ -1690,7 +1933,8 @@ export default function InventoryPage() {
                           </td>
 
                           <td className="px-5 py-4 text-slate-600">
-                            {task.assigned_to_name || "Unassigned"}
+                            {task.assigned_to_name ||
+                              t("Unassigned", "تخصیص‌نیافته")}
                           </td>
 
                           <td className="px-5 py-4">
@@ -1701,7 +1945,7 @@ export default function InventoryPage() {
                                   onClick={() => void handleStartTask(task.id)}
                                   className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                                 >
-                                  Start
+                                  {t("Start", "شروع")}
                                 </button>
                               )}
 
@@ -1713,7 +1957,7 @@ export default function InventoryPage() {
                                   }
                                   className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
                                 >
-                                  Complete
+                                  {t("Complete", "تکمیل")}
                                 </button>
                               )}
                             </div>
@@ -1735,11 +1979,14 @@ export default function InventoryPage() {
           <div className="flex flex-col gap-4 border-b border-slate-200 p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                General Inventory
+                {t("General Inventory", "موجودی عمومی")}
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
-                Track supplies, equipment, and consumable items.
+                {t(
+                  "Track supplies, equipment, and consumable items.",
+                  "ملزومات، تجهیزات و اقلام مصرفی را پیگیری کنید.",
+                )}
               </p>
             </div>
 
@@ -1749,7 +1996,7 @@ export default function InventoryPage() {
                 onClick={() => void loadInventory()}
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
               >
-                Refresh
+                {t("Refresh", "تازه‌سازی")}
               </button>
             </div>
           </div>
@@ -1758,7 +2005,7 @@ export default function InventoryPage() {
             <div
               className="flex gap-6"
               role="tablist"
-              aria-label="Inventory status"
+              aria-label={t("Inventory status", "وضعیت موجودی انبار")}
             >
               <button
                 type="button"
@@ -1773,7 +2020,7 @@ export default function InventoryPage() {
                     : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
               >
-                Active
+                {t("Active", "فعال")}
                 <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
                   {
                     inventoryItems.filter((item) => Number(item.quantity) > 0)
@@ -1795,7 +2042,7 @@ export default function InventoryPage() {
                     : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
               >
-                History
+                {t("History", "سوابق")}
                 <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
                   {
                     inventoryItems.filter((item) => Number(item.quantity) <= 0)
@@ -1816,12 +2063,12 @@ export default function InventoryPage() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-slate-700">
-                  🔍 Search & Filter
+                  {t("🔍 Search & Filter", "🔍 جست‌وجو و فیلتر")}
                 </span>
 
                 {(inventorySearch || inventoryCategory || inventoryStatus) && (
                   <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                    Active
+                    {t("Active", "فعال")}
                   </span>
                 )}
               </div>
@@ -1839,7 +2086,7 @@ export default function InventoryPage() {
                       htmlFor="inventory-search"
                       className="mb-1.5 block text-xs font-medium text-slate-600"
                     >
-                      Search
+                      {t("Search", "جست‌وجو")}
                     </label>
                     <input
                       id="inventory-search"
@@ -1848,7 +2095,10 @@ export default function InventoryPage() {
                       onChange={(event) =>
                         setInventorySearch(event.target.value)
                       }
-                      placeholder="Search inventory..."
+                      placeholder={t(
+                        "Search inventory...",
+                        "جست‌وجوی اقلام انبار...",
+                      )}
                       className={inputClass}
                     />
                   </div>
@@ -1858,7 +2108,7 @@ export default function InventoryPage() {
                       htmlFor="inventory-category"
                       className="mb-1.5 block text-xs font-medium text-slate-600"
                     >
-                      Category
+                      {t("Category", "دسته‌بندی")}
                     </label>
                     <select
                       id="inventory-category"
@@ -1868,7 +2118,9 @@ export default function InventoryPage() {
                       }
                       className={inputClass}
                     >
-                      <option value="">All categories</option>
+                      <option value="">
+                        {t("All categories", "همه دسته‌بندی‌ها")}
+                      </option>
                       {inventoryCategories.map((category) => (
                         <option key={category} value={category}>
                           {category}
@@ -1882,7 +2134,7 @@ export default function InventoryPage() {
                       htmlFor="inventory-status"
                       className="mb-1.5 block text-xs font-medium text-slate-600"
                     >
-                      Stock Status
+                      {t("Stock Status", "وضعیت موجودی")}
                     </label>
                     <select
                       id="inventory-status"
@@ -1892,10 +2144,16 @@ export default function InventoryPage() {
                       }
                       className={inputClass}
                     >
-                      <option value="">All statuses</option>
-                      <option value="IN_STOCK">In Stock</option>
-                      <option value="LOW_STOCK">Low Stock</option>
-                      <option value="OUT_OF_STOCK">Out of Stock</option>
+                      <option value="">
+                        {t("All statuses", "همه وضعیت‌ها")}
+                      </option>
+                      <option value="IN_STOCK">{t("In Stock", "موجود")}</option>
+                      <option value="LOW_STOCK">
+                        {t("Low Stock", "موجودی کم")}
+                      </option>
+                      <option value="OUT_OF_STOCK">
+                        {t("Out of Stock", "ناموجود")}
+                      </option>
                     </select>
                   </div>
                 </div>
@@ -1907,7 +2165,7 @@ export default function InventoryPage() {
                       onClick={resetInventoryFilters}
                       className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                     >
-                      Clear Filters
+                      {t("Clear Filters", "پاک کردن فیلترها")}
                     </button>
                   </div>
                 )}
@@ -1918,11 +2176,13 @@ export default function InventoryPage() {
             {/* Result count */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
               <p className="text-sm text-slate-500">
-                Showing{" "}
+                {t("Showing", "نمایش")}{" "}
                 <span className="font-semibold text-slate-700">
-                  {filteredInventoryItems.length}
+                  {formatNumber(filteredInventoryItems.length, language)}
                 </span>{" "}
-                of {inventoryItems.length} items
+                {isFa
+                  ? `از ${formatNumber(inventoryItems.length, language)} قلم`
+                  : `of ${formatNumber(inventoryItems.length, language)} items`}
               </p>
             </div>
 
@@ -1930,11 +2190,14 @@ export default function InventoryPage() {
             {filteredInventoryItems.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="font-semibold text-slate-700">
-                  No inventory items found.
+                  {t("No inventory items found.", "قلمی در انبار پیدا نشد.")}
                 </p>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Try changing your search or filters.
+                  {t(
+                    "Try changing your search or filters.",
+                    "عبارت جست‌وجو یا فیلترها را تغییر دهید.",
+                  )}
                 </p>
 
                 {isManager && (
@@ -1943,7 +2206,7 @@ export default function InventoryPage() {
                     onClick={openAddInventoryForm}
                     className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
                   >
-                    Add Inventory Item
+                    {t("Add Inventory Item", "افزودن قلم انبار")}
                   </button>
                 )}
               </div>
@@ -1952,14 +2215,26 @@ export default function InventoryPage() {
                 <table className="w-full min-w-[1050px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th className="px-5 py-4 font-semibold">Item</th>
-                      <th className="px-5 py-4 font-semibold">Category</th>
-                      <th className="px-5 py-4 font-semibold">Quantity</th>
-                      <th className="px-5 py-4 font-semibold">Minimum</th>
-                      <th className="px-5 py-4 font-semibold">Unit Price</th>
-                      <th className="px-5 py-4 font-semibold">Status</th>
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Item", "قلم")}
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Category", "دسته‌بندی")}
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Quantity", "مقدار")}
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Minimum", "حداقل")}
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Unit Price", "قیمت واحد")}
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Status", "وضعیت")}
+                      </th>
                       <th className="px-5 py-4 text-right font-semibold">
-                        Actions
+                        {t("Actions", "عملیات")}
                       </th>
                     </tr>
                   </thead>
@@ -2001,15 +2276,16 @@ export default function InventoryPage() {
                                     : "text-slate-900"
                               }`}
                             >
-                              {item.quantity}
+                              {formatNumber(item.quantity, language)}
                             </span>{" "}
                             <span className="text-xs text-slate-500">
-                              {item.unit}
+                              {getUnitLabel(item.unit)}
                             </span>
                           </td>
 
                           <td className="px-5 py-4 text-slate-600">
-                            {item.minimum_quantity} {item.unit}
+                            {formatNumber(item.minimum_quantity, language)}{" "}
+                            {getUnitLabel(item.unit)}
                           </td>
 
                           <td className="px-5 py-4 text-slate-600">
@@ -2033,7 +2309,7 @@ export default function InventoryPage() {
                                 onClick={() => openStockMovement(item, "IN")}
                                 className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                               >
-                                Stock
+                                {t("Stock", "موجودی")}
                               </button>
 
                               {isManager && (
@@ -2043,7 +2319,7 @@ export default function InventoryPage() {
                                     onClick={() => openEditInventoryForm(item)}
                                     className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                                   >
-                                    Edit
+                                    {t("Edit", "ویرایش")}
                                   </button>
 
                                   <button
@@ -2053,7 +2329,7 @@ export default function InventoryPage() {
                                     }
                                     className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
                                   >
-                                    Delete
+                                    {t("Delete", "حذف")}
                                   </button>
                                 </>
                               )}
@@ -2074,11 +2350,14 @@ export default function InventoryPage() {
           <div className="flex flex-col gap-4 border-b border-slate-200 p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                Food Inventory
+                {t("Food Inventory", "انبار مواد غذایی")}
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
-                Monitor food quantities, expiration dates, and stock movements.
+                {t(
+                  "Monitor food quantities, expiration dates, and stock movements.",
+                  "مقدار مواد غذایی، تاریخ انقضا و گردش موجودی را مدیریت کنید.",
+                )}
               </p>
             </div>
 
@@ -2090,7 +2369,7 @@ export default function InventoryPage() {
                 }}
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
               >
-                Refresh
+                {t("Refresh", "تازه‌سازی")}
               </button>
             </div>
           </div>
@@ -2100,7 +2379,7 @@ export default function InventoryPage() {
             <div
               className="flex gap-6"
               role="tablist"
-              aria-label="Food inventory status"
+              aria-label={t("Food inventory status", "وضعیت انبار مواد غذایی")}
             >
               <button
                 type="button"
@@ -2115,7 +2394,7 @@ export default function InventoryPage() {
                     : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
               >
-                Active
+                {t("Active", "فعال")}
                 <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
                   {
                     foodStocks.filter(
@@ -2140,7 +2419,7 @@ export default function InventoryPage() {
                     : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
               >
-                History
+                {t("History", "سوابق")}
                 <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
                   {
                     foodStocks.filter(
@@ -2164,14 +2443,14 @@ export default function InventoryPage() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold text-slate-700">
-                  🔍 Search & Filter
+                  {t("🔍 Search & Filter", "🔍 جست‌وجو و فیلتر")}
                 </span>
                 {(foodSearch ||
                   foodCategory ||
                   foodStockStatus ||
                   foodExpiryStatus) && (
                   <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                    Active
+                    {t("Active", "فعال")}
                   </span>
                 )}
               </div>
@@ -2185,27 +2464,32 @@ export default function InventoryPage() {
                 <div className="grid gap-4 md:grid-cols-4">
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Search
+                      {t("Search", "جست‌وجو")}
                     </label>
                     <input
                       type="search"
                       value={foodSearch}
                       onChange={(event) => setFoodSearch(event.target.value)}
-                      placeholder="Search food..."
+                      placeholder={t(
+                        "Search food...",
+                        "جست‌وجوی مواد غذایی...",
+                      )}
                       className={inputClass}
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Category
+                      {t("Category", "دسته‌بندی")}
                     </label>
                     <select
                       value={foodCategory}
                       onChange={(event) => setFoodCategory(event.target.value)}
                       className={inputClass}
                     >
-                      <option value="">All categories</option>
+                      <option value="">
+                        {t("All categories", "همه دسته‌بندی‌ها")}
+                      </option>
                       {foodCategories.map((category) => (
                         <option key={category} value={category}>
                           {category}
@@ -2216,7 +2500,7 @@ export default function InventoryPage() {
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Stock Status
+                      {t("Stock Status", "وضعیت موجودی")}
                     </label>
                     <select
                       value={foodStockStatus}
@@ -2225,16 +2509,22 @@ export default function InventoryPage() {
                       }
                       className={inputClass}
                     >
-                      <option value="">All statuses</option>
-                      <option value="IN_STOCK">In Stock</option>
-                      <option value="LOW_STOCK">Low Stock</option>
-                      <option value="OUT_OF_STOCK">Out of Stock</option>
+                      <option value="">
+                        {t("All statuses", "همه وضعیت‌ها")}
+                      </option>
+                      <option value="IN_STOCK">{t("In Stock", "موجود")}</option>
+                      <option value="LOW_STOCK">
+                        {t("Low Stock", "موجودی کم")}
+                      </option>
+                      <option value="OUT_OF_STOCK">
+                        {t("Out of Stock", "ناموجود")}
+                      </option>
                     </select>
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Expiration Status
+                      {t("Expiration Status", "وضعیت انقضا")}
                     </label>
                     <select
                       value={foodExpiryStatus}
@@ -2243,10 +2533,16 @@ export default function InventoryPage() {
                       }
                       className={inputClass}
                     >
-                      <option value="">All expiration statuses</option>
-                      <option value="VALID">Valid</option>
-                      <option value="EXPIRING_SOON">Expiring Soon</option>
-                      <option value="EXPIRED">Expired</option>
+                      <option value="">
+                        {t("All expiration statuses", "همه وضعیت‌های انقضا")}
+                      </option>
+                      <option value="VALID">{t("Valid", "معتبر")}</option>
+                      <option value="EXPIRING_SOON">
+                        {t("Expiring Soon", "در آستانه انقضا")}
+                      </option>
+                      <option value="EXPIRED">
+                        {t("Expired", "منقضی‌شده")}
+                      </option>
                     </select>
                   </div>
                 </div>
@@ -2261,7 +2557,7 @@ export default function InventoryPage() {
                       onClick={resetFoodFilters}
                       className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                     >
-                      Clear Filters
+                      {t("Clear Filters", "پاک کردن فیلترها")}
                     </button>
                   </div>
                 )}
@@ -2274,11 +2570,13 @@ export default function InventoryPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
               <p className="text-sm text-slate-500">
-                Showing{" "}
+                {t("Showing", "نمایش")}{" "}
                 <span className="font-semibold text-slate-700">
-                  {filteredFoodStocks.length}
+                  {formatNumber(filteredFoodStocks.length, language)}
                 </span>{" "}
-                of {foodStocks.length} food stock records
+                {isFa
+                  ? `از ${formatNumber(foodStocks.length, language)} رکورد موجودی مواد غذایی`
+                  : `of ${formatNumber(foodStocks.length, language)} food stock records`}
               </p>
             </div>
 
@@ -2287,11 +2585,17 @@ export default function InventoryPage() {
             {filteredFoodStocks.length === 0 ? (
               <div className="p-10 text-center">
                 <p className="font-semibold text-slate-700">
-                  No food stock records found.
+                  {t(
+                    "No food stock records found.",
+                    "رکوردی از موجودی مواد غذایی پیدا نشد.",
+                  )}
                 </p>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Try changing your search or filters.
+                  {t(
+                    "Try changing your search or filters.",
+                    "عبارت جست‌وجو یا فیلترها را تغییر دهید.",
+                  )}
                 </p>
 
                 <button
@@ -2299,7 +2603,7 @@ export default function InventoryPage() {
                   onClick={openAddFoodForm}
                   className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
                 >
-                  Add Food Stock
+                  {t("Add Food Stock", "ثبت موجودی مواد غذایی")}
                 </button>
               </div>
             ) : (
@@ -2307,27 +2611,35 @@ export default function InventoryPage() {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th className="px-5 py-4 font-semibold">Food</th>
-
-                      <th className="px-5 py-4 font-semibold">Category</th>
-
                       <th className="px-5 py-4 font-semibold">
-                        Batch Quantity
+                        {t("Food", "ماده غذایی")}
                       </th>
 
                       <th className="px-5 py-4 font-semibold">
-                        Total Quantity
+                        {t("Category", "دسته‌بندی")}
                       </th>
 
                       <th className="px-5 py-4 font-semibold">
-                        Expiration Date
+                        {t("Batch Quantity", "مقدار بچ")}
                       </th>
 
-                      <th className="px-5 py-4 font-semibold">Stock Status</th>
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Total Quantity", "مقدار کل")}
+                      </th>
 
-                      <th className="px-5 py-4 font-semibold">Expiry Status</th>
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Expiration Date", "تاریخ انقضا")}
+                      </th>
+
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Stock Status", "وضعیت موجودی")}
+                      </th>
+
+                      <th className="px-5 py-4 font-semibold">
+                        {t("Expiry Status", "وضعیت انقضا")}
+                      </th>
                       <th className="px-5 py-4 text-right font-semibold">
-                        Actions
+                        {t("Actions", "عملیات")}
                       </th>
                     </tr>
                   </thead>
@@ -2365,11 +2677,13 @@ export default function InventoryPage() {
                           </td>
 
                           <td className="px-5 py-4 font-medium text-slate-800">
-                            {stock.quantity} {stock.food_unit}
+                            {formatNumber(stock.quantity, language)}{" "}
+                            {getUnitLabel(stock.food_unit)}
                           </td>
 
                           <td className="px-5 py-4 font-semibold text-slate-900">
-                            {stock.quantity} {stock.food_unit}
+                            {formatNumber(stock.quantity, language)}{" "}
+                            {getUnitLabel(stock.food_unit)}
                           </td>
 
                           <td className="px-5 py-4 text-slate-600">
@@ -2403,7 +2717,7 @@ export default function InventoryPage() {
                                 onClick={() => openFoodMovement(stock, "IN")}
                                 className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                               >
-                                Stock
+                                {t("Stock", "موجودی")}
                               </button>
 
                               {isManager && (
@@ -2413,7 +2727,7 @@ export default function InventoryPage() {
                                     onClick={() => openEditFoodForm(stock)}
                                     className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                                   >
-                                    Edit
+                                    {t("Edit", "ویرایش")}
                                   </button>
 
                                   {!stock.has_movements && (
@@ -2424,7 +2738,7 @@ export default function InventoryPage() {
                                       }
                                       className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
                                     >
-                                      Delete
+                                      {t("Delete", "حذف")}
                                     </button>
                                   )}
                                 </>
@@ -2448,12 +2762,15 @@ export default function InventoryPage() {
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">
                     {editingInventoryItem
-                      ? "Edit Inventory Item"
-                      : "Add Inventory Item"}
+                      ? t("Edit Inventory Item", "ویرایش قلم انبار")
+                      : t("Add Inventory Item", "افزودن قلم انبار")}
                   </h2>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Enter the inventory item details.
+                    {t(
+                      "Enter the inventory item details.",
+                      "اطلاعات قلم انبار را وارد کنید.",
+                    )}
                   </p>
                 </div>
 
@@ -2461,7 +2778,7 @@ export default function InventoryPage() {
                   type="button"
                   onClick={closeInventoryForm}
                   disabled={saving}
-                  aria-label="Close form"
+                  aria-label={t("Close form", "بستن فرم")}
                   className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
                 >
                   ✕
@@ -2471,7 +2788,7 @@ export default function InventoryPage() {
               <form onSubmit={handleInventorySubmit} className="space-y-4 p-5">
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Name *
+                    {t("Name *", "نام *")}
                   </label>
 
                   <input
@@ -2484,14 +2801,14 @@ export default function InventoryPage() {
                       }))
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                    placeholder="e.g. Shampoo"
+                    placeholder={t("e.g. Shampoo", "مثلاً شامپو")}
                   />
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Category *
+                      {t("Category *", "دسته‌بندی *")}
                     </label>
 
                     <input
@@ -2504,13 +2821,13 @@ export default function InventoryPage() {
                         }))
                       }
                       className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                      placeholder="e.g. Cleaning"
+                      placeholder={t("e.g. Cleaning", "مثلاً نظافت")}
                     />
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Unit *
+                      {t("Unit *", "واحد *")}
                     </label>
 
                     <select
@@ -2524,10 +2841,10 @@ export default function InventoryPage() {
                       }
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
                     >
-                      <option value="PIECE">Piece</option>
-                      <option value="KG">Kilogram</option>
-                      <option value="LITER">Liter</option>
-                      <option value="BOX">Box</option>
+                      <option value="PIECE">{t("Piece", "عدد")}</option>
+                      <option value="KG">{t("Kilogram", "کیلوگرم")}</option>
+                      <option value="LITER">{t("Liter", "لیتر")}</option>
+                      <option value="BOX">{t("Box", "بسته")}</option>
                     </select>
                   </div>
                 </div>
@@ -2535,7 +2852,7 @@ export default function InventoryPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Quantity *
+                      {t("Quantity *", "مقدار *")}
                     </label>
 
                     <input
@@ -2560,15 +2877,17 @@ export default function InventoryPage() {
 
                     {editingInventoryItem && (
                       <p className="mt-2 text-xs text-slate-500">
-                        Stock quantity can only be changed through Stock In or
-                        Stock Out.
+                        {t(
+                          "Stock quantity can only be changed through Stock In or Stock Out.",
+                          "مقدار موجودی فقط از طریق ورود یا خروج موجودی قابل تغییر است.",
+                        )}
                       </p>
                     )}
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Minimum *
+                      {t("Minimum *", "حداقل *")}
                     </label>
 
                     <input
@@ -2589,7 +2908,7 @@ export default function InventoryPage() {
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Unit Price *
+                      {t("Unit Price *", "قیمت واحد *")}
                     </label>
 
                     <input
@@ -2611,7 +2930,7 @@ export default function InventoryPage() {
 
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Description
+                    {t("Description", "توضیحات")}
                   </label>
 
                   <textarea
@@ -2624,7 +2943,7 @@ export default function InventoryPage() {
                       }))
                     }
                     className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                    placeholder="Optional details..."
+                    placeholder={t("Optional details...", "توضیحات اختیاری...")}
                   />
                 </div>
 
@@ -2644,7 +2963,7 @@ export default function InventoryPage() {
                     disabled={saving}
                     className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
-                    Cancel
+                    {t("Cancel", "انصراف")}
                   </button>
 
                   <button
@@ -2653,10 +2972,10 @@ export default function InventoryPage() {
                     className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {saving
-                      ? "Saving..."
+                      ? t("Saving...", "در حال ذخیره...")
                       : editingInventoryItem
-                        ? "Save Changes"
-                        : "Add Item"}
+                        ? t("Save Changes", "ذخیره تغییرات")
+                        : t("Add Item", "افزودن قلم")}
                   </button>
                 </div>
               </form>
@@ -2673,11 +2992,16 @@ export default function InventoryPage() {
               <div className="flex items-center justify-between border-b border-slate-200 p-5">
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">
-                    {editingFoodStock ? "Edit Food Stock" : "Add Food Stock"}
+                    {editingFoodStock
+                      ? t("Edit Food Stock", "ویرایش موجودی مواد غذایی")
+                      : t("Add Food Stock", "ثبت موجودی مواد غذایی")}
                   </h2>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Record a food batch and its expiration date.
+                    {t(
+                      "Record a food batch and its expiration date.",
+                      "یک بچ مواد غذایی و تاریخ انقضای آن را ثبت کنید.",
+                    )}
                   </p>
                 </div>
 
@@ -2685,7 +3009,7 @@ export default function InventoryPage() {
                   type="button"
                   onClick={closeFoodForm}
                   disabled={saving}
-                  aria-label="Close form"
+                  aria-label={t("Close form", "بستن فرم")}
                   className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
                 >
                   ✕
@@ -2695,10 +3019,11 @@ export default function InventoryPage() {
               <form onSubmit={handleFoodSubmit} className="space-y-4 p-5">
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Food Item *
+                    {t("Food Item *", "قلم غذایی *")}
                   </label>
 
                   <select
+                    required
                     value={foodForm.item}
                     onChange={(event) =>
                       setFoodForm((previous) => ({
@@ -2711,10 +3036,16 @@ export default function InventoryPage() {
                   >
                     <option value="">
                       {foodsLoading
-                        ? "Loading foods..."
+                        ? t("Loading foods...", "در حال بارگذاری مواد غذایی...")
                         : foodItems.length === 0
-                          ? "No food items available"
-                          : "Select a food item"}
+                          ? t(
+                              "No food items available",
+                              "ماده غذایی‌ای در دسترس نیست",
+                            )
+                          : t(
+                              "Select a food item",
+                              "یک ماده غذایی انتخاب کنید",
+                            )}
                     </option>
 
                     {foodItems.map((item) => (
@@ -2727,7 +3058,10 @@ export default function InventoryPage() {
 
                   {foodItems.length === 0 && !foodsLoading && (
                     <p className="mt-2 text-xs text-amber-700">
-                      No food items are available. Create a food item first.
+                      {t(
+                        "No food items are available. Create a food item first.",
+                        "هیچ ماده غذایی‌ای در دسترس نیست. ابتدا یک ماده غذایی ایجاد کنید.",
+                      )}
                     </p>
                   )}
                 </div>
@@ -2735,10 +3069,11 @@ export default function InventoryPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Quantity *
+                      {t("Quantity *", "مقدار *")}
                     </label>
 
                     <input
+                      required={!editingFoodStock}
                       type="number"
                       step="any"
                       value={foodForm.quantity}
@@ -2758,34 +3093,35 @@ export default function InventoryPage() {
 
                     {editingFoodStock && (
                       <p className="mt-2 text-xs text-slate-500">
-                        Stock quantity can only be changed through Stock In or
-                        Stock Out.
+                        {t(
+                          "Stock quantity can only be changed through Stock In or Stock Out.",
+                          "مقدار موجودی فقط از طریق ورود یا خروج موجودی قابل تغییر است.",
+                        )}
                       </p>
                     )}
                   </div>
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Expiration Date *
+                      {t("Expiration Date *", "تاریخ انقضا *")}
                     </label>
 
-                    <input
-                      type="date"
+                    <LocalizedDatePicker
                       value={foodForm.expiration_date}
-                      onChange={(event) =>
+                      onChange={(value) =>
                         setFoodForm((previous) => ({
                           ...previous,
-                          expiration_date: event.target.value,
+                          expiration_date: value,
                         }))
                       }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
+                      required
                     />
                   </div>
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Description
+                    {t("Description", "توضیحات")}
                   </label>
 
                   <textarea
@@ -2798,7 +3134,10 @@ export default function InventoryPage() {
                       }))
                     }
                     className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
-                    placeholder="Optional batch details..."
+                    placeholder={t(
+                      "Optional batch details...",
+                      "توضیحات اختیاری بچ...",
+                    )}
                   />
                 </div>
 
@@ -2818,7 +3157,7 @@ export default function InventoryPage() {
                     disabled={saving}
                     className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
-                    Cancel
+                    {t("Cancel", "انصراف")}
                   </button>
 
                   <button
@@ -2827,10 +3166,10 @@ export default function InventoryPage() {
                     className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {saving
-                      ? "Saving..."
+                      ? t("Saving...", "در حال ذخیره...")
                       : editingFoodStock
-                        ? "Save Changes"
-                        : "Add Food Stock"}
+                        ? t("Save Changes", "ذخیره تغییرات")
+                        : t("Add Food Stock", "ثبت موجودی مواد غذایی")}
                   </button>
                 </div>
               </form>
@@ -2845,7 +3184,7 @@ export default function InventoryPage() {
             <div className="my-auto w-full max-w-md rounded-2xl bg-white shadow-2xl">
               <div className="border-b border-slate-200 p-5">
                 <h2 className="text-lg font-bold text-slate-900">
-                  Stock Movement
+                  {t("Stock Movement", "گردش موجودی")}
                 </h2>
 
                 <div className="mt-4 grid grid-cols-2 gap-2">
@@ -2861,7 +3200,7 @@ export default function InventoryPage() {
                         : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                     }`}
                   >
-                    Stock In
+                    {t("Stock In", "ورود موجودی")}
                   </button>
 
                   <button
@@ -2876,17 +3215,18 @@ export default function InventoryPage() {
                         : "bg-orange-50 text-orange-700 hover:bg-orange-100"
                     }`}
                   >
-                    Stock Out
+                    {t("Stock Out", "خروج موجودی")}
                   </button>
                 </div>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Item: {stockMovementItem.name}
+                  {t("Item", "قلم")}: {stockMovementItem.name}
                 </p>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Available: {stockMovementItem.quantity}{" "}
-                  {stockMovementItem.unit}
+                  {t("Available", "موجودی قابل دسترس")}:{" "}
+                  {formatNumber(stockMovementItem.quantity, language)}{" "}
+                  {getUnitLabel(stockMovementItem.unit)}
                 </p>
               </div>
 
@@ -2896,7 +3236,7 @@ export default function InventoryPage() {
               >
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Quantity *
+                    {t("Quantity *", "مقدار *")}
                   </label>
 
                   <input
@@ -2912,7 +3252,7 @@ export default function InventoryPage() {
 
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Description
+                    {t("Description", "توضیحات")}
                   </label>
 
                   <textarea
@@ -2922,7 +3262,10 @@ export default function InventoryPage() {
                       setStockMovementDescription(event.target.value)
                     }
                     className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                    placeholder="Optional reason for this movement..."
+                    placeholder={t(
+                      "Optional reason for this movement...",
+                      "دلیل اختیاری این گردش...",
+                    )}
                   />
                 </div>
 
@@ -2942,7 +3285,7 @@ export default function InventoryPage() {
                     disabled={saving}
                     className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
-                    Cancel
+                    {t("Cancel", "انصراف")}
                   </button>
 
                   <button
@@ -2955,10 +3298,10 @@ export default function InventoryPage() {
                     }`}
                   >
                     {saving
-                      ? "Processing..."
+                      ? t("Processing...", "در حال پردازش...")
                       : stockMovementType === "IN"
-                        ? "Confirm Stock In"
-                        : "Confirm Stock Out"}
+                        ? t("Confirm Stock In", "تأیید ورود موجودی")
+                        : t("Confirm Stock Out", "تأیید خروج موجودی")}
                   </button>
                 </div>
               </form>
@@ -2973,7 +3316,7 @@ export default function InventoryPage() {
             <div className="my-auto w-full max-w-md rounded-2xl bg-white shadow-2xl">
               <div className="border-b border-slate-200 p-5">
                 <h2 className="text-lg font-bold text-slate-900">
-                  Food Stock Movement
+                  {t("Food Stock Movement", "گردش موجودی مواد غذایی")}
                 </h2>
 
                 <div className="mt-4 grid grid-cols-2 gap-2">
@@ -2989,7 +3332,7 @@ export default function InventoryPage() {
                         : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                     }`}
                   >
-                    Stock In
+                    {t("Stock In", "ورود موجودی")}
                   </button>
 
                   <button
@@ -3005,17 +3348,18 @@ export default function InventoryPage() {
                         : "bg-orange-50 text-orange-700 hover:bg-orange-100"
                     }`}
                   >
-                    Stock Out
+                    {t("Stock Out", "خروج موجودی")}
                   </button>
                 </div>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Food: {foodMovementItem.food_name}
+                  {t("Food", "ماده غذایی")}: {foodMovementItem.food_name}
                 </p>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Batch quantity: {foodMovementItem.quantity}{" "}
-                  {foodMovementItem.food_unit}
+                  {t("Batch quantity", "مقدار بچ")}:{" "}
+                  {formatNumber(foodMovementItem.quantity, language)}{" "}
+                  {getUnitLabel(foodMovementItem.food_unit)}
                 </p>
               </div>
 
@@ -3025,7 +3369,7 @@ export default function InventoryPage() {
               >
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Quantity *
+                    {t("Quantity *", "مقدار *")}
                   </label>
 
                   <input
@@ -3041,7 +3385,7 @@ export default function InventoryPage() {
 
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Description
+                    {t("Description", "توضیحات")}
                   </label>
 
                   <textarea
@@ -3051,7 +3395,10 @@ export default function InventoryPage() {
                       setFoodMovementDescription(event.target.value)
                     }
                     className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
-                    placeholder="Optional reason for this movement..."
+                    placeholder={t(
+                      "Optional reason for this movement...",
+                      "دلیل اختیاری این گردش...",
+                    )}
                   />
                 </div>
 
@@ -3071,7 +3418,7 @@ export default function InventoryPage() {
                     disabled={saving}
                     className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
-                    Cancel
+                    {t("Cancel", "انصراف")}
                   </button>
 
                   <button
@@ -3084,10 +3431,10 @@ export default function InventoryPage() {
                     }`}
                   >
                     {saving
-                      ? "Processing..."
+                      ? t("Processing...", "در حال پردازش...")
                       : foodMovementType === "IN"
-                        ? "Confirm Stock In"
-                        : "Confirm Stock Out"}
+                        ? t("Confirm Stock In", "تأیید ورود موجودی")
+                        : t("Confirm Stock Out", "تأیید خروج موجودی")}
                   </button>
                 </div>
               </form>
@@ -3105,15 +3452,21 @@ export default function InventoryPage() {
               </div>
 
               <h2 className="text-lg font-bold text-slate-900">
-                Delete Inventory Item?
+                {t("Delete Inventory Item?", "حذف قلم انبار؟")}
               </h2>
 
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                Are you sure you want to delete{" "}
+                {t(
+                  "Are you sure you want to delete",
+                  "آیا مطمئن هستید که می‌خواهید حذف کنید",
+                )}{" "}
                 <span className="font-semibold text-slate-900">
                   {inventoryItemToDelete.name}
                 </span>
-                ? This action cannot be undone.
+                {t(
+                  "? This action cannot be undone.",
+                  "؟ این عملیات قابل بازگشت نیست.",
+                )}
               </p>
 
               <div className="mt-6 flex justify-end gap-3">
@@ -3122,14 +3475,14 @@ export default function InventoryPage() {
                   onClick={() => setInventoryItemToDelete(null)}
                   className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel
+                  {t("Cancel", "انصراف")}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleDeleteInventoryItem()}
                   className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700"
                 >
-                  Delete
+                  {t("Delete", "حذف")}
                 </button>
               </div>
             </div>
@@ -3146,15 +3499,21 @@ export default function InventoryPage() {
               </div>
 
               <h2 className="text-lg font-bold text-slate-900">
-                Delete Food Stock?
+                {t("Delete Food Stock?", "حذف موجودی ماده غذایی؟")}
               </h2>
 
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                Are you sure you want to delete the stock record for{" "}
+                {t(
+                  "Are you sure you want to delete the stock record for",
+                  "آیا مطمئن هستید که می‌خواهید رکورد موجودی این ماده غذایی را حذف کنید:",
+                )}{" "}
                 <span className="font-semibold text-slate-900">
                   {foodStockToDelete.food_name}
                 </span>
-                ? This action cannot be undone.
+                {t(
+                  "? This action cannot be undone.",
+                  "؟ این عملیات قابل بازگشت نیست.",
+                )}
               </p>
 
               <div className="mt-6 flex justify-end gap-3">
@@ -3163,7 +3522,7 @@ export default function InventoryPage() {
                   onClick={() => setFoodStockToDelete(null)}
                   className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel
+                  {t("Cancel", "انصراف")}
                 </button>
 
                 <button
@@ -3171,7 +3530,7 @@ export default function InventoryPage() {
                   onClick={() => void handleDeleteFoodStock()}
                   className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700"
                 >
-                  Delete
+                  {t("Delete", "حذف")}
                 </button>
               </div>
             </div>
@@ -3181,7 +3540,10 @@ export default function InventoryPage() {
         {/* ==================== Page Footer ==================== */}
 
         <footer className="pb-2 text-center text-xs text-slate-400">
-          Hotel Management System · Inventory Management
+          {t(
+            "Hotel Management System · Inventory Management",
+            "سیستم مدیریت هتل · مدیریت انبار",
+          )}
         </footer>
       </div>
     </div>
