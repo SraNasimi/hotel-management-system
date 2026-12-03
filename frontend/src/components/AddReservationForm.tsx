@@ -1,9 +1,9 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import RoomAvailabilityCalendar from "@/components/RoomAvailabilityCalendar";
+import { useLanguage } from "@/i18n/LanguageProvider";
 
 interface Room {
   id: number;
@@ -51,33 +51,23 @@ interface GuestData {
   notes: string;
 }
 
-function formatDate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
 function parseDate(value: string) {
   if (!value) return null;
 
   const [year, month, day] = value.split("-").map(Number);
-
   return new Date(year, month - 1, day);
 }
 
-function formatDisplayDate(value: string) {
+function formatDisplayDate(value: string, language: string) {
   if (!value) return "";
 
   const date = parseDate(value);
-
   if (!date) return "";
 
-  return date.toLocaleDateString("en-US", {
+  return date.toLocaleDateString(language === "fa" ? "fa-IR" : "en-US", {
+    year: "numeric",
     month: "short",
     day: "numeric",
-    year: "numeric",
   });
 }
 
@@ -86,12 +76,162 @@ export default function AddReservationForm({
   onCancel,
   reservation,
 }: AddReservationFormProps) {
+  const { language, direction } = useLanguage();
+  const isPersian = language === "fa";
+  const locale = isPersian ? "fa-IR" : "en-US";
+
+  const t = {
+    title: reservation
+      ? isPersian
+        ? "ویرایش رزرو"
+        : "Edit Reservation"
+      : isPersian
+        ? "افزودن رزرو"
+        : "Add Reservation",
+    updateSubtitle: isPersian
+      ? "اطلاعات رزرو را به‌روزرسانی کنید."
+      : "Update reservation details.",
+    createSubtitle: isPersian
+      ? "برای ایجاد رزرو، مراحل زیر را تکمیل کنید."
+      : "Complete the steps below to create a reservation.",
+    cancel: isPersian ? "انصراف" : "Cancel",
+    loadingRooms: isPersian ? "در حال بارگذاری اتاق‌ها..." : "Loading rooms...",
+    guestInfo: isPersian ? "اطلاعات مهمان" : "Guest Information",
+    reservationDetails: isPersian ? "جزئیات رزرو" : "Reservation Details",
+    reviewConfirm: isPersian ? "بررسی و تأیید" : "Review & Confirm",
+    step: isPersian ? "مرحله" : "Step",
+    of: isPersian ? "از" : "of",
+    edit: isPersian ? "ویرایش" : "Edit",
+    guestReadOnly: isPersian
+      ? "اطلاعات مهمان فقط قابل مشاهده است و امکان تغییر آن وجود ندارد."
+      : "Guest information is read-only and cannot be changed.",
+    guestInstructions: isPersian
+      ? "اطلاعات مهمان را وارد کنید. مهمانان قبلی به‌صورت خودکار شناسایی می‌شوند."
+      : "Enter the guest's details. Existing guests will be matched automatically.",
+    firstName: isPersian ? "نام" : "First Name",
+    lastName: isPersian ? "نام خانوادگی" : "Last Name",
+    phone: isPersian ? "شماره تلفن" : "Phone Number",
+    nationalId: isPersian ? "کد ملی" : "National ID",
+    email: isPersian ? "ایمیل" : "Email",
+    nationality: isPersian ? "ملیت" : "Nationality",
+    guestNotes: isPersian ? "توضیحات مهمان" : "Guest Notes",
+    firstNamePlaceholder: isPersian ? "نام" : "First name",
+    lastNamePlaceholder: isPersian ? "نام خانوادگی" : "Last name",
+    emailPlaceholder: isPersian
+      ? "آدرس ایمیل (اختیاری)"
+      : "Email address (optional)",
+    nationalIdPlaceholder: isPersian
+      ? "کد ملی (اختیاری)"
+      : "National ID (optional)",
+    nationalityPlaceholder: isPersian
+      ? "ملیت (اختیاری)"
+      : "Nationality (optional)",
+    guestNotesPlaceholder: isPersian
+      ? "توضیحات اختیاری درباره مهمان..."
+      : "Optional guest notes...",
+    phoneHint: isPersian
+      ? "شماره تلفن باید دقیقاً ۱۱ رقم انگلیسی باشد."
+      : "Enter exactly 11 English digits.",
+    nationalIdHint: isPersian
+      ? "اختیاری؛ در صورت وارد کردن، باید دقیقاً ۱۰ رقم انگلیسی باشد."
+      : "Optional. If entered, exactly 10 English digits.",
+    existingGuestInfo: isPersian
+      ? "اگر این مهمان قبلاً در سیستم ثبت شده باشد، رزرو به پرونده موجود او متصل می‌شود و پرونده تکراری ایجاد نخواهد شد."
+      : "If this guest already exists, the system will connect the reservation to the existing guest record instead of creating a duplicate.",
+    room: isPersian ? "اتاق" : "Room",
+    selectRoom: isPersian ? "انتخاب اتاق" : "Select room",
+    numberOfGuests: isPersian ? "تعداد مهمانان" : "Number of Guests",
+    stayDates: isPersian ? "تاریخ اقامت" : "Stay Dates",
+    checkIn: isPersian ? "تاریخ ورود" : "Check-in",
+    checkOut: isPersian ? "تاریخ خروج" : "Check-out",
+    selectDate: isPersian ? "انتخاب تاریخ" : "Select date",
+    reservationNotes: isPersian ? "توضیحات رزرو" : "Reservation Notes",
+    reservationNotesPlaceholder: isPersian
+      ? "توضیحات اختیاری درباره رزرو..."
+      : "Optional reservation notes...",
+    selectRoomAndDates: isPersian
+      ? "اتاق و تاریخ اقامت را انتخاب کنید."
+      : "Select the room and stay dates.",
+    reviewInstructions: isPersian
+      ? "پیش از ثبت نهایی، اطلاعات زیر را بررسی کنید."
+      : "Please review the information before submitting.",
+    fullName: isPersian ? "نام و نام خانوادگی" : "Full Name",
+    noRoom: isPersian ? "اتاقی انتخاب نشده است" : "No room selected",
+    pricePerNight: isPersian ? "قیمت هر شب" : "Price per Night",
+    numberOfNights: isPersian ? "تعداد شب‌ها" : "Number of Nights",
+    totalAmount: isPersian ? "مبلغ کل" : "Total Amount",
+    noValue: "—",
+    back: isPersian ? "بازگشت" : "Back",
+    next: isPersian ? "مرحله بعد" : "Next",
+    saving: isPersian ? "در حال ذخیره..." : "Saving...",
+    creating: isPersian ? "در حال ایجاد..." : "Creating...",
+    confirmChanges: isPersian ? "تأیید تغییرات" : "Confirm Changes",
+    createReservation: isPersian ? "ثبت رزرو" : "Create Reservation",
+    loadingCalendar: isPersian
+      ? "در حال بارگذاری رزروهای اتاق..."
+      : "Loading room bookings...",
+    calendarError: isPersian
+      ? "بارگذاری تقویم رزرو و تعمیرات اتاق امکان‌پذیر نیست."
+      : "Unable to load room booking and maintenance calendar.",
+    failedLoadRooms: isPersian
+      ? "بارگذاری اتاق‌ها با خطا مواجه شد."
+      : "Failed to load rooms.",
+    selectRoomFirst: isPersian
+      ? "ابتدا یک اتاق انتخاب کنید."
+      : "Please select a room first.",
+    unavailableDate: isPersian
+      ? "این تاریخ به دلیل وجود رزرو یا تعمیرات قابل انتخاب نیست."
+      : "This date is unavailable due to a booking or maintenance.",
+    conflictingStay: isPersian
+      ? "بازه اقامت انتخاب‌شده با یک رزرو یا دوره تعمیرات تداخل دارد."
+      : "The selected stay overlaps with a reservation or maintenance period.",
+    enterGuestName: isPersian
+      ? "لطفاً نام و نام خانوادگی مهمان را وارد کنید."
+      : "Please enter the guest's first name and last name.",
+    phoneError: isPersian
+      ? "شماره تلفن باید دقیقاً شامل ۱۱ رقم انگلیسی باشد."
+      : "Phone number must contain exactly 11 English digits.",
+    nationalIdError: isPersian
+      ? "کد ملی باید دقیقاً شامل ۱۰ رقم انگلیسی باشد."
+      : "National ID must contain exactly 10 English digits.",
+    selectRoomError: isPersian
+      ? "لطفاً یک اتاق انتخاب کنید."
+      : "Please select a room.",
+    selectBothDates: isPersian
+      ? "لطفاً تاریخ ورود و خروج را انتخاب کنید."
+      : "Please select both check-in and check-out dates.",
+    checkoutAfterCheckin: isPersian
+      ? "تاریخ خروج باید بعد از تاریخ ورود باشد."
+      : "Check-out date must be after check-in date.",
+    waitCalendar: isPersian
+      ? "لطفاً تا پایان بارگذاری اطلاعات رزروهای اتاق صبر کنید."
+      : "Please wait until room bookings finish loading.",
+    calendarLoadError: isPersian
+      ? "اطلاعات رزروهای اتاق بارگذاری نشد. لطفاً پیش از ادامه دوباره تلاش کنید."
+      : "Room booking information could not be loaded. Please try again before continuing.",
+    guestCountError: isPersian
+      ? "تعداد مهمانان باید عدد صحیح و حداقل ۱ باشد."
+      : "Number of guests must be a whole number of at least 1.",
+    capacityError: (capacity: number) =>
+      isPersian
+        ? `ظرفیت این اتاق حداکثر ${capacity} مهمان است. لطفاً تعداد مهمانان را کاهش دهید.`
+        : `This room can accommodate a maximum of ${capacity} guests. Please reduce the number of guests.`,
+    updateError: isPersian
+      ? "ویرایش رزرو با خطا مواجه شد. تاریخ‌های انتخاب‌شده و ظرفیت اتاق را بررسی کنید."
+      : "Failed to update reservation. Please check the selected dates and room availability.",
+    createError: isPersian
+      ? "ایجاد رزرو با خطا مواجه شد. اطلاعات مهمان، تاریخ‌ها و ظرفیت اتاق را بررسی کنید."
+      : "Failed to create reservation. Please check the guest information, selected dates, and room availability.",
+    guestAlreadyExists: isPersian
+      ? "پیش از ایجاد پرونده جدید، سیستم بررسی می‌کند که آیا این مهمان قبلاً ثبت شده است یا خیر."
+      : "The system will check whether this guest already exists before creating a new guest profile.",
+  };
+
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // اطلاعات تقویم اتاق انتخاب‌شده
   const [roomReservations, setRoomReservations] = useState<Reservation[]>([]);
   const [roomMaintenancePeriods, setRoomMaintenancePeriods] = useState<
     MaintenancePeriod[]
@@ -101,7 +241,6 @@ export default function AddReservationForm({
   const [calendarError, setCalendarError] = useState("");
 
   const [currentStep, setCurrentStep] = useState(1);
-
   const [showCalendar, setShowCalendar] = useState(false);
 
   const [calendarMonth, setCalendarMonth] = useState(() => {
@@ -117,9 +256,7 @@ export default function AddReservationForm({
     room: reservation ? String(reservation.room) : "",
     check_in: reservation?.check_in ?? "",
     check_out: reservation?.check_out ?? "",
-    number_of_guests: reservation
-      ? String(reservation.number_of_guests)
-      : "1",
+    number_of_guests: reservation ? String(reservation.number_of_guests) : "1",
     notes: reservation?.notes ?? "",
   });
 
@@ -138,7 +275,6 @@ export default function AddReservationForm({
     national_id?: string;
   }>({});
 
-  // بارگذاری اتاق‌ها
   useEffect(() => {
     async function loadData() {
       try {
@@ -155,7 +291,7 @@ export default function AddReservationForm({
         );
       } catch (error) {
         console.error(error);
-        setError("Failed to load rooms.");
+        setError(t.failedLoadRooms);
       } finally {
         setLoadingData(false);
       }
@@ -164,7 +300,6 @@ export default function AddReservationForm({
     void loadData();
   }, []);
 
-  // دریافت رزروها و دوره‌های تعمیر اتاق انتخاب‌شده
   useEffect(() => {
     async function loadRoomCalendar() {
       if (!form.room) {
@@ -192,16 +327,16 @@ export default function AddReservationForm({
 
         const blockingStatuses = ["PENDING", "CONFIRMED", "CHECKED_IN"];
 
-        const filteredReservations = allReservations.filter(
-          (item) =>
-            String(item.room) === form.room &&
-            blockingStatuses.includes(
-              String(item.status ?? "").toUpperCase(),
-            ) &&
-            item.id !== reservation?.id,
+        setRoomReservations(
+          allReservations.filter(
+            (item) =>
+              String(item.room) === form.room &&
+              blockingStatuses.includes(
+                String(item.status ?? "").toUpperCase(),
+              ) &&
+              item.id !== reservation?.id,
+          ),
         );
-
-        setRoomReservations(filteredReservations);
 
         setRoomMaintenancePeriods(
           allMaintenancePeriods.filter((item) =>
@@ -212,13 +347,9 @@ export default function AddReservationForm({
         );
       } catch (error) {
         console.error("Failed to load room calendar:", error);
-
         setRoomReservations([]);
         setRoomMaintenancePeriods([]);
-
-        setCalendarError(
-          "Unable to load room booking and maintenance calendar.",
-        );
+        setCalendarError(t.calendarError);
       } finally {
         setLoadingCalendarReservations(false);
       }
@@ -234,7 +365,6 @@ export default function AddReservationForm({
   ) {
     const { name, value } = event.target;
 
-    // با تغییر اتاق، تاریخ‌های قبلی پاک می‌شوند
     if (name === "room") {
       setForm((previous) => ({
         ...previous,
@@ -250,28 +380,18 @@ export default function AddReservationForm({
       return;
     }
 
-    setForm((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-
+    setForm((previous) => ({ ...previous, [name]: value }));
     setError("");
   }
 
   function handleGuestChange(event: React.ChangeEvent<HTMLInputElement>) {
     const { name, value } = event.target;
 
-    // Phone and national ID accept only English digits.
     if (name === "phone" || name === "national_id") {
-      if (!/^[0-9]*$/.test(value)) {
-        return;
-      }
+      if (!/^[0-9]*$/.test(value)) return;
 
       const maxLength = name === "phone" ? 11 : 10;
-
-      if (value.length > maxLength) {
-        return;
-      }
+      if (value.length > maxLength) return;
 
       setGuestFieldErrors((previous) => ({
         ...previous,
@@ -279,17 +399,13 @@ export default function AddReservationForm({
       }));
     }
 
-    setGuestData((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-
+    setGuestData((previous) => ({ ...previous, [name]: value }));
     setError("");
   }
 
   function openCalendar() {
     if (!form.room) {
-      setError("Please select a room first.");
+      setError(t.selectRoomFirst);
       return;
     }
 
@@ -298,68 +414,48 @@ export default function AddReservationForm({
 
     if (form.check_in) {
       const date = parseDate(form.check_in);
-
       if (date) {
-        setCalendarMonth(
-          new Date(date.getFullYear(), date.getMonth(), 1),
-        );
+        setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
       }
     }
   }
 
-  // بررسی اشغال بودن یک روز
   function isOccupiedDate(value: string) {
     return roomReservations.some(
       (item) => value >= item.check_in && value < item.check_out,
     );
   }
 
-  // بررسی قرار داشتن یک روز در بازه تعمیرات
   function isMaintenanceDate(value: string) {
     return roomMaintenancePeriods.some(
-      (item) =>
-        value >= item.start_date && value <= item.expected_end_date,
+      (item) => value >= item.start_date && value <= item.expected_end_date,
     );
   }
 
-  // بررسی تداخل بازه اقامت با دوره تعمیرات
-  function isConflictingMaintenanceStay(
-    checkIn: string,
-    checkOut: string,
-  ) {
+  function isConflictingMaintenanceStay(checkIn: string, checkOut: string) {
     if (!checkIn || !checkOut) return false;
 
     return roomMaintenancePeriods.some(
-      (item) =>
-        checkIn <= item.expected_end_date &&
-        checkOut > item.start_date,
+      (item) => checkIn <= item.expected_end_date && checkOut > item.start_date,
     );
   }
 
-  // بررسی تداخل بازه اقامت با رزروها یا تعمیرات
   function isConflictingStay(checkIn: string, checkOut: string) {
     if (!checkIn || !checkOut) return false;
 
     const reservationConflict = roomReservations.some(
-      (item) =>
-        checkIn < item.check_out &&
-        checkOut > item.check_in,
+      (item) => checkIn < item.check_out && checkOut > item.check_in,
     );
 
     return (
-      reservationConflict ||
-      isConflictingMaintenanceStay(checkIn, checkOut)
+      reservationConflict || isConflictingMaintenanceStay(checkIn, checkOut)
     );
   }
 
-  // انتخاب تاریخ ورود و خروج
   function selectDate(value: string) {
-    // انتخاب تاریخ ورود
     if (!form.check_in || selecting === "CHECK_IN") {
       if (isOccupiedDate(value) || isMaintenanceDate(value)) {
-        setError(
-          "This date is unavailable due to a booking or maintenance.",
-        );
+        setError(t.unavailableDate);
         return;
       }
 
@@ -374,13 +470,9 @@ export default function AddReservationForm({
       return;
     }
 
-    // اگر تاریخ خروج قبل یا مساوی ورود باشد،
-    // تاریخ جدید به عنوان تاریخ ورود در نظر گرفته می‌شود.
     if (value <= form.check_in) {
       if (isOccupiedDate(value) || isMaintenanceDate(value)) {
-        setError(
-          "This date is unavailable due to a booking or maintenance.",
-        );
+        setError(t.unavailableDate);
         return;
       }
 
@@ -395,27 +487,18 @@ export default function AddReservationForm({
       return;
     }
 
-    // جلوگیری از تداخل تاریخ‌های اقامت با رزروها و تعمیرات
     if (isConflictingStay(form.check_in, value)) {
-      setError(
-        "The selected stay overlaps with a reservation or maintenance period.",
-      );
+      setError(t.conflictingStay);
       return;
     }
 
-    setForm((previous) => ({
-      ...previous,
-      check_out: value,
-    }));
-
+    setForm((previous) => ({ ...previous, check_out: value }));
     setShowCalendar(false);
     setSelecting("CHECK_IN");
     setError("");
   }
 
-  const selectedRoom = rooms.find(
-    (room) => String(room.id) === form.room,
-  );
+  const selectedRoom = rooms.find((room) => String(room.id) === form.room);
 
   const numberOfNights =
     form.check_in && form.check_out
@@ -432,76 +515,63 @@ export default function AddReservationForm({
       : null;
 
   const formatAmount = (amount: number) =>
-    amount.toLocaleString("en-US", {
-      maximumFractionDigits: 2,
-    });
+    amount.toLocaleString(locale, { maximumFractionDigits: 2 });
+
+  const formatNumber = (value: number | string) =>
+    Number(value).toLocaleString(locale);
 
   function validateStep(step: number) {
     setError("");
 
     if (step === 1 && !reservation) {
-      const fieldErrors: {
-        phone?: string;
-        national_id?: string;
-      } = {};
+      const fieldErrors: { phone?: string; national_id?: string } = {};
 
       if (!guestData.first_name.trim() || !guestData.last_name.trim()) {
-        setError("Please enter the guest's first name and last name.");
+        setError(t.enterGuestName);
         return false;
       }
 
       if (!/^[0-9]{11}$/.test(guestData.phone)) {
-        fieldErrors.phone =
-          "Phone number must contain exactly 11 English digits.";
+        fieldErrors.phone = t.phoneError;
       }
 
-      if (
-        guestData.national_id &&
-        !/^[0-9]{10}$/.test(guestData.national_id)
-      ) {
-        fieldErrors.national_id =
-          "National ID must contain exactly 10 English digits.";
+      if (guestData.national_id && !/^[0-9]{10}$/.test(guestData.national_id)) {
+        fieldErrors.national_id = t.nationalIdError;
       }
 
       setGuestFieldErrors(fieldErrors);
 
-      if (Object.keys(fieldErrors).length > 0) {
-        return false;
-      }
+      if (Object.keys(fieldErrors).length > 0) return false;
     }
 
     if (step === 2) {
       if (!form.room) {
-        setError("Please select a room.");
+        setError(t.selectRoomError);
         return false;
       }
 
       if (!form.check_in || !form.check_out) {
-        setError("Please select both check-in and check-out dates.");
+        setError(t.selectBothDates);
         return false;
       }
 
       if (form.check_out <= form.check_in) {
-        setError("Check-out date must be after check-in date.");
+        setError(t.checkoutAfterCheckin);
         return false;
       }
 
       if (loadingCalendarReservations) {
-        setError("Please wait until room bookings finish loading.");
+        setError(t.waitCalendar);
         return false;
       }
 
       if (calendarError) {
-        setError(
-          "Room booking information could not be loaded. Please try again before continuing.",
-        );
+        setError(t.calendarLoadError);
         return false;
       }
 
       if (isConflictingStay(form.check_in, form.check_out)) {
-        setError(
-          "The selected dates overlap with another reservation or maintenance period.",
-        );
+        setError(t.conflictingStay);
         return false;
       }
 
@@ -512,17 +582,12 @@ export default function AddReservationForm({
         !Number.isInteger(numberOfGuests) ||
         numberOfGuests < 1
       ) {
-        setError("Number of guests must be a whole number of at least 1.");
+        setError(t.guestCountError);
         return false;
       }
 
-      if (
-        selectedRoom &&
-        numberOfGuests > selectedRoom.capacity
-      ) {
-        setError(
-          `This room can accommodate a maximum of ${selectedRoom.capacity} guests. Please reduce the number of guests.`,
-        );
+      if (selectedRoom && numberOfGuests > selectedRoom.capacity) {
+        setError(t.capacityError(selectedRoom.capacity));
         return false;
       }
     }
@@ -531,9 +596,7 @@ export default function AddReservationForm({
   }
 
   function goToNextStep() {
-    if (!validateStep(currentStep)) {
-      return;
-    }
+    if (!validateStep(currentStep)) return;
 
     setCurrentStep((previous) => Math.min(previous + 1, 3));
     setError("");
@@ -549,16 +612,10 @@ export default function AddReservationForm({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
 
-    // Prevent reservation submission before the final step.
-    if (currentStep !== 3) {
-      return;
-    }
+    if (currentStep !== 3) return;
 
     if (!validateStep(1)) {
-      if (!reservation) {
-        setCurrentStep(1);
-      }
-
+      if (!reservation) setCurrentStep(1);
       return;
     }
 
@@ -595,9 +652,7 @@ export default function AddReservationForm({
           };
 
       await apiFetch(
-        reservation
-          ? `/reservations/${reservation.id}/`
-          : "/reservations/",
+        reservation ? `/reservations/${reservation.id}/` : "/reservations/",
         {
           method: reservation ? "PATCH" : "POST",
           body: JSON.stringify(payload),
@@ -608,40 +663,34 @@ export default function AddReservationForm({
     } catch (error) {
       console.error("Reservation submission failed:", error);
 
-      const fallbackMessage = reservation
-        ? "Failed to update reservation. Please check the selected dates and room availability."
-        : "Failed to create reservation. Please check the guest information, selected dates, and room availability.";
+      const fallbackMessage = reservation ? t.updateError : t.createError;
 
-      const errorMessage =
+      setError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : fallbackMessage;
-
-      setError(errorMessage);
+          : fallbackMessage,
+      );
     } finally {
       setLoading(false);
     }
   }
 
   const steps = [
-    { number: 1, label: "Guest Information" },
-    { number: 2, label: "Reservation Details" },
-    { number: 3, label: "Review & Confirm" },
+    { number: 1, label: t.guestInfo },
+    { number: 2, label: t.reservationDetails },
+    { number: 3, label: t.reviewConfirm },
   ];
 
   return (
-    <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      {/* Header */}
+    <div
+      dir={direction}
+      className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+    >
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-semibold text-slate-800">
-            {reservation ? "Edit Reservation" : "Add Reservation"}
-          </h2>
-
+          <h2 className="text-xl font-semibold text-slate-800">{t.title}</h2>
           <p className="mt-1 text-sm text-slate-500">
-            {reservation
-              ? "Update reservation details."
-              : "Complete the steps below to create a reservation."}
+            {reservation ? t.updateSubtitle : t.createSubtitle}
           </p>
         </div>
 
@@ -650,15 +699,14 @@ export default function AddReservationForm({
           onClick={onCancel}
           className="text-sm font-medium text-slate-500 hover:text-slate-800"
         >
-          Cancel
+          {t.cancel}
         </button>
       </div>
 
       {loadingData ? (
-        <p className="text-sm text-slate-500">Loading rooms...</p>
+        <p className="text-sm text-slate-500">{t.loadingRooms}</p>
       ) : (
         <form onSubmit={handleSubmit}>
-          {/* Step Indicator */}
           <div className="mb-7">
             <div className="mb-4 flex items-center justify-between gap-2">
               {steps.map((step, index) => (
@@ -676,7 +724,9 @@ export default function AddReservationForm({
                             : "bg-slate-100 text-slate-400"
                       }`}
                     >
-                      {currentStep > step.number ? "✓" : step.number}
+                      {currentStep > step.number
+                        ? "✓"
+                        : formatNumber(step.number)}
                     </div>
 
                     <span
@@ -706,45 +756,40 @@ export default function AddReservationForm({
             <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
               <div
                 className="h-full rounded-full bg-slate-800 transition-all duration-300"
-                style={{
-                  width: `${(currentStep / 3) * 100}%`,
-                }}
+                style={{ width: `${(currentStep / 3) * 100}%` }}
               />
             </div>
 
             <p className="mt-2 text-xs text-slate-400">
-              Step {currentStep} of 3
+              {t.step} {formatNumber(currentStep)} {t.of} ۳
             </p>
           </div>
 
-          {/* Error */}
           {error && (
-            <div className="mb-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">
+            <div
+              role="alert"
+              className="mb-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600"
+            >
               {error}
             </div>
           )}
 
-          {/* STEP 1: Guest Information */}
           {currentStep === 1 && (
             <div className="min-h-[300px] space-y-5">
               <div>
                 <h3 className="text-base font-semibold text-slate-800">
-                  Guest Information
+                  {t.guestInfo}
                 </h3>
-
                 <p className="mt-1 text-sm text-slate-500">
-                  {reservation
-                    ? "Guest information is read-only and cannot be changed."
-                    : "Enter the guest's details. Existing guests will be matched automatically."}
+                  {reservation ? t.guestReadOnly : t.guestInstructions}
                 </p>
               </div>
 
               {reservation ? (
                 <div>
                   <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Guest
+                    {t.guestInfo}
                   </label>
-
                   <div className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
                     {reservation.guest_name || "—"}
                   </div>
@@ -754,9 +799,8 @@ export default function AddReservationForm({
                   <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                     <div>
                       <label className="mb-2 block text-sm font-medium text-slate-700">
-                        First Name *
+                        {t.firstName} *
                       </label>
-
                       <input
                         type="text"
                         name="first_name"
@@ -764,16 +808,15 @@ export default function AddReservationForm({
                         onChange={handleGuestChange}
                         required
                         maxLength={100}
-                        placeholder="First name"
+                        placeholder={t.firstNamePlaceholder}
                         className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
                       />
                     </div>
 
                     <div>
                       <label className="mb-2 block text-sm font-medium text-slate-700">
-                        Last Name *
+                        {t.lastName} *
                       </label>
-
                       <input
                         type="text"
                         name="last_name"
@@ -781,16 +824,15 @@ export default function AddReservationForm({
                         onChange={handleGuestChange}
                         required
                         maxLength={100}
-                        placeholder="Last name"
+                        placeholder={t.lastNamePlaceholder}
                         className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
                       />
                     </div>
 
                     <div>
                       <label className="mb-2 block text-sm font-medium text-slate-700">
-                        Phone Number *
+                        {t.phone} *
                       </label>
-
                       <input
                         type="tel"
                         name="phone"
@@ -807,23 +849,20 @@ export default function AddReservationForm({
                             : "border-slate-200"
                         }`}
                       />
-
                       {guestFieldErrors.phone && (
                         <p role="alert" className="mt-1 text-xs text-red-600">
                           {guestFieldErrors.phone}
                         </p>
                       )}
-
                       <p className="mt-1 text-xs text-slate-400">
-                        Enter exactly 11 English digits.
+                        {t.phoneHint}
                       </p>
                     </div>
 
                     <div>
                       <label className="mb-2 block text-sm font-medium text-slate-700">
-                        National ID
+                        {t.nationalId}
                       </label>
-
                       <input
                         type="text"
                         name="national_id"
@@ -831,7 +870,7 @@ export default function AddReservationForm({
                         onChange={handleGuestChange}
                         maxLength={10}
                         inputMode="numeric"
-                        placeholder="National ID (optional)"
+                        placeholder={t.nationalIdPlaceholder}
                         aria-invalid={Boolean(guestFieldErrors.national_id)}
                         className={`w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-slate-400 ${
                           guestFieldErrors.national_id
@@ -839,61 +878,54 @@ export default function AddReservationForm({
                             : "border-slate-200"
                         }`}
                       />
-
                       {guestFieldErrors.national_id && (
                         <p role="alert" className="mt-1 text-xs text-red-600">
                           {guestFieldErrors.national_id}
                         </p>
                       )}
-
                       <p className="mt-1 text-xs text-slate-400">
-                        Optional. If entered, exactly 10 English digits.
+                        {t.nationalIdHint}
                       </p>
                     </div>
 
                     <div>
                       <label className="mb-2 block text-sm font-medium text-slate-700">
-                        Email
+                        {t.email}
                       </label>
-
                       <input
                         type="email"
                         name="email"
                         value={guestData.email}
                         onChange={handleGuestChange}
-                        placeholder="Email address (optional)"
+                        placeholder={t.emailPlaceholder}
                         className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
                       />
                     </div>
 
                     <div>
                       <label className="mb-2 block text-sm font-medium text-slate-700">
-                        Nationality
+                        {t.nationality}
                       </label>
-
                       <input
                         type="text"
                         name="nationality"
                         value={guestData.nationality}
                         onChange={handleGuestChange}
                         maxLength={50}
-                        placeholder="Nationality (optional)"
+                        placeholder={t.nationalityPlaceholder}
                         className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
                       />
                     </div>
                   </div>
 
                   <div className="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700">
-                    If this guest already exists, the system will connect the
-                    reservation to the existing guest record instead of
-                    creating a duplicate.
+                    {t.existingGuestInfo}
                   </div>
 
                   <div>
                     <label className="mb-2 block text-sm font-medium text-slate-700">
-                      Guest Notes
+                      {t.guestNotes}
                     </label>
-
                     <textarea
                       name="notes"
                       value={guestData.notes}
@@ -905,7 +937,7 @@ export default function AddReservationForm({
                         setError("");
                       }}
                       rows={2}
-                      placeholder="Optional guest notes..."
+                      placeholder={t.guestNotesPlaceholder}
                       className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
                     />
                   </div>
@@ -914,26 +946,22 @@ export default function AddReservationForm({
             </div>
           )}
 
-          {/* STEP 2: Reservation Details */}
           {currentStep === 2 && (
             <div className="min-h-[300px] space-y-5">
               <div>
                 <h3 className="text-base font-semibold text-slate-800">
-                  Reservation Details
+                  {t.reservationDetails}
                 </h3>
-
                 <p className="mt-1 text-sm text-slate-500">
-                  Select the room and stay dates.
+                  {t.selectRoomAndDates}
                 </p>
               </div>
 
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                {/* Room */}
                 <div>
                   <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Room *
+                    {t.room} *
                   </label>
-
                   <select
                     name="room"
                     value={form.room}
@@ -941,8 +969,7 @@ export default function AddReservationForm({
                     required
                     className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
                   >
-                    <option value="">Select room</option>
-
+                    <option value="">{t.selectRoom}</option>
                     {rooms.map((room) => (
                       <option
                         key={room.id}
@@ -952,22 +979,19 @@ export default function AddReservationForm({
                           String(room.id) !== form.room
                         }
                       >
-                        Room {room.number} — {room.room_type ?? ""} —{" "}
-                        {room.price_per_night} / night
-                        {room.status !== "AVAILABLE"
-                          ? ` (${room.status})`
-                          : ""}
+                        {t.room} {room.number} — {room.room_type} —{" "}
+                        {formatAmount(Number(room.price_per_night))} /{" "}
+                        {isPersian ? "شب" : "night"}
+                        {room.status !== "AVAILABLE" ? ` (${room.status})` : ""}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {/* Number of guests */}
                 <div>
                   <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Number of Guests *
+                    {t.numberOfGuests} *
                   </label>
-
                   <input
                     type="number"
                     name="number_of_guests"
@@ -979,23 +1003,21 @@ export default function AddReservationForm({
                   />
                 </div>
 
-                {/* Date Range */}
                 <div className="md:col-span-2">
                   <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Stay Dates *
+                    {t.stayDates} *
                   </label>
 
                   <button
                     type="button"
                     onClick={openCalendar}
-                    className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-3 text-left text-sm outline-none transition hover:border-slate-400"
+                    className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-3 text-start text-sm outline-none transition hover:border-slate-400"
                   >
                     <div className="flex flex-wrap items-center gap-3">
                       <div>
                         <span className="block text-xs text-slate-400">
-                          Check-in
+                          {t.checkIn}
                         </span>
-
                         <span
                           className={
                             form.check_in
@@ -1004,8 +1026,8 @@ export default function AddReservationForm({
                           }
                         >
                           {form.check_in
-                            ? formatDisplayDate(form.check_in)
-                            : "Select date"}
+                            ? formatDisplayDate(form.check_in, language)
+                            : t.selectDate}
                         </span>
                       </div>
 
@@ -1013,9 +1035,8 @@ export default function AddReservationForm({
 
                       <div>
                         <span className="block text-xs text-slate-400">
-                          Check-out
+                          {t.checkOut}
                         </span>
-
                         <span
                           className={
                             form.check_out
@@ -1024,21 +1045,19 @@ export default function AddReservationForm({
                           }
                         >
                           {form.check_out
-                            ? formatDisplayDate(form.check_out)
-                            : "Select date"}
+                            ? formatDisplayDate(form.check_out, language)
+                            : t.selectDate}
                         </span>
                       </div>
                     </div>
-
                     <span className="text-lg">📅</span>
                   </button>
 
-                  {/* Shared Room Availability Calendar */}
                   {showCalendar && (
                     <div className="relative mt-2 w-full max-w-md">
                       {loadingCalendarReservations && (
                         <p className="mb-3 text-center text-xs text-slate-500">
-                          Loading room bookings...
+                          {t.loadingCalendar}
                         </p>
                       )}
 
@@ -1086,44 +1105,38 @@ export default function AddReservationForm({
                 </div>
               </div>
 
-              {/* Reservation Notes */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Reservation Notes
+                  {t.reservationNotes}
                 </label>
-
                 <textarea
                   name="notes"
                   value={form.notes}
                   onChange={handleChange}
                   rows={3}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400"
-                  placeholder="Optional reservation notes..."
+                  placeholder={t.reservationNotesPlaceholder}
                 />
               </div>
             </div>
           )}
 
-          {/* STEP 3: Review */}
           {currentStep === 3 && (
             <div className="min-h-[300px] space-y-5">
               <div>
                 <h3 className="text-base font-semibold text-slate-800">
-                  Review & Confirm
+                  {t.reviewConfirm}
                 </h3>
-
                 <p className="mt-1 text-sm text-slate-500">
-                  Please review the information before submitting.
+                  {t.reviewInstructions}
                 </p>
               </div>
 
-              {/* Guest Summary */}
               <div className="rounded-xl border border-slate-200 p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h4 className="text-sm font-semibold text-slate-800">
-                    Guest Information
+                    {t.guestInfo}
                   </h4>
-
                   {!reservation && (
                     <button
                       type="button"
@@ -1133,49 +1146,43 @@ export default function AddReservationForm({
                       }}
                       className="text-xs font-semibold text-slate-600 hover:text-slate-900"
                     >
-                      Edit
+                      {t.edit}
                     </button>
                   )}
                 </div>
 
                 {reservation ? (
-                  <div>
-                    <p className="font-medium text-slate-800">
-                      {reservation.guest_name || "—"}
-                    </p>
-                  </div>
+                  <p className="font-medium text-slate-800">
+                    {reservation.guest_name || "—"}
+                  </p>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                     <div>
-                      <p className="text-xs text-slate-400">Full Name</p>
+                      <p className="text-xs text-slate-400">{t.fullName}</p>
                       <p className="mt-1 font-medium text-slate-800">
                         {guestData.first_name} {guestData.last_name}
                       </p>
                     </div>
-
                     <div>
-                      <p className="text-xs text-slate-400">Phone</p>
+                      <p className="text-xs text-slate-400">{t.phone}</p>
                       <p className="mt-1 font-medium text-slate-800">
                         {guestData.phone}
                       </p>
                     </div>
-
                     <div>
-                      <p className="text-xs text-slate-400">National ID</p>
+                      <p className="text-xs text-slate-400">{t.nationalId}</p>
                       <p className="mt-1 font-medium text-slate-800">
                         {guestData.national_id || "—"}
                       </p>
                     </div>
-
                     <div>
-                      <p className="text-xs text-slate-400">Email</p>
+                      <p className="text-xs text-slate-400">{t.email}</p>
                       <p className="mt-1 break-all font-medium text-slate-800">
                         {guestData.email || "—"}
                       </p>
                     </div>
-
                     <div>
-                      <p className="text-xs text-slate-400">Nationality</p>
+                      <p className="text-xs text-slate-400">{t.nationality}</p>
                       <p className="mt-1 font-medium text-slate-800">
                         {guestData.nationality || "—"}
                       </p>
@@ -1184,13 +1191,11 @@ export default function AddReservationForm({
                 )}
               </div>
 
-              {/* Reservation Summary */}
               <div className="rounded-xl border border-slate-200 p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h4 className="text-sm font-semibold text-slate-800">
-                    Reservation Details
+                    {t.reservationDetails}
                   </h4>
-
                   <button
                     type="button"
                     onClick={() => {
@@ -1199,67 +1204,64 @@ export default function AddReservationForm({
                     }}
                     className="text-xs font-semibold text-slate-600 hover:text-slate-900"
                   >
-                    Edit
+                    {t.edit}
                   </button>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                   <div>
-                    <p className="text-xs text-slate-400">Room</p>
+                    <p className="text-xs text-slate-400">{t.room}</p>
                     <p className="mt-1 font-medium text-slate-800">
                       {selectedRoom
-                        ? `Room ${selectedRoom.number} — ${selectedRoom.room_type}`
-                        : "No room selected"}
+                        ? `${t.room} ${selectedRoom.number} — ${selectedRoom.room_type}`
+                        : t.noRoom}
                     </p>
                   </div>
-
                   <div>
-                    <p className="text-xs text-slate-400">Number of Guests</p>
+                    <p className="text-xs text-slate-400">{t.numberOfGuests}</p>
                     <p className="mt-1 font-medium text-slate-800">
-                      {form.number_of_guests}
+                      {formatNumber(form.number_of_guests)}
                     </p>
                   </div>
-
                   <div>
-                    <p className="text-xs text-slate-400">Check-in</p>
+                    <p className="text-xs text-slate-400">{t.checkIn}</p>
                     <p className="mt-1 font-medium text-slate-800">
-                      {formatDisplayDate(form.check_in)}
+                      {formatDisplayDate(form.check_in, language)}
                     </p>
                   </div>
-
                   <div>
-                    <p className="text-xs text-slate-400">Check-out</p>
+                    <p className="text-xs text-slate-400">{t.checkOut}</p>
                     <p className="mt-1 font-medium text-slate-800">
-                      {formatDisplayDate(form.check_out)}
+                      {formatDisplayDate(form.check_out, language)}
                     </p>
                   </div>
-
                   <div>
-                    <p className="text-xs text-slate-400">Price per Night</p>
+                    <p className="text-xs text-slate-400">{t.pricePerNight}</p>
                     <p className="mt-1 font-medium text-slate-800">
-                      {selectedRoom?.price_per_night ?? "—"}
+                      {selectedRoom
+                        ? formatAmount(Number(selectedRoom.price_per_night))
+                        : t.noValue}
                     </p>
                   </div>
-
                   <div>
-                    <p className="text-xs text-slate-400">Number of Nights</p>
+                    <p className="text-xs text-slate-400">{t.numberOfNights}</p>
                     <p className="mt-1 font-medium text-slate-800">
-                      {numberOfNights > 0 ? numberOfNights : "—"}
+                      {numberOfNights > 0
+                        ? formatNumber(numberOfNights)
+                        : t.noValue}
                     </p>
                   </div>
-
                   <div>
-                    <p className="text-xs text-slate-400">Total Amount</p>
+                    <p className="text-xs text-slate-400">{t.totalAmount}</p>
                     <p className="mt-1 font-semibold text-slate-900">
                       {totalAmount !== null
                         ? formatAmount(totalAmount)
-                        : "—"}
+                        : t.noValue}
                     </p>
                   </div>
-
                   <div>
                     <p className="text-xs text-slate-400">
-                      Reservation Notes
+                      {t.reservationNotes}
                     </p>
                     <p className="mt-1 whitespace-pre-wrap text-slate-700">
                       {form.notes || "—"}
@@ -1270,14 +1272,12 @@ export default function AddReservationForm({
 
               {!reservation && (
                 <div className="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700">
-                  The system will check whether this guest already exists
-                  before creating a new guest profile.
+                  {t.guestAlreadyExists}
                 </div>
               )}
             </div>
           )}
 
-          {/* Navigation */}
           <div className="mt-7 flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               {currentStep > 1 && (
@@ -1287,7 +1287,7 @@ export default function AddReservationForm({
                   disabled={loading}
                   className="w-full rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
                 >
-                  ← Back
+                  {isPersian ? "→ بازگشت" : "← Back"}
                 </button>
               )}
             </div>
@@ -1299,7 +1299,7 @@ export default function AddReservationForm({
                 disabled={loading}
                 className="rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
               >
-                Cancel
+                {t.cancel}
               </button>
 
               {currentStep < 3 ? (
@@ -1311,7 +1311,7 @@ export default function AddReservationForm({
                   }}
                   className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
                 >
-                  Next →
+                  {isPersian ? "مرحله بعد ←" : "Next →"}
                 </button>
               ) : (
                 <button
@@ -1321,11 +1321,11 @@ export default function AddReservationForm({
                 >
                   {loading
                     ? reservation
-                      ? "Saving..."
-                      : "Creating..."
+                      ? t.saving
+                      : t.creating
                     : reservation
-                      ? "Confirm Changes"
-                      : "Create Reservation"}
+                      ? t.confirmChanges
+                      : t.createReservation}
                 </button>
               )}
             </div>
