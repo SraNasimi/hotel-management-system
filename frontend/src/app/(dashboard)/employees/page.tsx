@@ -2,8 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
+
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber, toEnglishDigits } from "@/i18n/numbers";
+import { formatDate as formatLocalizedDate } from "@/i18n/date";
+import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
 
 interface Employee {
   id: number;
@@ -43,6 +48,119 @@ const EMPLOYEE_ROLES = [
   { value: "MANAGER", label: "Manager" },
 ];
 
+const translations: Record<string, string> = {
+  Employees: "کارکنان",
+  "Manage hotel employees, roles, departments, and account activation.":
+    "کارکنان هتل، نقش‌های سیستمی، دپارتمان‌ها و فعال‌سازی حساب‌ها را مدیریت کنید.",
+  "Add Employee": "افزودن کارمند",
+  "Employee summary": "خلاصه کارکنان",
+  "Total Employees": "تعداد کل کارکنان",
+  "All employee records": "تمام سوابق کارکنان",
+  "Active Employees": "کارکنان فعال",
+  "Employees marked as active": "کارکنانی که وضعیت فعال دارند",
+  Departments: "دپارتمان‌ها",
+  "inactive employee(s)": "کارمند غیرفعال",
+  "Search & Filter": "جستجو و فیلتر",
+  "Search Employee": "جستجوی کارمند",
+  "Name, phone, position, role...": "نام، تلفن، سمت، نقش و...",
+  Department: "دپارتمان",
+  "All Departments": "همه دپارتمان‌ها",
+  Status: "وضعیت",
+  "All Statuses": "همه وضعیت‌ها",
+  Active: "فعال",
+  Inactive: "غیرفعال",
+  Showing: "نمایش",
+  of: "از",
+  employees: "کارمند",
+  "Clear Filters": "پاک کردن فیلترها",
+  "Loading employees...": "در حال بارگذاری کارکنان...",
+  "No employees found": "کارمندی پیدا نشد",
+  "Try changing your search terms or filters.":
+    "عبارت جستجو یا فیلترهای خود را تغییر دهید.",
+  "All Employees": "همه کارکنان",
+  "Employee details, roles, and account status.":
+    "اطلاعات کارکنان، نقش‌ها و وضعیت حساب کاربری.",
+  Employee: "کارمند",
+  "System Role": "نقش سیستمی",
+  Phone: "تلفن",
+  Position: "سمت شغلی",
+  "Hire Date": "تاریخ استخدام",
+  Salary: "حقوق",
+  Actions: "عملیات",
+  "Account linked": "حساب کاربری متصل است",
+  "Awaiting activation": "در انتظار فعال‌سازی",
+  "View Code": "مشاهده کد",
+  Deactivate: "غیرفعال کردن",
+  Rehire: "استخدام مجدد",
+  Edit: "ویرایش",
+  "Edit Employee": "ویرایش کارمند",
+  "Update the employee's information.": "اطلاعات کارمند را ویرایش کنید.",
+  "Register the employee before they create their own account.":
+    "پیش از ایجاد حساب کاربری توسط کارمند، اطلاعات او را ثبت کنید.",
+  "Close form": "بستن فرم",
+  "First Name": "نام",
+  "Last Name": "نام خانوادگی",
+  "Select System Role": "انتخاب نقش سیستمی",
+  "This role determines which parts of the system the employee can access.":
+    "این نقش مشخص می‌کند کارمند به کدام بخش‌های سیستم دسترسی داشته باشد.",
+  "The role cannot be changed after the employee activates their account.":
+    "پس از فعال‌سازی حساب کارمند، امکان تغییر نقش وجود ندارد.",
+  "National ID": "کد ملی",
+  "Enter exactly 11 English digits.": "دقیقاً ۱۱ رقم انگلیسی وارد کنید.",
+  "10-digit National ID": "کد ملی ۱۰ رقمی",
+  "Optional. If entered, exactly 10 English digits.":
+    "اختیاری؛ در صورت ورود، باید دقیقاً ۱۰ رقم انگلیسی باشد.",
+  "e.g. Front Desk": "مثلاً پذیرش",
+  "Job Position": "عنوان شغلی",
+  "e.g. Receptionist": "مثلاً مسئول پذیرش",
+  "Select hire date": "انتخاب تاریخ استخدام",
+  Notes: "توضیحات",
+  "Additional information...": "اطلاعات تکمیلی...",
+  Cancel: "انصراف",
+  "Saving...": "در حال ذخیره...",
+  "Save Changes": "ذخیره تغییرات",
+  "Register Employee": "ثبت کارمند",
+  "Employee Registered": "کارمند ثبت شد",
+  "Activation Code": "کد فعال‌سازی",
+  "Give this activation code to the employee. They will use it to create their own username and password.":
+    "این کد فعال‌سازی را در اختیار کارمند قرار دهید. او با استفاده از این کد می‌تواند نام کاربری و رمز عبور خود را ایجاد کند.",
+  "One-time activation code": "کد فعال‌سازی یک‌بارمصرف",
+  "Store this code securely and share it only with the intended employee. It should be used once.":
+    "این کد را در محل امن نگهداری کنید و فقط در اختیار کارمند موردنظر قرار دهید. کد فقط یک‌بار قابل استفاده است.",
+  "Copy Code": "کپی کد",
+  Close: "بستن",
+  "Activation code copied successfully.": "کد فعال‌سازی با موفقیت کپی شد.",
+  "Deactivate Employee": "غیرفعال کردن کارمند",
+  "Rehire Employee": "استخدام مجدد کارمند",
+  "Are you sure you want to": "آیا مطمئن هستید که می‌خواهید",
+  deactivate: "غیرفعال کنید",
+  rehire: "مجدداً استخدام کنید",
+  "Please wait...": "لطفاً صبر کنید...",
+  "Please enter the employee's first and last name.":
+    "لطفاً نام و نام خانوادگی کارمند را وارد کنید.",
+  "Please select a system role.": "لطفاً نقش سیستمی را انتخاب کنید.",
+  "Phone number must contain exactly 11 English digits.":
+    "شماره تلفن باید دقیقاً شامل ۱۱ رقم انگلیسی باشد.",
+  "National ID must contain exactly 10 English digits.":
+    "کد ملی باید دقیقاً شامل ۱۰ رقم انگلیسی باشد.",
+  "Please enter the employee's job position.":
+    "لطفاً عنوان شغلی کارمند را وارد کنید.",
+  "Please enter a valid salary.": "لطفاً مبلغ حقوق معتبر وارد کنید.",
+  "Salary cannot be negative.": "حقوق نمی‌تواند منفی باشد.",
+  "Employee information updated successfully.":
+    "اطلاعات کارمند با موفقیت به‌روزرسانی شد.",
+  "Employee was created, but no activation code was returned. Check the backend response.":
+    "کارمند ثبت شد، اما کد فعال‌سازی دریافت نشد. پاسخ سرور را بررسی کنید.",
+  "Failed to load employees.": "بارگذاری کارکنان ناموفق بود.",
+  "Failed to save employee.": "ذخیره اطلاعات کارمند ناموفق بود.",
+  "This employee does not have a pending activation code.":
+    "این کارمند کد فعال‌سازی در انتظار استفاده ندارد.",
+  "Failed to update employee status.": "به‌روزرسانی وضعیت کارمند ناموفق بود.",
+  "Could not copy the code. Please select and copy it manually.":
+    "کپی کردن کد ممکن نبود. لطفاً کد را انتخاب و به‌صورت دستی کپی کنید.",
+  "Employee #": "کارمند شماره ",
+};
+
 const inputClass =
   "w-full min-w-0 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-gray-50";
 
@@ -75,16 +193,6 @@ function getErrorMessage(error: unknown, fallback: string): string {
     : fallback;
 }
 
-function formatSalary(salary: string | null) {
-  if (salary === null || salary === "") return "-";
-
-  const amount = Number(salary);
-
-  return Number.isFinite(amount)
-    ? amount.toLocaleString(undefined, { maximumFractionDigits: 2 })
-    : salary;
-}
-
 function getInitials(name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);
 
@@ -96,14 +204,27 @@ function getInitials(name: string) {
     : "E";
 }
 
-function getRoleLabel(role: string) {
-  return (
-    EMPLOYEE_ROLES.find((item) => item.value === role)?.label || role || "-"
-  );
+function getRoleLabel(role: string, language: "fa" | "en") {
+  const labels: Record<string, { fa: string; en: string }> = {
+    RECEPTION: { fa: "پذیرش", en: "Reception" },
+    HOUSEKEEPING: { fa: "خانه‌داری", en: "Housekeeping" },
+    MAINTENANCE: { fa: "تأسیسات و تعمیرات", en: "Maintenance" },
+    INVENTORY: { fa: "انبارداری", en: "Inventory" },
+    MANAGER: { fa: "مدیر", en: "Manager" },
+  };
+
+  return labels[role]?.[language] ?? role ?? "-";
 }
 
 export default function EmployeesPage() {
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+  const isPersian = language === "fa";
+
+  const t = (value: string) =>
+    isPersian ? (translations[value] ?? value) : value;
+
+  const number = (value: number) => formatNumber(value, language);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -195,7 +316,7 @@ export default function EmployeesPage() {
       }
     }
 
-    return `Employee #${employee.id}`;
+    return `${t("Employee #")}${number(employee.id)}`;
   }
 
   function openAddModal() {
@@ -255,7 +376,10 @@ export default function EmployeesPage() {
 
     setForm((previous) => ({
       ...previous,
-      [name]: value,
+      [name]:
+        name === "phone" || name === "national_id"
+          ? toEnglishDigits(value)
+          : value,
     }));
   }
 
@@ -264,38 +388,37 @@ export default function EmployeesPage() {
     setError("");
 
     if (!form.first_name.trim() || !form.last_name.trim()) {
-      setError("Please enter the employee's first and last name.");
+      setError(t("Please enter the employee's first and last name."));
       return;
     }
 
     if (!form.role) {
-      setError("Please select a system role.");
-      return;
-    }
-    // Validate phone number: exactly 11 English digits.
-    if (!/^[0-9]{11}$/.test(form.phone)) {
-      setError("Phone number must contain exactly 11 English digits.");
+      setError(t("Please select a system role."));
       return;
     }
 
-    // Validate national ID only if provided: exactly 10 English digits.
+    if (!/^[0-9]{11}$/.test(form.phone)) {
+      setError(t("Phone number must contain exactly 11 English digits."));
+      return;
+    }
+
     if (form.national_id && !/^[0-9]{10}$/.test(form.national_id)) {
-      setError("National ID must contain exactly 10 English digits.");
+      setError(t("National ID must contain exactly 10 English digits."));
       return;
     }
 
     if (!form.position.trim()) {
-      setError("Please enter the employee's job position.");
+      setError(t("Please enter the employee's job position."));
       return;
     }
 
     if (form.salary && !Number.isFinite(Number(form.salary))) {
-      setError("Please enter a valid salary.");
+      setError(t("Please enter a valid salary."));
       return;
     }
 
     if (form.salary && Number(form.salary) < 0) {
-      setError("Salary cannot be negative.");
+      setError(t("Salary cannot be negative."));
       return;
     }
 
@@ -398,6 +521,7 @@ export default function EmployeesPage() {
       );
     }
   }
+
   const departments = Array.from(
     new Set(
       employees
@@ -442,15 +566,44 @@ export default function EmployeesPage() {
   const inactiveEmployees = employees.length - activeEmployees;
   const departmentCount = departments.length;
 
+  const tableHeadings = [
+    "Employee",
+    "System Role",
+    "Phone",
+    "Department",
+    "Position",
+    "Hire Date",
+    "Salary",
+    "Status",
+    "Actions",
+  ];
+
+  function formatSalary(salary: string | null) {
+    if (salary === null || salary === "") return "-";
+
+    const amount = Number(salary);
+
+    return Number.isFinite(amount)
+      ? formatNumber(amount, language, { maximumFractionDigits: 2 })
+      : salary;
+  }
+
+  function formatHireDate(value: string | null) {
+    if (!value) return "-";
+    return formatLocalizedDate(value.slice(0, 10), language);
+  }
+
   return (
-    <div className="min-w-0 space-y-6 sm:space-y-8">
+    <div dir={direction} className="min-w-0 space-y-6 sm:space-y-8">
       <header className="flex flex-col gap-4 border-b border-gray-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-            Employees
+            {t("Employees")}
           </h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-500 sm:text-base">
-            Manage hotel employees, roles, departments, and account activation.
+            {t(
+              "Manage hotel employees, roles, departments, and account activation.",
+            )}
           </p>
         </div>
 
@@ -462,47 +615,56 @@ export default function EmployeesPage() {
           <span className="text-lg" aria-hidden="true">
             +
           </span>
-          Add Employee
+          {t("Add Employee")}
         </button>
       </header>
+
       {successMessage && (
         <div
           role="status"
           className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
         >
-          {successMessage}
+          {t(successMessage)}
         </div>
       )}
 
       <section
-        aria-label="Employee summary"
+        aria-label={t("Employee summary")}
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
       >
         <article className={`${cardClass} p-5`}>
-          <p className="text-sm font-medium text-gray-500">Total Employees</p>
-          <p className="mt-3 text-3xl font-bold text-gray-900">
-            {employees.length}
+          <p className="text-sm font-medium text-gray-500">
+            {t("Total Employees")}
           </p>
-          <p className="mt-3 text-sm text-gray-500">All employee records</p>
+          <p className="mt-3 text-3xl font-bold text-gray-900">
+            {number(employees.length)}
+          </p>
+          <p className="mt-3 text-sm text-gray-500">
+            {t("All employee records")}
+          </p>
         </article>
 
         <article className={`${cardClass} p-5`}>
-          <p className="text-sm font-medium text-gray-500">Active Employees</p>
+          <p className="text-sm font-medium text-gray-500">
+            {t("Active Employees")}
+          </p>
           <p className="mt-3 text-3xl font-bold text-gray-900">
-            {activeEmployees}
+            {number(activeEmployees)}
           </p>
           <p className="mt-3 text-sm text-gray-500">
-            Employees marked as active
+            {t("Employees marked as active")}
           </p>
         </article>
 
         <article className={`${cardClass} p-5 sm:col-span-2 xl:col-span-1`}>
-          <p className="text-sm font-medium text-gray-500">Departments</p>
+          <p className="text-sm font-medium text-gray-500">
+            {t("Departments")}
+          </p>
           <p className="mt-3 text-3xl font-bold text-gray-900">
-            {departmentCount}
+            {number(departmentCount)}
           </p>
           <p className="mt-3 text-sm text-gray-500">
-            {inactiveEmployees} inactive employee(s)
+            {number(inactiveEmployees)} {t("inactive employee(s)")}
           </p>
         </article>
       </section>
@@ -512,10 +674,10 @@ export default function EmployeesPage() {
           type="button"
           onClick={() => setShowFilters(!showFilters)}
           aria-expanded={showFilters}
-          className="flex w-full items-center justify-between px-5 py-4 text-left"
+          className="flex w-full items-center justify-between px-5 py-4 text-start"
         >
           <span className="text-sm font-medium text-gray-700">
-            🔍 Search &amp; Filter
+            {isPersian ? "🔍 جستجو و فیلتر" : "🔍 Search & Filter"}
           </span>
           <span className="text-sm text-gray-400">
             {showFilters ? "⌃" : "⌄"}
@@ -530,13 +692,13 @@ export default function EmployeesPage() {
                   htmlFor="employee-search"
                   className="mb-1.5 block text-xs font-medium text-gray-600"
                 >
-                  Search Employee
+                  {t("Search Employee")}
                 </label>
                 <input
                   id="employee-search"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Name, phone, position, role..."
+                  placeholder={t("Name, phone, position, role...")}
                   className={inputClass}
                 />
               </div>
@@ -546,7 +708,7 @@ export default function EmployeesPage() {
                   htmlFor="department-filter"
                   className="mb-1.5 block text-xs font-medium text-gray-600"
                 >
-                  Department
+                  {t("Department")}
                 </label>
                 <select
                   id="department-filter"
@@ -554,7 +716,7 @@ export default function EmployeesPage() {
                   onChange={(event) => setDepartmentFilter(event.target.value)}
                   className={inputClass}
                 >
-                  <option value="ALL">All Departments</option>
+                  <option value="ALL">{t("All Departments")}</option>
                   {departments.map((department) => (
                     <option key={department} value={department}>
                       {department}
@@ -568,7 +730,7 @@ export default function EmployeesPage() {
                   htmlFor="status-filter"
                   className="mb-1.5 block text-xs font-medium text-gray-600"
                 >
-                  Status
+                  {t("Status")}
                 </label>
                 <select
                   id="status-filter"
@@ -576,17 +738,17 @@ export default function EmployeesPage() {
                   onChange={(event) => setStatusFilter(event.target.value)}
                   className={inputClass}
                 >
-                  <option value="ALL">All Statuses</option>
-                  <option value="ACTIVE">Active</option>
-                  <option value="INACTIVE">Inactive</option>
+                  <option value="ALL">{t("All Statuses")}</option>
+                  <option value="ACTIVE">{t("Active")}</option>
+                  <option value="INACTIVE">{t("Inactive")}</option>
                 </select>
               </div>
             </div>
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-gray-500">
-                Showing {filteredEmployees.length} of {employees.length}{" "}
-                employees
+                {t("Showing")} {number(filteredEmployees.length)} {t("of")}{" "}
+                {number(employees.length)} {t("employees")}
               </p>
               <button
                 type="button"
@@ -597,7 +759,7 @@ export default function EmployeesPage() {
                 }}
                 className="text-sm font-medium text-gray-600 hover:text-gray-900"
               >
-                Clear Filters
+                {t("Clear Filters")}
               </button>
             </div>
           </div>
@@ -609,16 +771,16 @@ export default function EmployeesPage() {
           <div className="p-10 text-center" role="status">
             <div className="mx-auto mb-4 h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-blue-600" />
             <p className="text-sm font-medium text-gray-700">
-              Loading employees...
+              {t("Loading employees...")}
             </p>
           </div>
         ) : filteredEmployees.length === 0 ? (
           <div className="px-5 py-12 text-center">
             <h2 className="text-lg font-semibold text-gray-900">
-              No employees found
+              {t("No employees found")}
             </h2>
             <p className="mt-2 text-sm text-gray-500">
-              Try changing your search terms or filters.
+              {t("Try changing your search terms or filters.")}
             </p>
           </div>
         ) : (
@@ -626,38 +788,29 @@ export default function EmployeesPage() {
             <div className="flex flex-col gap-2 border-b border-gray-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <div>
                 <h2 className="text-base font-semibold text-gray-900">
-                  All Employees
+                  {t("All Employees")}
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  Employee details, roles, and account status.
+                  {t("Employee details, roles, and account status.")}
                 </p>
               </div>
               <span className="inline-flex self-start rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                {filteredEmployees.length} employee(s)
+                {number(filteredEmployees.length)}{" "}
+                {isPersian ? "کارمند" : "employee(s)"}
               </span>
             </div>
 
             <div className="min-w-0 overflow-x-auto">
-              <table className="w-full min-w-[1150px] text-left">
+              <table className="w-full min-w-[1150px] text-start">
                 <thead className="border-b border-gray-200 bg-gray-50">
                   <tr>
-                    {[
-                      "Employee",
-                      "System Role",
-                      "Phone",
-                      "Department",
-                      "Position",
-                      "Hire Date",
-                      "Salary",
-                      "Status",
-                      "Actions",
-                    ].map((heading) => (
+                    {tableHeadings.map((heading) => (
                       <th
                         key={heading}
                         scope="col"
-                        className="whitespace-nowrap px-4 py-4 text-xs font-semibold uppercase tracking-wide text-gray-500"
+                        className="whitespace-nowrap px-4 py-4 text-start text-xs font-semibold uppercase tracking-wide text-gray-500"
                       >
-                        {heading}
+                        {t(heading)}
                       </th>
                     ))}
                   </tr>
@@ -667,12 +820,6 @@ export default function EmployeesPage() {
                   {filteredEmployees.map((employee) => {
                     const employeeName = getEmployeeName(employee);
                     const isCurrentUser = employee.user === currentUserId;
-                    console.log("Employee check:", {
-                      employeeId: employee.id,
-                      employeeUserId: employee.user,
-                      currentUserId,
-                      isCurrentUser,
-                    });
 
                     return (
                       <tr
@@ -689,17 +836,18 @@ export default function EmployeesPage() {
                                 {employeeName}
                               </p>
                               <p className="mt-1 text-xs text-gray-500">
-                                ID: {employee.id} ·{" "}
+                                {isPersian ? "شناسه: " : "ID: "}
+                                {number(employee.id)} ·{" "}
                                 {employee.user !== null
-                                  ? "Account linked"
-                                  : "Awaiting activation"}
+                                  ? t("Account linked")
+                                  : t("Awaiting activation")}
                               </p>
                             </div>
                           </div>
                         </td>
 
                         <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-600">
-                          {getRoleLabel(employee.role)}
+                          {getRoleLabel(employee.role, language)}
                         </td>
 
                         <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-600">
@@ -715,7 +863,7 @@ export default function EmployeesPage() {
                         </td>
 
                         <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-600">
-                          {employee.hire_date || "-"}
+                          {formatHireDate(employee.hire_date)}
                         </td>
 
                         <td className="whitespace-nowrap px-4 py-4 text-sm font-medium text-gray-800">
@@ -737,7 +885,7 @@ export default function EmployeesPage() {
                                   : "bg-red-500"
                               }`}
                             />
-                            {employee.is_active ? "Active" : "Inactive"}
+                            {employee.is_active ? t("Active") : t("Inactive")}
                           </span>
                         </td>
 
@@ -750,7 +898,7 @@ export default function EmployeesPage() {
                                 onClick={() => openActivationCode(employee)}
                                 className="whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
                               >
-                                View Code
+                                {t("View Code")}
                               </button>
                             )}
 
@@ -768,7 +916,9 @@ export default function EmployeesPage() {
                                     : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                                 }`}
                               >
-                                {employee.is_active ? "Deactivate" : "Rehire"}
+                                {employee.is_active
+                                  ? t("Deactivate")
+                                  : t("Rehire")}
                               </button>
                             )}
 
@@ -778,7 +928,7 @@ export default function EmployeesPage() {
                               onClick={() => openEditModal(employee)}
                               className="whitespace-nowrap rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-blue-50"
                             >
-                              Edit
+                              {t("Edit")}
                             </button>
                           </div>
                         </td>
@@ -794,6 +944,7 @@ export default function EmployeesPage() {
 
       {showModal && (
         <div
+          dir={direction}
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-gray-950/50 p-3 backdrop-blur-sm sm:p-5"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !actionLoading) {
@@ -813,12 +964,14 @@ export default function EmployeesPage() {
                   id="employee-modal-title"
                   className="text-xl font-bold text-gray-900"
                 >
-                  {editingEmployee ? "Edit Employee" : "Add Employee"}
+                  {editingEmployee ? t("Edit Employee") : t("Add Employee")}
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
                   {editingEmployee
-                    ? "Update the employee's information."
-                    : "Register the employee before they create their own account."}
+                    ? t("Update the employee's information.")
+                    : t(
+                        "Register the employee before they create their own account.",
+                      )}
                 </p>
               </div>
 
@@ -826,7 +979,7 @@ export default function EmployeesPage() {
                 type="button"
                 onClick={closeModal}
                 disabled={actionLoading}
-                aria-label="Close form"
+                aria-label={t("Close form")}
                 className="flex h-9 w-9 items-center justify-center rounded-xl text-2xl text-gray-400 hover:bg-gray-100"
               >
                 ×
@@ -849,7 +1002,7 @@ export default function EmployeesPage() {
                     htmlFor="employee-first-name"
                     className="mb-2 block text-sm font-semibold text-gray-700"
                   >
-                    First Name <span className="text-red-500">*</span>
+                    {t("First Name")} <span className="text-red-500">*</span>
                   </label>
                   <input
                     id="employee-first-name"
@@ -867,7 +1020,7 @@ export default function EmployeesPage() {
                     htmlFor="employee-last-name"
                     className="mb-2 block text-sm font-semibold text-gray-700"
                   >
-                    Last Name <span className="text-red-500">*</span>
+                    {t("Last Name")} <span className="text-red-500">*</span>
                   </label>
                   <input
                     id="employee-last-name"
@@ -886,7 +1039,7 @@ export default function EmployeesPage() {
                   htmlFor="employee-role"
                   className="mb-2 block text-sm font-semibold text-gray-700"
                 >
-                  System Role <span className="text-red-500">*</span>
+                  {t("System Role")} <span className="text-red-500">*</span>
                 </label>
                 <select
                   id="employee-role"
@@ -897,22 +1050,24 @@ export default function EmployeesPage() {
                   disabled={Boolean(editingEmployee?.user)}
                   className={inputClass}
                 >
-                  <option value="">Select System Role</option>
+                  <option value="">{t("Select System Role")}</option>
 
                   {EMPLOYEE_ROLES.map((role) => (
                     <option key={role.value} value={role.value}>
-                      {role.label}
+                      {getRoleLabel(role.value, language)}
                     </option>
                   ))}
                 </select>
                 <p className="mt-1 text-xs text-gray-500">
-                  This role determines which parts of the system the employee
-                  can access.
+                  {t(
+                    "This role determines which parts of the system the employee can access.",
+                  )}
                 </p>
                 {editingEmployee?.user && (
                   <p className="mt-1 text-xs text-amber-700">
-                    The role cannot be changed after the employee activates
-                    their account.
+                    {t(
+                      "The role cannot be changed after the employee activates their account.",
+                    )}
                   </p>
                 )}
               </div>
@@ -923,7 +1078,7 @@ export default function EmployeesPage() {
                     htmlFor="employee-phone"
                     className="mb-2 block text-sm font-semibold text-gray-700"
                   >
-                    Phone <span className="text-red-500">*</span>
+                    {t("Phone")} <span className="text-red-500">*</span>
                   </label>
                   <input
                     id="employee-phone"
@@ -936,9 +1091,10 @@ export default function EmployeesPage() {
                     inputMode="numeric"
                     placeholder="09123456789"
                     className={inputClass}
+                    dir="ltr"
                   />
                   <p className="mt-1 text-xs text-gray-500">
-                    Enter exactly 11 English digits.
+                    {t("Enter exactly 11 English digits.")}
                   </p>
                 </div>
 
@@ -947,7 +1103,7 @@ export default function EmployeesPage() {
                     htmlFor="employee-national-id"
                     className="mb-2 block text-sm font-semibold text-gray-700"
                   >
-                    National ID
+                    {t("National ID")}
                   </label>
                   <input
                     id="employee-national-id"
@@ -957,11 +1113,12 @@ export default function EmployeesPage() {
                     onChange={handleChange}
                     maxLength={10}
                     inputMode="numeric"
-                    placeholder="10-digit National ID"
+                    placeholder={t("10-digit National ID")}
                     className={inputClass}
+                    dir="ltr"
                   />
                   <p className="mt-1 text-xs text-gray-500">
-                    Optional. If entered, exactly 10 English digits.
+                    {t("Optional. If entered, exactly 10 English digits.")}
                   </p>
                 </div>
               </div>
@@ -972,14 +1129,14 @@ export default function EmployeesPage() {
                     htmlFor="employee-department"
                     className="mb-2 block text-sm font-semibold text-gray-700"
                   >
-                    Department
+                    {t("Department")}
                   </label>
                   <input
                     id="employee-department"
                     name="department"
                     value={form.department}
                     onChange={handleChange}
-                    placeholder="e.g. Front Desk"
+                    placeholder={t("e.g. Front Desk")}
                     className={inputClass}
                   />
                 </div>
@@ -989,7 +1146,7 @@ export default function EmployeesPage() {
                     htmlFor="employee-position"
                     className="mb-2 block text-sm font-semibold text-gray-700"
                   >
-                    Job Position <span className="text-red-500">*</span>
+                    {t("Job Position")} <span className="text-red-500">*</span>
                   </label>
                   <input
                     id="employee-position"
@@ -997,7 +1154,7 @@ export default function EmployeesPage() {
                     value={form.position}
                     onChange={handleChange}
                     required
-                    placeholder="e.g. Receptionist"
+                    placeholder={t("e.g. Receptionist")}
                     className={inputClass}
                   />
                 </div>
@@ -1009,15 +1166,18 @@ export default function EmployeesPage() {
                     htmlFor="employee-hire-date"
                     className="mb-2 block text-sm font-semibold text-gray-700"
                   >
-                    Hire Date
+                    {t("Hire Date")}
                   </label>
-                  <input
-                    id="employee-hire-date"
-                    type="date"
-                    name="hire_date"
+                  <LocalizedDatePicker
                     value={form.hire_date}
-                    onChange={handleChange}
-                    className={inputClass}
+                    onChange={(value) =>
+                      setForm((previous) => ({
+                        ...previous,
+                        hire_date: value,
+                      }))
+                    }
+                    placeholder={t("Select hire date")}
+                    className="w-full"
                   />
                 </div>
 
@@ -1026,7 +1186,7 @@ export default function EmployeesPage() {
                     htmlFor="employee-salary"
                     className="mb-2 block text-sm font-semibold text-gray-700"
                   >
-                    Salary
+                    {t("Salary")}
                   </label>
                   <input
                     id="employee-salary"
@@ -1037,6 +1197,7 @@ export default function EmployeesPage() {
                     min="0"
                     step="1"
                     className={inputClass}
+                    dir="ltr"
                   />
                 </div>
               </div>
@@ -1046,7 +1207,7 @@ export default function EmployeesPage() {
                   htmlFor="employee-notes"
                   className="mb-2 block text-sm font-semibold text-gray-700"
                 >
-                  Notes
+                  {t("Notes")}
                 </label>
                 <textarea
                   id="employee-notes"
@@ -1054,7 +1215,7 @@ export default function EmployeesPage() {
                   value={form.notes}
                   onChange={handleChange}
                   rows={3}
-                  placeholder="Additional information..."
+                  placeholder={t("Additional information...")}
                   className={inputClass}
                 />
               </div>
@@ -1066,7 +1227,7 @@ export default function EmployeesPage() {
                   disabled={actionLoading}
                   className={secondaryButtonClass}
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -1074,10 +1235,10 @@ export default function EmployeesPage() {
                   className={primaryButtonClass}
                 >
                   {actionLoading
-                    ? "Saving..."
+                    ? t("Saving...")
                     : editingEmployee
-                      ? "Save Changes"
-                      : "Register Employee"}
+                      ? t("Save Changes")
+                      : t("Register Employee")}
                 </button>
               </div>
             </form>
@@ -1086,7 +1247,10 @@ export default function EmployeesPage() {
       )}
 
       {showActivationCode && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-gray-950/60 p-4 backdrop-blur-sm">
+        <div
+          dir={direction}
+          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-gray-950/60 p-4 backdrop-blur-sm"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -1101,26 +1265,31 @@ export default function EmployeesPage() {
               id="activation-code-title"
               className="mt-4 text-xl font-bold text-gray-900"
             >
-              {activationCodeTitle}
+              {t(activationCodeTitle)}
             </h2>
 
             <p className="mt-2 text-sm leading-6 text-gray-600">
-              Give this activation code to the employee. They will use it to
-              create their own username and password.
+              {t(
+                "Give this activation code to the employee. They will use it to create their own username and password.",
+              )}
             </p>
 
             <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
-                One-time activation code
+                {t("One-time activation code")}
               </p>
-              <p className="mt-2 break-all font-mono text-sm text-gray-900">
+              <p
+                dir="ltr"
+                className="mt-2 break-all font-mono text-sm text-gray-900"
+              >
                 {activationCode}
               </p>
             </div>
 
             <p className="mt-3 text-xs leading-5 text-gray-500">
-              Store this code securely and share it only with the intended
-              employee. It should be used once.
+              {t(
+                "Store this code securely and share it only with the intended employee. It should be used once.",
+              )}
             </p>
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
@@ -1129,7 +1298,7 @@ export default function EmployeesPage() {
                 onClick={() => void copyActivationCode()}
                 className={`${primaryButtonClass} flex-1`}
               >
-                Copy Code
+                {t("Copy Code")}
               </button>
               <button
                 type="button"
@@ -1140,15 +1309,16 @@ export default function EmployeesPage() {
                 }}
                 className={`${secondaryButtonClass} flex-1`}
               >
-                Close
+                {t("Close")}
               </button>
             </div>
+
             {copySuccess && (
               <p
                 role="status"
                 className="mt-3 text-center text-sm font-medium text-emerald-700"
               >
-                Activation code copied successfully.
+                {t("Activation code copied successfully.")}
               </p>
             )}
           </div>
@@ -1157,6 +1327,7 @@ export default function EmployeesPage() {
 
       {showStatusModal && employeeForStatus && (
         <div
+          dir={direction}
           className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/50 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !actionLoading) {
@@ -1176,13 +1347,13 @@ export default function EmployeesPage() {
               className="text-xl font-bold text-gray-900"
             >
               {employeeForStatus.is_active
-                ? "Deactivate Employee"
-                : "Rehire Employee"}
+                ? t("Deactivate Employee")
+                : t("Rehire Employee")}
             </h2>
             <p className="mt-3 text-sm leading-6 text-gray-600">
-              Are you sure you want to{" "}
-              {employeeForStatus.is_active ? "deactivate" : "rehire"}{" "}
-              <strong>{getEmployeeName(employeeForStatus)}</strong>?
+              {t("Are you sure you want to")}{" "}
+              {employeeForStatus.is_active ? t("deactivate") : t("rehire")}{" "}
+              <strong>{getEmployeeName(employeeForStatus)}</strong>؟
             </p>
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
@@ -1194,7 +1365,7 @@ export default function EmployeesPage() {
                 }}
                 className={secondaryButtonClass}
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="button"
@@ -1207,10 +1378,10 @@ export default function EmployeesPage() {
                 }`}
               >
                 {actionLoading
-                  ? "Please wait..."
+                  ? t("Please wait...")
                   : employeeForStatus.is_active
-                    ? "Deactivate"
-                    : "Rehire"}
+                    ? t("Deactivate")
+                    : t("Rehire")}
               </button>
             </div>
           </div>
