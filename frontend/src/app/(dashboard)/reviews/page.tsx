@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
 
 type Review = {
   id: number;
@@ -59,26 +61,18 @@ function getList<T>(data: ApiList<T>): T[] {
   return Array.isArray(data) ? data : (data.results ?? []);
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "-";
+const getRatingLabel = (rating: number, isFa: boolean = false) => {
+  const labels: Record<number, { en: string; fa: string }> = {
+    5: { en: "Excellent", fa: "عالی" },
+    4: { en: "Very Good", fa: "خیلی خوب" },
+    3: { en: "Good", fa: "خوب" },
+    2: { en: "Fair", fa: "متوسط" },
+    1: { en: "Poor", fa: "ضعیف" },
+  };
 
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleDateString();
-}
-
-function getRatingLabel(rating: number): string {
-  if (rating >= 4.5) return "Excellent";
-  if (rating >= 3.5) return "Very Good";
-  if (rating >= 2.5) return "Good";
-  if (rating >= 1.5) return "Fair";
-
-  return "Poor";
-}
+  const label = labels[rating];
+  return label ? (isFa ? label.fa : label.en) : "-";
+};
 
 function getPriorityClasses(priority: string): string {
   const classes: Record<string, string> = {
@@ -90,6 +84,17 @@ function getPriorityClasses(priority: string): string {
 
   return classes[priority] ?? "bg-slate-100 text-slate-600";
 }
+const getPriorityLabel = (priority: string, isFa: boolean = false) => {
+  const labels: Record<string, { en: string; fa: string }> = {
+    LOW: { en: "Low", fa: "کم" },
+    MEDIUM: { en: "Medium", fa: "متوسط" },
+    HIGH: { en: "High", fa: "زیاد" },
+    URGENT: { en: "Urgent", fa: "فوری" },
+  };
+
+  const label = labels[priority];
+  return label ? (isFa ? label.fa : label.en) : priority;
+};
 
 function getRatingStars(rating: number) {
   const normalizedRating = Math.max(
@@ -113,6 +118,23 @@ const labelClasses = "mb-1.5 block text-sm font-semibold text-slate-700";
 export default function ReviewsPage() {
   const router = useRouter();
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+
+  const isFa = language === "fa";
+
+  const t = useCallback((en: string, fa: string) => (isFa ? fa : en), [isFa]);
+
+  const number = (value: number) => formatNumber(value, language);
+
+  const formatDate = (value: string | null): string => {
+    if (!value) return "-";
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return value;
+
+    return date.toLocaleDateString(isFa ? "fa-IR-u-ca-persian" : "en-GB");
+  };
 
   const [accessChecked, setAccessChecked] = useState(false);
 
@@ -145,7 +167,7 @@ export default function ReviewsPage() {
   const [loadingSkills, setLoadingSkills] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Search and filters
+  // جستجو و فیلترها
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState("");
   const [ratingFilter, setRatingFilter] = useState("");
@@ -153,7 +175,7 @@ export default function ReviewsPage() {
   const [publicationFilter, setPublicationFilter] =
     useState<PublicationFilter>("ALL");
 
-  // Check access.
+  // بررسی سطح دسترسی
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -177,7 +199,7 @@ export default function ReviewsPage() {
     }
   }, [router]);
 
-  // Load reviews.
+  // دریافت نظرات
   const loadReviews = useCallback(async () => {
     try {
       setLoading(true);
@@ -195,14 +217,14 @@ export default function ReviewsPage() {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to load reviews.",
+          : t("Failed to load reviews.", "بارگذاری نظرات ناموفق بود."),
       );
     } finally {
       setLoading(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, t]);
 
-  // Load maintenance skills.
+  // دریافت مهارت‌های تعمیر و نگهداری
   const loadSkills = useCallback(async () => {
     setLoadingSkills(true);
 
@@ -213,16 +235,19 @@ export default function ReviewsPage() {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to load maintenance skills.",
+          : t(
+              "Failed to load maintenance skills.",
+              "دریافت مهارت‌های تعمیر و نگهداری ناموفق بود.",
+            ),
       );
 
       setSkills([]);
     } finally {
       setLoadingSkills(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, t]);
 
-  // Load assets.
+  // دریافت تجهیزات
   const loadAssets = useCallback(async () => {
     setLoadingAssets(true);
 
@@ -233,16 +258,16 @@ export default function ReviewsPage() {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to load assets.",
+          : t("Failed to load assets.", "دریافت تجهیزات ناموفق بود."),
       );
 
       setAssets([]);
     } finally {
       setLoadingAssets(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, t]);
 
-  // Load eligible employees.
+  // دریافت کارکنان واجد شرایط
   const loadUsers = useCallback(
     async (skillId = "") => {
       setLoadingUsers(true);
@@ -251,7 +276,6 @@ export default function ReviewsPage() {
         const query = skillId ? `?skill=${encodeURIComponent(skillId)}` : "";
 
         const data = await apiFetch(`/users/task-assignees/${query}`);
-
         const userList = getList<User>(data);
 
         setUsers(
@@ -265,7 +289,10 @@ export default function ReviewsPage() {
         showGlobalError(
           err instanceof Error && err.message.trim()
             ? err.message
-            : "Failed to load task assignees.",
+            : t(
+                "Failed to load task assignees.",
+                "دریافت کارکنان قابل تخصیص به تسک ناموفق بود.",
+              ),
         );
 
         setUsers([]);
@@ -273,10 +300,10 @@ export default function ReviewsPage() {
         setLoadingUsers(false);
       }
     },
-    [showGlobalError],
+    [showGlobalError, t],
   );
 
-  // Initial data loading.
+  // دریافت اطلاعات اولیه
   useEffect(() => {
     if (!accessChecked) return;
 
@@ -286,7 +313,7 @@ export default function ReviewsPage() {
     void loadUsers();
   }, [accessChecked, loadReviews, loadSkills, loadAssets, loadUsers]);
 
-  // Close and reset all modals.
+  // بستن و پاک‌سازی فرم‌ها
   const closeModals = () => {
     if (saving) return;
 
@@ -306,7 +333,7 @@ export default function ReviewsPage() {
     setError("");
   };
 
-  // Open full comment modal.
+  // نمایش متن کامل نظر
   const openCommentModal = (review: Review) => {
     setError("");
     setSuccessMessage("");
@@ -317,7 +344,7 @@ export default function ReviewsPage() {
     setShowCommentModal(true);
   };
 
-  // Open reply modal.
+  // نمایش فرم پاسخ
   const openReplyModal = (review: Review) => {
     setError("");
     setSuccessMessage("");
@@ -329,7 +356,7 @@ export default function ReviewsPage() {
     setShowReplyModal(true);
   };
 
-  // Open task modal.
+  // نمایش فرم ایجاد تسک
   const openTaskModal = (review: Review) => {
     setError("");
     setSuccessMessage("");
@@ -350,7 +377,7 @@ export default function ReviewsPage() {
     void loadUsers();
   };
 
-  // Change skill and reload eligible employees.
+  // تغییر مهارت و دریافت کارکنان مرتبط
   const handleSkillChange = (skillId: string) => {
     setSelectedSkill(skillId);
     setAssignedTo("");
@@ -358,12 +385,12 @@ export default function ReviewsPage() {
     void loadUsers(skillId);
   };
 
-  // Send or update review reply.
+  // ثبت یا ویرایش پاسخ نظر
   const handleReply = async () => {
     if (!selectedReview) return;
 
     if (!replyText.trim()) {
-      setError("Reply cannot be empty.");
+      setError(t("Reply cannot be empty.", "متن پاسخ نمی‌تواند خالی باشد."));
       return;
     }
 
@@ -385,31 +412,33 @@ export default function ReviewsPage() {
       setReplyText("");
       setError("");
 
-      setSuccessMessage("Review reply saved successfully.");
+      setSuccessMessage(
+        t("Review reply saved successfully.", "پاسخ نظر با موفقیت ذخیره شد."),
+      );
 
       await loadReviews();
     } catch (err) {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to send reply.",
+          : t("Failed to send reply.", "ارسال پاسخ ناموفق بود."),
       );
     } finally {
       setSaving(false);
     }
   };
 
-  // Create a task linked to the review.
+  // ایجاد تسک مرتبط با نظر
   const handleCreateTask = async () => {
     if (!selectedReview) return;
 
     if (!taskTitle.trim()) {
-      setError("Task title is required.");
+      setError(t("Task title is required.", "عنوان تسک الزامی است."));
       return;
     }
 
     if (!assignedTo) {
-      setError("Please select an employee.");
+      setError(t("Please select an employee.", "لطفاً یک کارمند انتخاب کنید."));
       return;
     }
 
@@ -418,12 +447,22 @@ export default function ReviewsPage() {
     );
 
     if (!selectedEmployee) {
-      setError("Please select a valid active employee.");
+      setError(
+        t(
+          "Please select a valid active employee.",
+          "لطفاً یک کارمند فعال و معتبر انتخاب کنید.",
+        ),
+      );
       return;
     }
 
     if (selectedSkill && selectedEmployee.role !== "MAINTENANCE") {
-      setError("Please select a maintenance employee with the selected skill.");
+      setError(
+        t(
+          "Please select a maintenance employee with the selected skill.",
+          "برای مهارت انتخاب‌شده باید یک کارمند بخش تعمیر و نگهداری انتخاب کنید.",
+        ),
+      );
       return;
     }
 
@@ -431,7 +470,12 @@ export default function ReviewsPage() {
       const asset = assets.find((item) => String(item.id) === selectedAsset);
 
       if (!asset) {
-        setError("The selected asset could not be found.");
+        setError(
+          t(
+            "The selected asset could not be found.",
+            "تجهیز انتخاب‌شده پیدا نشد.",
+          ),
+        );
         return;
       }
 
@@ -439,7 +483,12 @@ export default function ReviewsPage() {
         !selectedReview.room ||
         Number(asset.room) !== Number(selectedReview.room)
       ) {
-        setError("Please select an asset belonging to the review's room.");
+        setError(
+          t(
+            "Please select an asset belonging to the review's room.",
+            "لطفاً تجهیزی متعلق به اتاق این نظر انتخاب کنید.",
+          ),
+        );
         return;
       }
     }
@@ -473,47 +522,49 @@ export default function ReviewsPage() {
       setTaskPriority("MEDIUM");
       setError("");
 
-      setSuccessMessage("Task created successfully.");
+      setSuccessMessage(
+        t("Task created successfully.", "تسک با موفقیت ایجاد شد."),
+      );
     } catch (err) {
       showGlobalError(
         err instanceof Error && err.message.trim()
           ? err.message
-          : "Failed to create task.",
+          : t("Failed to create task.", "ایجاد تسک ناموفق بود."),
       );
     } finally {
       setSaving(false);
     }
   };
 
-  // Display employee's real name.
+  // نمایش نام واقعی کارمند
   const getUserName = (user: User) => {
     const fullName = `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim();
 
     return fullName || user.username;
   };
 
-  const getRoleLabel = (role: string) => {
-    switch (role) {
-      case "HOUSEKEEPING":
-        return "Housekeeping";
-      case "MAINTENANCE":
-        return "Maintenance";
-      case "INVENTORY":
-        return "Inventory";
-      default:
-        return role.replaceAll("_", " ");
-    }
+  const getRoleLabel = (role: string, isFa: boolean = false) => {
+    const roles: Record<string, { en: string; fa: string }> = {
+      MANAGER: { en: "Manager", fa: "مدیر" },
+      RECEPTION: { en: "Reception", fa: "پذیرش" },
+      HOUSEKEEPING: { en: "Housekeeping", fa: "خانه‌داری" },
+      MAINTENANCE: { en: "Maintenance", fa: "تعمیر و نگهداری" },
+      INVENTORY: { en: "Inventory", fa: "انبارداری" },
+    };
+
+    const label = roles[role];
+    return label ? (isFa ? label.fa : label.en) : role;
   };
 
-  // Display asset code and name.
+  // نمایش کد و نام تجهیز
   const getAssetLabel = (asset: Asset) => {
     const code = asset.code || `Asset #${asset.id}`;
-    const name = asset.name || "Unnamed asset";
+    const name = asset.name || t("Unnamed asset", "تجهیز بدون نام");
 
     return `${code} — ${name}`;
   };
 
-  // Only show assets belonging to the selected review's room.
+  // فقط تجهیزات متعلق به اتاق نظر انتخاب‌شده
   const roomAssets = useMemo(
     () =>
       assets.filter(
@@ -526,7 +577,7 @@ export default function ReviewsPage() {
     [assets, selectedReview],
   );
 
-  // Statistics.
+  // آمار نظرات
   const averageRating = useMemo(() => {
     if (reviews.length === 0) return 0;
 
@@ -551,7 +602,7 @@ export default function ReviewsPage() {
     [reviews],
   );
 
-  // Filter reviews.
+  // فیلتر نظرات
   const filteredReviews = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
 
@@ -583,6 +634,7 @@ export default function ReviewsPage() {
       );
     });
   }, [reviews, search, ratingFilter, replyFilter, publicationFilter]);
+
   const hasFilters = Boolean(
     search.trim() ||
     ratingFilter ||
@@ -600,27 +652,30 @@ export default function ReviewsPage() {
   if (!accessChecked) {
     return null;
   }
-
   return (
-    <main className="min-h-full bg-slate-50/50 p-4 sm:p-6 lg:p-8">
+    <main
+      dir={direction}
+      className="min-h-full bg-slate-50/50 p-4 sm:p-6 lg:p-8"
+    >
       <div className="mx-auto max-w-7xl">
-        {/* Header */}
+        {/* سربرگ */}
         <div className="mb-7">
           <p className="mb-1 text-sm font-medium text-slate-500">
-            Hotel Operations
+            {t("Hotel Operations", "عملیات هتل")}
           </p>
 
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Reviews
+            {t("Reviews", "نظرات مهمانان")}
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            Manage guest feedback, respond to reviews, and create follow-up
-            tasks when action is required.
+            {t(
+              "Manage guest feedback, respond to reviews, and create follow-up tasks when action is required.",
+              "بازخورد مهمانان را مدیریت کنید، به نظرات پاسخ دهید و در صورت نیاز تسک پیگیری ایجاد کنید.",
+            )}
           </p>
         </div>
-
-        {/* Success Message */}
+        {/* پیام موفقیت */}
         {successMessage && (
           <div
             role="status"
@@ -631,7 +686,7 @@ export default function ReviewsPage() {
 
               <div>
                 <p className="text-sm font-semibold text-emerald-800">
-                  Success
+                  {t("Success", "موفقیت‌آمیز")}
                 </p>
 
                 <p className="mt-1 text-sm text-emerald-700">
@@ -643,29 +698,31 @@ export default function ReviewsPage() {
             <button
               type="button"
               onClick={() => setSuccessMessage("")}
-              aria-label="Dismiss success message"
+              aria-label={t("Dismiss success message", "بستن پیام موفقیت")}
               className="rounded-md px-2 py-1 text-lg text-emerald-700 transition hover:bg-emerald-100"
             >
               ×
             </button>
           </div>
         )}
-
-        {/* Statistics */}
+        {/* آمار */}
         <section className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-slate-500">
-                  Total Reviews
+                  {t("Total Reviews", "تعداد کل نظرات")}
                 </p>
 
                 <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-                  {reviews.length.toLocaleString("en-US")}
+                  {number(reviews.length)}
                 </p>
 
                 <p className="mt-2 text-xs text-slate-400">
-                  All recorded guest feedback
+                  {t(
+                    "All recorded guest feedback",
+                    "تمام بازخوردهای ثبت‌شده مهمانان",
+                  )}
                 </p>
               </div>
 
@@ -679,12 +736,12 @@ export default function ReviewsPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-slate-500">
-                  Average Rating
+                  {t("Average Rating", "میانگین امتیاز")}
                 </p>
 
                 <div className="mt-3 flex items-baseline gap-2">
                   <p className="text-3xl font-bold tracking-tight text-slate-900">
-                    {averageRating.toFixed(1)}
+                    {number(Number(averageRating.toFixed(1)))}
                   </p>
 
                   <span className="text-sm text-slate-400">/ 5</span>
@@ -692,8 +749,8 @@ export default function ReviewsPage() {
 
                 <p className="mt-2 text-xs text-slate-400">
                   {reviews.length > 0
-                    ? getRatingLabel(averageRating)
-                    : "No ratings yet"}
+                    ? getRatingLabel(averageRating, isFa)
+                    : t("No ratings yet", "هنوز امتیازی ثبت نشده است")}
                 </p>
               </div>
 
@@ -702,17 +759,23 @@ export default function ReviewsPage() {
               </div>
             </div>
           </div>
+
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-slate-500">Replied</p>
+                <p className="text-sm font-medium text-slate-500">
+                  {t("Replied", "پاسخ داده‌شده")}
+                </p>
 
                 <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-                  {repliedCount.toLocaleString("en-US")}
+                  {number(repliedCount)}
                 </p>
 
                 <p className="mt-2 text-xs text-slate-400">
-                  Reviews with a staff response
+                  {t(
+                    "Reviews with a staff response",
+                    "نظرات دارای پاسخ کارکنان",
+                  )}
                 </p>
               </div>
 
@@ -726,15 +789,15 @@ export default function ReviewsPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-slate-500">
-                  Awaiting Reply
+                  {t("Awaiting Reply", "در انتظار پاسخ")}
                 </p>
 
                 <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-                  {awaitingReplyCount.toLocaleString("en-US")}
+                  {number(awaitingReplyCount)}
                 </p>
 
                 <p className="mt-2 text-xs text-slate-400">
-                  Reviews without a response
+                  {t("Reviews without a response", "نظرات بدون پاسخ")}
                 </p>
               </div>
 
@@ -744,23 +807,22 @@ export default function ReviewsPage() {
             </div>
           </div>
         </section>
-
-        {/* Search & Filter */}
+        {/* جستجو و فیلتر */}
         <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <button
             type="button"
             onClick={() => setShowFilters((previous) => !previous)}
             aria-expanded={showFilters}
-            className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-slate-50/70"
+            className="flex w-full items-center justify-between px-5 py-4 text-start transition hover:bg-slate-50/70"
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-700">
-                🔍 Search &amp; Filter
+                🔍 {t("Search & Filter", "جستجو و فیلتر")}
               </span>
 
               {hasFilters && (
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                  Active
+                  {t("Active", "فعال")}
                 </span>
               )}
             </div>
@@ -778,7 +840,7 @@ export default function ReviewsPage() {
                     htmlFor="review-search"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
                   >
-                    Search Reviews
+                    {t("Search Reviews", "جستجوی نظرات")}
                   </label>
 
                   <input
@@ -786,7 +848,10 @@ export default function ReviewsPage() {
                     type="text"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Guest, room or comment..."
+                    placeholder={t(
+                      "Guest, room or comment...",
+                      "نام مهمان، اتاق یا متن نظر...",
+                    )}
                     className={inputClasses}
                   />
                 </div>
@@ -796,7 +861,7 @@ export default function ReviewsPage() {
                     htmlFor="review-rating-filter"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
                   >
-                    Rating
+                    {t("Rating", "امتیاز")}
                   </label>
 
                   <select
@@ -805,10 +870,11 @@ export default function ReviewsPage() {
                     onChange={(event) => setRatingFilter(event.target.value)}
                     className={inputClasses}
                   >
-                    <option value="">All Ratings</option>
+                    <option value="">{t("All Ratings", "همه امتیازها")}</option>
+
                     {[5, 4, 3, 2, 1].map((rating) => (
                       <option key={rating} value={rating}>
-                        {rating} {rating === 1 ? "Star" : "Stars"}
+                        {number(rating)} {t("Stars", "ستاره")}
                       </option>
                     ))}
                   </select>
@@ -819,7 +885,7 @@ export default function ReviewsPage() {
                     htmlFor="review-reply-filter"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
                   >
-                    Reply Status
+                    {t("Reply Status", "وضعیت پاسخ")}
                   </label>
 
                   <select
@@ -830,9 +896,13 @@ export default function ReviewsPage() {
                     }
                     className={inputClasses}
                   >
-                    <option value="ALL">All Reviews</option>
-                    <option value="REPLIED">Replied</option>
-                    <option value="UNREPLIED">Awaiting Reply</option>
+                    <option value="ALL">{t("All Reviews", "همه نظرات")}</option>
+                    <option value="REPLIED">
+                      {t("Replied", "پاسخ داده‌شده")}
+                    </option>
+                    <option value="UNREPLIED">
+                      {t("Awaiting Reply", "در انتظار پاسخ")}
+                    </option>
                   </select>
                 </div>
 
@@ -841,7 +911,7 @@ export default function ReviewsPage() {
                     htmlFor="review-publication-filter"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
                   >
-                    Publication Status
+                    {t("Publication Status", "وضعیت انتشار")}
                   </label>
 
                   <select
@@ -854,9 +924,15 @@ export default function ReviewsPage() {
                     }
                     className={inputClasses}
                   >
-                    <option value="ALL">All Statuses</option>
-                    <option value="PUBLISHED">Published</option>
-                    <option value="HIDDEN">Not Published</option>
+                    <option value="ALL">
+                      {t("All Statuses", "همه وضعیت‌ها")}
+                    </option>
+                    <option value="PUBLISHED">
+                      {t("Published", "منتشرشده")}
+                    </option>
+                    <option value="HIDDEN">
+                      {t("Not Published", "منتشرنشده")}
+                    </option>
                   </select>
                 </div>
               </div>
@@ -868,28 +944,28 @@ export default function ReviewsPage() {
                     onClick={clearFilters}
                     className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
                   >
-                    Clear Filters
+                    {t("Clear Filters", "پاک کردن فیلترها")}
                   </button>
                 </div>
               )}
             </div>
           )}
         </section>
-
-        {/* Reviews Table */}
+        {/* جدول نظرات */}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-1 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Guest Feedback
+                {t("Guest Feedback", "بازخورد مهمانان")}
               </h2>
 
               <p className="mt-1 text-xs text-slate-500">
                 {loading
-                  ? "Loading reviews..."
-                  : `Showing ${filteredReviews.length.toLocaleString(
-                      "en-US",
-                    )} of ${reviews.length.toLocaleString("en-US")} reviews`}
+                  ? t("Loading reviews...", "در حال بارگذاری نظرات...")
+                  : t(
+                      `Showing ${number(filteredReviews.length)} of ${number(reviews.length)} reviews`,
+                      `نمایش ${number(filteredReviews.length)} از ${number(reviews.length)} نظر`,
+                    )}
               </p>
             </div>
 
@@ -899,7 +975,7 @@ export default function ReviewsPage() {
                 onClick={clearFilters}
                 className="self-start text-xs font-semibold text-slate-600 underline underline-offset-4 transition hover:text-slate-900 sm:self-auto"
               >
-                Clear active filters
+                {t("Clear active filters", "پاک کردن فیلترهای فعال")}
               </button>
             )}
           </div>
@@ -908,9 +984,12 @@ export default function ReviewsPage() {
             <div className="flex flex-col items-center justify-center px-6 py-16">
               <div
                 className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-800"
-                aria-label="Loading"
+                aria-label={t("Loading", "در حال بارگذاری")}
               />
-              <p className="mt-4 text-sm text-slate-500">Loading reviews...</p>
+
+              <p className="mt-4 text-sm text-slate-500">
+                {t("Loading reviews...", "در حال بارگذاری نظرات...")}
+              </p>
             </div>
           ) : filteredReviews.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
@@ -919,13 +998,21 @@ export default function ReviewsPage() {
               </div>
 
               <h3 className="text-base font-semibold text-slate-800">
-                {hasFilters ? "No matching reviews" : "No reviews found"}
+                {hasFilters
+                  ? t("No matching reviews", "نظری مطابق فیلترها پیدا نشد")
+                  : t("No reviews found", "هنوز نظری ثبت نشده است")}
               </h3>
 
               <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
                 {hasFilters
-                  ? "Try changing your search criteria or clearing the selected filters."
-                  : "Guest reviews will appear here when they are available."}
+                  ? t(
+                      "Try changing your search criteria or clearing the selected filters.",
+                      "معیارهای جستجو را تغییر دهید یا فیلترهای انتخاب‌شده را پاک کنید.",
+                    )
+                  : t(
+                      "Guest reviews will appear here when they are available.",
+                      "نظرات مهمانان پس از ثبت در این قسمت نمایش داده می‌شوند.",
+                    )}
               </p>
 
               {hasFilters && (
@@ -934,46 +1021,32 @@ export default function ReviewsPage() {
                   onClick={clearFilters}
                   className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
-                  Clear Filters
+                  {t("Clear Filters", "پاک کردن فیلترها")}
                 </button>
               )}
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1100px] text-left">
+              <table className="w-full min-w-[1100px] text-start">
                 <thead className="border-b border-slate-200 bg-slate-50/80">
                   <tr>
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Guest
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Room
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Rating
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Comment
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Reply
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Status
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Date
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Actions
-                    </th>
+                    {[
+                      t("Guest", "مهمان"),
+                      t("Room", "اتاق"),
+                      t("Rating", "امتیاز"),
+                      t("Comment", "نظر"),
+                      t("Reply", "پاسخ"),
+                      t("Status", "وضعیت"),
+                      t("Date", "تاریخ"),
+                      t("Actions", "عملیات"),
+                    ].map((heading) => (
+                      <th
+                        key={heading}
+                        className="px-5 py-3.5 text-start text-xs font-semibold uppercase tracking-wide text-slate-500"
+                      >
+                        {heading}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
 
@@ -985,7 +1058,6 @@ export default function ReviewsPage() {
                     );
 
                     const hasReply = Boolean(review.staff_reply?.trim());
-
                     const comment = review.comment?.trim() || "";
 
                     return (
@@ -993,7 +1065,7 @@ export default function ReviewsPage() {
                         key={review.id}
                         className="transition hover:bg-slate-50/70"
                       >
-                        {/* Guest */}
+                        {/* مهمان */}
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-700">
@@ -1005,43 +1077,51 @@ export default function ReviewsPage() {
 
                             <div>
                               <p className="font-semibold text-slate-800">
-                                {review.guest_name || "Unknown Guest"}
+                                {review.guest_name ||
+                                  t("Unknown Guest", "مهمان نامشخص")}
                               </p>
 
-                              <p className="mt-1 text-xs text-slate-400">
-                                Review #{review.id}
+                              <p
+                                className="mt-1 text-xs text-slate-400"
+                                dir="ltr"
+                              >
+                                {t("Review", "نظر")} #{number(review.id)}
                               </p>
                             </div>
                           </div>
                         </td>
 
-                        {/* Room */}
+                        {/* اتاق */}
                         <td className="px-5 py-4">
                           <span className="inline-flex whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
                             {review.room_number
-                              ? `Room ${review.room_number}`
+                              ? `${t("Room", "اتاق")} ${review.room_number}`
                               : "-"}
                           </span>
                         </td>
 
-                        {/* Rating */}
+                        {/* امتیاز */}
                         <td className="px-5 py-4">
                           <div
                             className="whitespace-nowrap text-base"
-                            aria-label={`${rating} out of 5 stars`}
+                            aria-label={t(
+                              `${rating} out of 5 stars`,
+                              `${number(rating)} از ۵ ستاره`,
+                            )}
                           >
                             {getRatingStars(rating)}
                           </div>
 
                           <p className="mt-1 text-xs text-slate-400">
-                            {rating}/5
+                            {number(rating)}/5
                           </p>
                         </td>
 
-                        {/* Comment Preview */}
+                        {/* خلاصه نظر */}
                         <td className="max-w-[280px] px-5 py-4">
                           <p className="max-w-[280px] overflow-hidden text-ellipsis whitespace-nowrap text-sm text-slate-600">
-                            {comment || "No comment provided."}
+                            {comment ||
+                              t("No comment provided.", "متنی ثبت نشده است.")}
                           </p>
 
                           {comment.length > 0 && (
@@ -1050,13 +1130,13 @@ export default function ReviewsPage() {
                               onClick={() => openCommentModal(review)}
                               className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 transition hover:text-blue-900 hover:underline"
                             >
-                              View Comment
+                              {t("View Comment", "مشاهده متن نظر")}
                               <span aria-hidden="true">↗</span>
                             </button>
                           )}
                         </td>
 
-                        {/* Reply */}
+                        {/* وضعیت پاسخ */}
                         <td className="px-5 py-4">
                           <span
                             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold ${
@@ -1066,11 +1146,13 @@ export default function ReviewsPage() {
                             }`}
                           >
                             <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                            {hasReply ? "Replied" : "No Reply"}
+                            {hasReply
+                              ? t("Replied", "پاسخ داده‌شده")
+                              : t("No Reply", "بدون پاسخ")}
                           </span>
                         </td>
 
-                        {/* Publication Status */}
+                        {/* وضعیت انتشار */}
                         <td className="px-5 py-4">
                           <span
                             className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold ${
@@ -1080,17 +1162,17 @@ export default function ReviewsPage() {
                             }`}
                           >
                             {review.is_published
-                              ? "Published"
-                              : "Not Published"}
+                              ? t("Published", "منتشرشده")
+                              : t("Not Published", "منتشرنشده")}
                           </span>
                         </td>
 
-                        {/* Date */}
+                        {/* تاریخ */}
                         <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-500">
                           {formatDate(review.created_at)}
                         </td>
 
-                        {/* Actions */}
+                        {/* عملیات */}
                         <td className="px-5 py-4">
                           <div className="flex flex-wrap items-center gap-2">
                             <button
@@ -1098,7 +1180,9 @@ export default function ReviewsPage() {
                               onClick={() => openReplyModal(review)}
                               className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                             >
-                              {hasReply ? "Edit Reply" : "Reply"}
+                              {hasReply
+                                ? t("Edit Reply", "ویرایش پاسخ")
+                                : t("Reply", "پاسخ دادن")}
                             </button>
 
                             <button
@@ -1106,7 +1190,7 @@ export default function ReviewsPage() {
                               onClick={() => openTaskModal(review)}
                               className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 transition hover:bg-amber-100"
                             >
-                              Create Task
+                              {t("Create Task", "ایجاد تسک")}
                             </button>
                           </div>
                         </td>
@@ -1118,27 +1202,24 @@ export default function ReviewsPage() {
             </div>
           )}
 
-          {/* Footer */}
+          {/* پایین جدول */}
           {!loading && filteredReviews.length > 0 && (
             <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-3">
               <p className="text-xs text-slate-500">
-                {filteredReviews.length.toLocaleString("en-US")} review
-                {filteredReviews.length !== 1 ? "s" : ""} displayed
-                {" · "}
-                {publishedCount.toLocaleString("en-US")} published in total
+                {t(
+                  `${number(filteredReviews.length)} reviews displayed · ${number(publishedCount)} published in total`,
+                  `${number(filteredReviews.length)} نظر نمایش داده شده · ${number(publishedCount)} نظر منتشرشده در مجموع`,
+                )}
               </p>
             </div>
           )}
         </section>
-
-        {/* Full Comment Modal */}
+        {/* پنجره نمایش کامل نظر */}
         {showCommentModal && selectedReview && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget) {
-                closeModals();
-              }
+              if (event.target === event.currentTarget) closeModals();
             }}
           >
             <div
@@ -1147,73 +1228,79 @@ export default function ReviewsPage() {
               aria-labelledby="full-comment-modal-title"
               className="my-auto flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
             >
-              {/* Modal Header */}
               <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
                 <div className="min-w-0">
                   <h2
                     id="full-comment-modal-title"
                     className="text-lg font-bold text-slate-900"
                   >
-                    Guest Comment
+                    {t("Guest Comment", "نظر مهمان")}
                   </h2>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Full feedback from{" "}
-                    {selectedReview.guest_name || "Unknown Guest"}
+                    {t("Full feedback from", "متن کامل بازخورد از")}{" "}
+                    {selectedReview.guest_name ||
+                      t("Unknown Guest", "مهمان نامشخص")}
                   </p>
                 </div>
 
                 <button
                   type="button"
                   onClick={closeModals}
-                  aria-label="Close comment"
+                  aria-label={t("Close comment", "بستن نظر")}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                 >
                   ×
                 </button>
               </div>
-              {/* Modal Content */}
+
               <div className="overflow-y-auto p-5 sm:p-6">
                 <div className="mb-5 flex flex-wrap items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
                   <div>
                     <p className="text-sm font-semibold text-slate-800">
-                      {selectedReview.guest_name || "Unknown Guest"}
+                      {selectedReview.guest_name ||
+                        t("Unknown Guest", "مهمان نامشخص")}
                     </p>
 
                     <p className="mt-1 text-xs text-slate-500">
-                      Review #{selectedReview.id}
+                      {t("Review", "نظر")} #{number(selectedReview.id)}
                       {" · "}
-                      Room {selectedReview.room_number || "-"}
+                      {t("Room", "اتاق")} {selectedReview.room_number || "-"}
                     </p>
 
                     <p className="mt-2 text-xs text-slate-500">
-                      Submitted on {formatDate(selectedReview.created_at)}
+                      {t("Submitted on", "تاریخ ثبت:")}{" "}
+                      {formatDate(selectedReview.created_at)}
                     </p>
                   </div>
 
                   <div className="shrink-0">
                     <div
                       className="text-lg"
-                      aria-label={`${selectedReview.rating} out of 5 stars`}
+                      aria-label={t(
+                        `${selectedReview.rating} out of 5 stars`,
+                        `${number(selectedReview.rating)} از ۵ ستاره`,
+                      )}
                     >
                       {getRatingStars(selectedReview.rating)}
                     </div>
 
                     <p className="mt-1 text-xs text-slate-500">
-                      {selectedReview.rating}/5 ·{" "}
-                      {getRatingLabel(Number(selectedReview.rating))}
+                      {number(selectedReview.rating)}/5 ·{" "}
+                      {getRatingLabel(Number(selectedReview.rating), isFa)}
                     </p>
                   </div>
                 </div>
 
                 <div>
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Full Comment
+                    {t("Full Comment", "متن کامل نظر")}
                   </p>
 
                   <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4">
                     <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-                      {selectedReview.comment?.trim() || "No comment provided."}
+                      {selectedReview.comment?.trim() ||
+                        t("No comment provided.", "متنی ثبت نشده است.")}
                     </p>
                   </div>
                 </div>
@@ -1222,11 +1309,11 @@ export default function ReviewsPage() {
                   <div className="mt-5">
                     <div className="mb-2 flex items-center justify-between gap-3">
                       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Staff Reply
+                        {t("Staff Reply", "پاسخ کارکنان")}
                       </p>
 
                       <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                        Replied
+                        {t("Replied", "پاسخ داده‌شده")}
                       </span>
                     </div>
 
@@ -1239,14 +1326,13 @@ export default function ReviewsPage() {
                 )}
               </div>
 
-              {/* Modal Footer */}
               <div className="flex flex-col-reverse gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
                 <button
                   type="button"
                   onClick={closeModals}
                   className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
                 >
-                  Close
+                  {t("Close", "بستن")}
                 </button>
 
                 <button
@@ -1255,21 +1341,19 @@ export default function ReviewsPage() {
                   className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
                 >
                   {selectedReview.staff_reply?.trim()
-                    ? "Edit Reply"
-                    : "Reply to Review"}
+                    ? t("Edit Reply", "ویرایش پاسخ")
+                    : t("Reply to Review", "پاسخ به نظر")}
                 </button>
               </div>
             </div>
           </div>
         )}
-        {/* Reply Modal */}
+        {/* پنجره پاسخ به نظر */}
         {showReplyModal && selectedReview && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget) {
-                closeModals();
-              }
+              if (event.target === event.currentTarget) closeModals();
             }}
           >
             <div
@@ -1285,12 +1369,15 @@ export default function ReviewsPage() {
                     className="text-lg font-bold text-slate-900"
                   >
                     {selectedReview.staff_reply
-                      ? "Edit Review Reply"
-                      : "Reply to Review"}
+                      ? t("Edit Review Reply", "ویرایش پاسخ نظر")
+                      : t("Reply to Review", "پاسخ به نظر")}
                   </h2>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Respond professionally to the guest&apos;s feedback.
+                    {t(
+                      "Respond professionally to the guest's feedback.",
+                      "به بازخورد مهمان به شکلی حرفه‌ای پاسخ دهید.",
+                    )}
                   </p>
                 </div>
 
@@ -1298,7 +1385,7 @@ export default function ReviewsPage() {
                   type="button"
                   onClick={closeModals}
                   disabled={saving}
-                  aria-label="Close reply modal"
+                  aria-label={t("Close reply modal", "بستن پنجره پاسخ")}
                   className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
                 >
                   ×
@@ -1310,33 +1397,35 @@ export default function ReviewsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-slate-800">
-                        {selectedReview.guest_name || "Unknown Guest"}
+                        {selectedReview.guest_name ||
+                          t("Unknown Guest", "مهمان نامشخص")}
                       </p>
 
                       <p className="mt-1 text-xs text-slate-500">
-                        Room {selectedReview.room_number || "-"}
+                        {t("Room", "اتاق")} {selectedReview.room_number || "-"}
                       </p>
                     </div>
 
-                    <div className="text-right">
+                    <div className="text-start">
                       <p className="text-base">
                         {getRatingStars(selectedReview.rating)}
                       </p>
 
                       <p className="mt-1 text-xs text-slate-500">
-                        {selectedReview.rating}/5
+                        {number(selectedReview.rating)}/5
                       </p>
                     </div>
                   </div>
 
                   <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
-                    {selectedReview.comment || "No comment provided."}
+                    {selectedReview.comment ||
+                      t("No comment provided.", "متنی ثبت نشده است.")}
                   </p>
                 </div>
 
                 <div>
                   <label htmlFor="review-reply" className={labelClasses}>
-                    Staff Reply
+                    {t("Staff Reply", "پاسخ کارکنان")}
                   </label>
 
                   <textarea
@@ -1346,20 +1435,30 @@ export default function ReviewsPage() {
                     rows={5}
                     maxLength={5000}
                     disabled={saving}
-                    placeholder="Write a professional response to the guest..."
+                    placeholder={t(
+                      "Write a professional response to the guest...",
+                      "پاسخی حرفه‌ای برای مهمان بنویسید...",
+                    )}
                     className={`${inputClasses} resize-y leading-6`}
                   />
 
                   <div className="mt-1.5 flex items-center justify-between gap-3">
                     <p className="text-xs text-slate-400">
-                      Keep your response clear and professional.
+                      {t(
+                        "Keep your response clear and professional.",
+                        "پاسخ خود را واضح و حرفه‌ای بنویسید.",
+                      )}
                     </p>
 
-                    <span className="whitespace-nowrap text-xs text-slate-400">
-                      {replyText.length}/5000
+                    <span
+                      className="whitespace-nowrap text-xs text-slate-400"
+                      dir="ltr"
+                    >
+                      {number(replyText.length)}/5000
                     </span>
                   </div>
                 </div>
+
                 {error && (
                   <p
                     role="alert"
@@ -1377,7 +1476,7 @@ export default function ReviewsPage() {
                   disabled={saving}
                   className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Cancel
+                  {t("Cancel", "انصراف")}
                 </button>
 
                 <button
@@ -1387,24 +1486,21 @@ export default function ReviewsPage() {
                   className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving
-                    ? "Saving..."
+                    ? t("Saving...", "در حال ذخیره...")
                     : selectedReview.staff_reply
-                      ? "Save Reply"
-                      : "Send Reply"}
+                      ? t("Save Reply", "ذخیره پاسخ")
+                      : t("Send Reply", "ارسال پاسخ")}
                 </button>
               </div>
             </div>
           </div>
-        )}
-
-        {/* Create Task Modal */}
+        )}{" "}
+        {/* پنجره ایجاد تسک پیگیری */}
         {showTaskModal && selectedReview && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget) {
-                closeModals();
-              }
+              if (event.target === event.currentTarget) closeModals();
             }}
           >
             <div
@@ -1419,11 +1515,14 @@ export default function ReviewsPage() {
                     id="create-task-modal-title"
                     className="text-lg font-bold text-slate-900"
                   >
-                    Create Follow-up Task
+                    {t("Create Follow-up Task", "ایجاد تسک پیگیری")}
                   </h2>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Create a task linked to this guest review.
+                    {t(
+                      "Create a task linked to this guest review.",
+                      "برای پیگیری این نظر مهمان یک تسک ایجاد کنید.",
+                    )}
                   </p>
                 </div>
 
@@ -1431,7 +1530,7 @@ export default function ReviewsPage() {
                   type="button"
                   onClick={closeModals}
                   disabled={saving}
-                  aria-label="Close task modal"
+                  aria-label={t("Close task modal", "بستن پنجره تسک")}
                   className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
                 >
                   ×
@@ -1439,62 +1538,76 @@ export default function ReviewsPage() {
               </div>
 
               <div className="max-h-[calc(100vh-12rem)] space-y-5 overflow-y-auto p-6">
-                {/* Review Reference */}
+                {/* اطلاعات نظر مرتبط */}
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Related Review
+                      {t("Related Review", "نظر مرتبط")}
                     </p>
 
-                    <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-500 ring-1 ring-slate-200">
-                      #{selectedReview.id}
+                    <span
+                      className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-500 ring-1 ring-slate-200"
+                      dir="ltr"
+                    >
+                      #{number(selectedReview.id)}
                     </span>
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <p className="text-xs text-slate-500">Guest</p>
+                      <p className="text-xs text-slate-500">
+                        {t("Guest", "مهمان")}
+                      </p>
+
                       <p className="mt-1 text-sm font-semibold text-slate-800">
                         {selectedReview.guest_name || "-"}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-xs text-slate-500">Room</p>
+                      <p className="text-xs text-slate-500">
+                        {t("Room", "اتاق")}
+                      </p>
 
                       <p className="mt-1 text-sm font-semibold text-slate-800">
                         {selectedReview.room_number
-                          ? `Room ${selectedReview.room_number}`
+                          ? `${t("Room", "اتاق")} ${selectedReview.room_number}`
                           : "-"}
                       </p>
                     </div>
 
                     <div className="sm:col-span-2">
-                      <p className="text-xs text-slate-500">Guest Rating</p>
+                      <p className="text-xs text-slate-500">
+                        {t("Guest Rating", "امتیاز مهمان")}
+                      </p>
 
                       <p className="mt-1 text-base">
                         {getRatingStars(selectedReview.rating)}
 
-                        <span className="ml-2 text-xs font-medium text-slate-500">
-                          {selectedReview.rating}/5
+                        <span className="ms-2 text-xs font-medium text-slate-500">
+                          {number(selectedReview.rating)}/5
                         </span>
                       </p>
                     </div>
 
                     <div className="sm:col-span-2">
-                      <p className="text-xs text-slate-500">Comment</p>
+                      <p className="text-xs text-slate-500">
+                        {t("Comment", "نظر")}
+                      </p>
 
                       <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">
-                        {selectedReview.comment || "No comment provided."}
+                        {selectedReview.comment ||
+                          t("No comment provided.", "متنی ثبت نشده است.")}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Task Title */}
+                {/* عنوان تسک */}
                 <div>
                   <label htmlFor="task-title" className={labelClasses}>
-                    Task Title <span className="text-red-500">*</span>
+                    {t("Task Title", "عنوان تسک")}{" "}
+                    <span className="text-red-500">*</span>
                   </label>
 
                   <input
@@ -1504,15 +1617,18 @@ export default function ReviewsPage() {
                     onChange={(event) => setTaskTitle(event.target.value)}
                     maxLength={200}
                     disabled={saving}
-                    placeholder="Enter task title"
+                    placeholder={t(
+                      "Enter task title",
+                      "عنوان تسک را وارد کنید",
+                    )}
                     className={inputClasses}
                   />
                 </div>
 
-                {/* Description */}
+                {/* توضیحات */}
                 <div>
                   <label htmlFor="task-description" className={labelClasses}>
-                    Description
+                    {t("Description", "توضیحات")}
                   </label>
 
                   <textarea
@@ -1522,15 +1638,18 @@ export default function ReviewsPage() {
                     rows={3}
                     maxLength={5000}
                     disabled={saving}
-                    placeholder="Describe what needs to be done..."
+                    placeholder={t(
+                      "Describe what needs to be done...",
+                      "شرح دهید چه کاری باید انجام شود...",
+                    )}
                     className={`${inputClasses} resize-y leading-6`}
                   />
                 </div>
 
-                {/* Asset */}
+                {/* دارایی مرتبط */}
                 <div>
                   <label htmlFor="task-asset" className={labelClasses}>
-                    Related Asset
+                    {t("Related Asset", "دارایی مرتبط")}
                   </label>
 
                   <select
@@ -1542,21 +1661,26 @@ export default function ReviewsPage() {
                   >
                     <option value="">
                       {loadingAssets
-                        ? "Loading assets..."
-                        : "No asset selected"}
+                        ? t("Loading assets...", "در حال بارگذاری دارایی‌ها...")
+                        : t("No asset selected", "بدون انتخاب دارایی")}
                     </option>
+
                     {roomAssets.map((asset) => (
                       <option key={asset.id} value={asset.id}>
                         {getAssetLabel(asset)}
-                        {asset.room_number ? `— Room ${asset.room_number}` : ""}
+                        {asset.room_number
+                          ? ` — ${t("Room", "اتاق")} ${asset.room_number}`
+                          : ""}
                       </option>
                     ))}
                   </select>
 
                   {!selectedReview.room && (
                     <p className="mt-1.5 text-xs text-amber-700">
-                      This review is not linked to a room, so an asset cannot be
-                      selected.
+                      {t(
+                        "This review is not linked to a room, so an asset cannot be selected.",
+                        "این نظر به اتاقی متصل نیست؛ بنابراین امکان انتخاب دارایی وجود ندارد.",
+                      )}
                     </p>
                   )}
 
@@ -1564,19 +1688,25 @@ export default function ReviewsPage() {
                     !loadingAssets &&
                     roomAssets.length === 0 && (
                       <p className="mt-1.5 text-xs text-slate-500">
-                        No eligible assets were found for this room.
+                        {t(
+                          "No eligible assets were found for this room.",
+                          "دارایی واجد شرایطی برای این اتاق پیدا نشد.",
+                        )}
                       </p>
                     )}
 
                   <p className="mt-1.5 text-xs text-slate-400">
-                    Only assets belonging to the review&apos;s room are shown.
+                    {t(
+                      "Only assets belonging to the review's room are shown.",
+                      "فقط دارایی‌های متعلق به اتاق مربوط به این نظر نمایش داده می‌شوند.",
+                    )}
                   </p>
                 </div>
 
-                {/* Maintenance Skill */}
+                {/* مهارت تعمیر و نگهداری */}
                 <div>
                   <label htmlFor="task-skill" className={labelClasses}>
-                    Maintenance Skill
+                    {t("Maintenance Skill", "مهارت تعمیر و نگهداری")}
                   </label>
 
                   <select
@@ -1588,8 +1718,8 @@ export default function ReviewsPage() {
                   >
                     <option value="">
                       {loadingSkills
-                        ? "Loading skills..."
-                        : "No skill selected"}
+                        ? t("Loading skills...", "در حال بارگذاری مهارت‌ها...")
+                        : t("No skill selected", "بدون انتخاب مهارت")}
                     </option>
 
                     {skills.map((skill) => (
@@ -1601,8 +1731,10 @@ export default function ReviewsPage() {
 
                   {selectedSkill && (
                     <p className="mt-1.5 text-xs text-slate-500">
-                      Select a Maintenance employee who matches the selected
-                      skill.
+                      {t(
+                        "Select a Maintenance employee who matches the selected skill.",
+                        "کارمند بخش تعمیر و نگهداری متناسب با مهارت انتخاب‌شده را انتخاب کنید.",
+                      )}
                     </p>
                   )}
 
@@ -1620,10 +1752,11 @@ export default function ReviewsPage() {
                     )}
                 </div>
 
-                {/* Assigned Employee */}
+                {/* مسئول انجام تسک */}
                 <div>
                   <label htmlFor="task-assignee" className={labelClasses}>
-                    Assign To <span className="text-red-500">*</span>
+                    {t("Assign To", "ارجاع به")}{" "}
+                    <span className="text-red-500">*</span>
                   </label>
 
                   <select
@@ -1635,12 +1768,16 @@ export default function ReviewsPage() {
                   >
                     <option value="">
                       {loadingUsers
-                        ? "Loading employees..."
-                        : "Select employee"}
+                        ? t(
+                            "Loading employees...",
+                            "در حال بارگذاری کارکنان...",
+                          )
+                        : t("Select employee", "انتخاب کارمند")}
                     </option>
+
                     {users.map((user) => (
                       <option key={user.id} value={user.id}>
-                        {getUserName(user)} — {getRoleLabel(user.role)}
+                        {getUserName(user)} — {getRoleLabel(user.role, isFa)}
                       </option>
                     ))}
                   </select>
@@ -1648,16 +1785,22 @@ export default function ReviewsPage() {
                   {!loadingUsers && users.length === 0 && (
                     <p className="mt-1.5 text-xs text-slate-500">
                       {selectedSkill
-                        ? "No eligible active employees were found for this skill."
-                        : "No eligible active employees were found."}
+                        ? t(
+                            "No eligible active employees were found for this skill.",
+                            "کارمند فعال واجد شرایطی برای این مهارت پیدا نشد.",
+                          )
+                        : t(
+                            "No eligible active employees were found.",
+                            "کارمند فعال واجد شرایطی پیدا نشد.",
+                          )}
                     </p>
                   )}
                 </div>
 
-                {/* Priority */}
+                {/* اولویت */}
                 <div>
                   <label htmlFor="task-priority" className={labelClasses}>
-                    Priority
+                    {t("Priority", "اولویت")}
                   </label>
 
                   <select
@@ -1667,10 +1810,10 @@ export default function ReviewsPage() {
                     disabled={saving}
                     className={inputClasses}
                   >
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High</option>
-                    <option value="URGENT">Urgent</option>
+                    <option value="LOW">{t("Low", "کم")}</option>
+                    <option value="MEDIUM">{t("Medium", "متوسط")}</option>
+                    <option value="HIGH">{t("High", "زیاد")}</option>
+                    <option value="URGENT">{t("Urgent", "فوری")}</option>
                   </select>
 
                   <span
@@ -1678,7 +1821,8 @@ export default function ReviewsPage() {
                       taskPriority,
                     )}`}
                   >
-                    {taskPriority.replaceAll("_", " ")} Priority
+                    {getPriorityLabel(taskPriority, isFa)}{" "}
+                    {t("Priority", "اولویت")}
                   </span>
                 </div>
 
@@ -1699,7 +1843,7 @@ export default function ReviewsPage() {
                   disabled={saving}
                   className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Cancel
+                  {t("Cancel", "انصراف")}
                 </button>
 
                 <button
@@ -1710,7 +1854,9 @@ export default function ReviewsPage() {
                   }
                   className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {saving ? "Creating Task..." : "Create Task"}
+                  {saving
+                    ? t("Creating Task...", "در حال ایجاد تسک...")
+                    : t("Create Task", "ایجاد تسک")}
                 </button>
               </div>
             </div>
