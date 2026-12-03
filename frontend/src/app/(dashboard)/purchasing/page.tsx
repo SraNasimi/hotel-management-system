@@ -1,10 +1,11 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
 
 type UserRole =
   | "MANAGER"
@@ -46,10 +47,7 @@ interface ListResponse<T> {
 }
 
 function getList<T>(data: T[] | ListResponse<T>): T[] {
-  if (Array.isArray(data)) {
-    return data;
-  }
-
+  if (Array.isArray(data)) return data;
   if (
     data &&
     typeof data === "object" &&
@@ -58,7 +56,6 @@ function getList<T>(data: T[] | ListResponse<T>): T[] {
   ) {
     return data.results;
   }
-
   return [];
 }
 
@@ -68,34 +65,24 @@ const inputClass =
 const buttonClass =
   "inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
 
-function getPriorityLabel(value: string) {
-  switch (value) {
-    case "LOW":
-      return "Low";
-    case "MEDIUM":
-      return "Medium";
-    case "HIGH":
-      return "High";
-    case "URGENT":
-      return "Urgent";
-    default:
-      return value.replaceAll("_", " ");
-  }
+function getPriorityLabel(value: string, isFa: boolean) {
+  const labels: Record<string, [string, string]> = {
+    LOW: ["Low", "کم"],
+    MEDIUM: ["Medium", "متوسط"],
+    HIGH: ["High", "زیاد"],
+    URGENT: ["Urgent", "فوری"],
+  };
+  return labels[value]?.[isFa ? 1 : 0] ?? value.replaceAll("_", " ");
 }
 
-function getStatusLabel(value: string) {
-  switch (value) {
-    case "PENDING":
-      return "Pending";
-    case "APPROVED":
-      return "Approved";
-    case "REJECTED":
-      return "Rejected";
-    case "COMPLETED":
-      return "Completed";
-    default:
-      return value.replaceAll("_", " ");
-  }
+function getStatusLabel(value: string, isFa: boolean) {
+  const labels: Record<string, [string, string]> = {
+    PENDING: ["Pending", "در انتظار"],
+    APPROVED: ["Approved", "تأییدشده"],
+    REJECTED: ["Rejected", "ردشده"],
+    COMPLETED: ["Completed", "تکمیل‌شده"],
+  };
+  return labels[value]?.[isFa ? 1 : 0] ?? value.replaceAll("_", " ");
 }
 
 function getStatusClass(status: string) {
@@ -128,50 +115,38 @@ function getPriorityClass(priority: string) {
   }
 }
 
-function formatDate(value: string | null) {
+function formatDate(value: string | null, language: string) {
   if (!value) return "-";
-
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "-";
-
-  return date.toLocaleDateString();
+  return date.toLocaleDateString(language === "fa" ? "fa-IR" : "en-US");
 }
 
 export default function PurchasingPage() {
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+  const isFa = language === "fa";
+  const t = (en: string, fa: string) => (isFa ? fa : en);
+  const number = (value: number) => formatNumber(value, language);
 
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
-
   const [role, setRole] = useState<UserRole | null>(null);
   const [roleLoaded, setRoleLoaded] = useState(false);
-
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
-
   const [showFilters, setShowFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
-
-  const [rejectPurchaseId, setRejectPurchaseId] = useState<number | null>(
-    null
-  );
-
-  const [editingPurchase, setEditingPurchase] =
-    useState<Purchase | null>(null);
-
-  const [viewingPurchase, setViewingPurchase] =
-    useState<Purchase | null>(null);
-
+  const [rejectPurchaseId, setRejectPurchaseId] = useState<number | null>(null);
+  const [editingPurchase, setEditingPurchase] = useState<Purchase | null>(null);
+  const [viewingPurchase, setViewingPurchase] = useState<Purchase | null>(null);
   const [itemId, setItemId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
   const [reason, setReason] = useState("");
-
   const [activeTab, setActiveTab] = useState<PurchaseTab>("ACTIVE");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -184,12 +159,10 @@ export default function PurchasingPage() {
   useEffect(() => {
     try {
       const token = localStorage.getItem("access_token");
-
       if (!token) {
         setRole(null);
         return;
       }
-
       const decoded = jwtDecode<DecodedToken>(token);
       setRole(decoded.role ?? null);
     } catch {
@@ -201,27 +174,25 @@ export default function PurchasingPage() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
-
     try {
       const [purchaseData, inventoryData] = await Promise.all([
         apiFetch("/purchases/"),
         apiFetch("/inventory-items/"),
       ]);
-
       setPurchases(
-        getList(purchaseData as Purchase[] | ListResponse<Purchase>)
+        getList(purchaseData as Purchase[] | ListResponse<Purchase>),
       );
-
       setInventoryItems(
-        getList(
-          inventoryData as InventoryItem[] | ListResponse<InventoryItem>
-        )
+        getList(inventoryData as InventoryItem[] | ListResponse<InventoryItem>),
       );
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to load purchasing data."
+          : t(
+              "Failed to load purchasing data.",
+              "بارگذاری اطلاعات خرید ناموفق بود.",
+            ),
       );
     } finally {
       setLoading(false);
@@ -229,9 +200,7 @@ export default function PurchasingPage() {
   }, [showGlobalError]);
 
   useEffect(() => {
-    if (roleLoaded && role) {
-      void loadData();
-    }
+    if (roleLoaded && role) void loadData();
   }, [roleLoaded, role, loadData]);
 
   const getItemName = useCallback(
@@ -239,53 +208,35 @@ export default function PurchasingPage() {
       const item = inventoryItems.find((entry) => entry.id === id);
       return item ? item.name : `Item #${id}`;
     },
-    [inventoryItems]
+    [inventoryItems],
   );
 
-  const tabPurchases = useMemo(() => {
-    return purchases.filter((purchase) => {
-      if (activeTab === "ACTIVE") {
-        return (
-          purchase.status === "PENDING" ||
-          purchase.status === "APPROVED"
-        );
-      }
-
-      return (
-        purchase.status === "COMPLETED" ||
-        purchase.status === "REJECTED"
-      );
-    });
-  }, [purchases, activeTab]);
+  const tabPurchases = useMemo(
+    () =>
+      purchases.filter((purchase) =>
+        activeTab === "ACTIVE"
+          ? purchase.status === "PENDING" || purchase.status === "APPROVED"
+          : purchase.status === "COMPLETED" || purchase.status === "REJECTED",
+      ),
+    [purchases, activeTab],
+  );
 
   const filteredPurchases = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
-
     return tabPurchases.filter((purchase) => {
       const itemName = getItemName(purchase.item).toLowerCase();
       const reasonText = (purchase.reason || "").toLowerCase();
-
       const matchesSearch =
         !normalizedSearch ||
         itemName.includes(normalizedSearch) ||
         reasonText.includes(normalizedSearch);
-
       const matchesStatus =
         statusFilter === "ALL" || purchase.status === statusFilter;
-
       const matchesPriority =
-        priorityFilter === "ALL" ||
-        purchase.priority === priorityFilter;
-
+        priorityFilter === "ALL" || purchase.priority === priorityFilter;
       return matchesSearch && matchesStatus && matchesPriority;
     });
-  }, [
-    tabPurchases,
-    getItemName,
-    search,
-    statusFilter,
-    priorityFilter,
-  ]);
+  }, [tabPurchases, getItemName, search, statusFilter, priorityFilter]);
 
   const stats = useMemo(
     () => ({
@@ -294,33 +245,26 @@ export default function PurchasingPage() {
       approved: purchases.filter((p) => p.status === "APPROVED").length,
       completed: purchases.filter((p) => p.status === "COMPLETED").length,
     }),
-    [purchases]
+    [purchases],
   );
 
   const activeCount = useMemo(
     () =>
-      purchases.filter(
-        (purchase) =>
-          purchase.status === "PENDING" ||
-          purchase.status === "APPROVED"
-      ).length,
-    [purchases]
+      purchases.filter((p) => p.status === "PENDING" || p.status === "APPROVED")
+        .length,
+    [purchases],
   );
 
   const historyCount = useMemo(
     () =>
       purchases.filter(
-        (purchase) =>
-          purchase.status === "COMPLETED" ||
-          purchase.status === "REJECTED"
+        (p) => p.status === "COMPLETED" || p.status === "REJECTED",
       ).length,
-    [purchases]
+    [purchases],
   );
 
   const hasFilters = Boolean(
-    search.trim() ||
-      statusFilter !== "ALL" ||
-      priorityFilter !== "ALL"
+    search.trim() || statusFilter !== "ALL" || priorityFilter !== "ALL",
   );
 
   function clearFilters() {
@@ -346,20 +290,13 @@ export default function PurchasingPage() {
 
   function closeForm() {
     if (creating) return;
-
     setShowForm(false);
     setEditingPurchase(null);
     resetForm();
   }
 
   function openEditForm(purchase: Purchase) {
-    if (
-      !canEditRequests ||
-      purchase.status !== "PENDING"
-    ) {
-      return;
-    }
-
+    if (!canEditRequests || purchase.status !== "PENDING") return;
     setEditingPurchase(purchase);
     setItemId(String(purchase.item));
     setQuantity(String(purchase.quantity));
@@ -372,88 +309,97 @@ export default function PurchasingPage() {
 
   async function savePurchase() {
     if (!canCreateRequest) {
-      setError("You do not have permission to manage purchase requests.");
+      setError(
+        t(
+          "You do not have permission to manage purchase requests.",
+          "شما مجوز مدیریت درخواست‌های خرید را ندارید.",
+        ),
+      );
       return;
     }
-
     setError("");
     setSuccess("");
-
     if (!itemId) {
-      setError("Please select an item.");
+      setError(t("Please select an item.", "لطفاً یک کالا انتخاب کنید."));
       return;
     }
-
     const parsedQuantity = Number(quantity);
-
     if (
       !quantity.trim() ||
       !Number.isFinite(parsedQuantity) ||
       parsedQuantity <= 0
     ) {
-      setError("Please enter a valid quantity greater than zero.");
+      setError(
+        t(
+          "Please enter a valid quantity greater than zero.",
+          "لطفاً مقدار معتبری بزرگ‌تر از صفر وارد کنید.",
+        ),
+      );
       return;
     }
-
     const currentEditingPurchase = editingPurchase;
     const isEditing = currentEditingPurchase !== null;
-
     if (
       isEditing &&
-      (
-        !canEditRequests ||
-        currentEditingPurchase.status !== "PENDING"
-      )
+      (!canEditRequests || currentEditingPurchase.status !== "PENDING")
     ) {
-      setError("Only pending purchase requests can be edited.");
+      setError(
+        t(
+          "Only pending purchase requests can be edited.",
+          "فقط درخواست‌های خرید در انتظار قابل ویرایش هستند.",
+        ),
+      );
       return;
     }
-
     try {
       setCreating(true);
-
       const payload = {
         item: Number(itemId),
         quantity: parsedQuantity,
         priority,
         reason: reason.trim(),
       };
-
       if (currentEditingPurchase) {
-        await apiFetch(
-          `/purchases/${currentEditingPurchase.id}/`,
-          {
-            method: "PATCH",
-            body: JSON.stringify(payload),
-          }
-        );
+        await apiFetch(`/purchases/${currentEditingPurchase.id}/`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
       } else {
         await apiFetch("/purchases/", {
           method: "POST",
           body: JSON.stringify(payload),
         });
       }
-
       setShowForm(false);
       setEditingPurchase(null);
       resetForm();
       setActiveTab("ACTIVE");
       clearFilters();
-
       await loadData();
-
       setSuccess(
         isEditing
-          ? "Purchase request updated successfully."
-          : "Purchase request created successfully."
+          ? t(
+              "Purchase request updated successfully.",
+              "درخواست خرید با موفقیت ویرایش شد.",
+            )
+          : t(
+              "Purchase request created successfully.",
+              "درخواست خرید با موفقیت ثبت شد.",
+            ),
       );
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
           : isEditing
-            ? "Failed to update purchase request."
-            : "Failed to create purchase request."
+            ? t(
+                "Failed to update purchase request.",
+                "ویرایش درخواست خرید ناموفق بود.",
+              )
+            : t(
+                "Failed to create purchase request.",
+                "ثبت درخواست خرید ناموفق بود.",
+              ),
       );
     } finally {
       setCreating(false);
@@ -462,46 +408,52 @@ export default function PurchasingPage() {
 
   async function handlePurchaseAction(
     purchaseId: number,
-    action: "approve" | "reject" | "complete"
+    action: "approve" | "reject" | "complete",
   ): Promise<boolean> {
     if (!isManager) {
-      setError("Only managers can perform this action.");
+      setError(
+        t(
+          "Only managers can perform this action.",
+          "فقط مدیران می‌توانند این عملیات را انجام دهند.",
+        ),
+      );
       return false;
     }
-
     setError("");
     setSuccess("");
-
     try {
       setActionLoading(purchaseId);
-
-      await apiFetch(`/purchases/${purchaseId}/${action}/`, {
-        method: "POST",
-      });
-
+      await apiFetch(`/purchases/${purchaseId}/${action}/`, { method: "POST" });
       if (action === "reject" || action === "complete") {
         setActiveTab("HISTORY");
         clearFilters();
       }
-
       await loadData();
-
       const messages = {
-        approve: "Purchase request approved successfully.",
-        reject: "Purchase request rejected successfully.",
-        complete: "Purchase request completed successfully.",
+        approve: t(
+          "Purchase request approved successfully.",
+          "درخواست خرید با موفقیت تأیید شد.",
+        ),
+        reject: t(
+          "Purchase request rejected successfully.",
+          "درخواست خرید با موفقیت رد شد.",
+        ),
+        complete: t(
+          "Purchase request completed successfully.",
+          "درخواست خرید با موفقیت تکمیل شد.",
+        ),
       };
-
       setSuccess(messages[action]);
-
       return true;
     } catch (error) {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to update purchase request."
+          : t(
+              "Failed to update purchase request.",
+              "به‌روزرسانی درخواست خرید ناموفق بود.",
+            ),
       );
-
       return false;
     } finally {
       setActionLoading(null);
@@ -510,10 +462,10 @@ export default function PurchasingPage() {
 
   if (!roleLoaded || loading) {
     return (
-      <main className="p-6 lg:p-8">
+      <main dir={direction} className="p-6 lg:p-8">
         <div className="mx-auto max-w-7xl">
           <p className="text-sm text-slate-500">
-            Loading purchasing data...
+            {t("Loading purchasing data...", "در حال بارگذاری اطلاعات خرید...")}
           </p>
         </div>
       </main>
@@ -522,9 +474,12 @@ export default function PurchasingPage() {
 
   if (!role) {
     return (
-      <main className="p-6 lg:p-8">
+      <main dir={direction} className="p-6 lg:p-8">
         <div className="mx-auto max-w-7xl rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
-          Unable to identify your role. Please sign in again.
+          {t(
+            "Unable to identify your role. Please sign in again.",
+            "تشخیص نقش کاربری ممکن نیست. لطفاً دوباره وارد شوید.",
+          )}
         </div>
       </main>
     );
@@ -532,33 +487,35 @@ export default function PurchasingPage() {
 
   if (!canCreateRequest) {
     return (
-      <main className="p-6 lg:p-8">
+      <main dir={direction} className="p-6 lg:p-8">
         <div className="mx-auto max-w-7xl rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
-          You do not have permission to access Purchasing.
+          {t(
+            "You do not have permission to access Purchasing.",
+            "شما مجوز دسترسی به بخش خرید را ندارید.",
+          )}
         </div>
       </main>
     );
   }
 
   return (
-    <main className="min-h-full p-4 sm:p-6 lg:p-8">
+    <main dir={direction} className="min-h-full p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl">
-        {/* Header */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="mb-1 text-sm text-slate-500">
-              Hotel Operations
+              {t("Hotel Operations", "عملیات هتل")}
             </p>
-
             <h1 className="text-3xl font-bold text-slate-800">
-              Purchasing
+              {t("Purchasing", "خرید")}
             </h1>
-
             <p className="mt-2 text-sm text-slate-500">
-              Manage purchase requests, approvals, and order status.
+              {t(
+                "Manage purchase requests, approvals, and order status.",
+                "درخواست‌های خرید، تأییدها و وضعیت سفارش‌ها را مدیریت کنید.",
+              )}
             </p>
           </div>
-
           {canCreateRequest && (
             <button
               type="button"
@@ -569,77 +526,76 @@ export default function PurchasingPage() {
               }}
               className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
             >
-              <span className="mr-2 text-lg leading-none">+</span>
-              New Purchase Request
+              <span
+                className={
+                  isFa
+                    ? "ml-2 text-lg leading-none"
+                    : "mr-2 text-lg leading-none"
+                }
+              >
+                +
+              </span>
+              {t("New Purchase Request", "درخواست خرید جدید")}
             </button>
           )}
         </div>
 
-        {/* Statistics */}
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">
-                Total Requests
+          {[
+            {
+              label: t("Total Requests", "کل درخواست‌ها"),
+              value: stats.total,
+              icon: "📋",
+              color: "bg-slate-100",
+            },
+            {
+              label: t("Pending", "در انتظار"),
+              value: stats.pending,
+              icon: "⏳",
+              color: "bg-amber-50",
+            },
+            {
+              label: t("Approved", "تأییدشده"),
+              value: stats.approved,
+              icon: "✓",
+              color: "bg-blue-50",
+            },
+            {
+              label: t("Completed", "تکمیل‌شده"),
+              value: stats.completed,
+              icon: "✓",
+              color: "bg-emerald-50",
+            },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-slate-500">
+                  {stat.label}
+                </p>
+                <span
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl text-lg ${stat.color}`}
+                >
+                  {stat.icon}
+                </span>
+              </div>
+              <p className="mt-4 text-3xl font-bold text-slate-800">
+                {number(stat.value)}
               </p>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-lg">
-                📋
-              </span>
             </div>
-            <p className="mt-4 text-3xl font-bold text-slate-800">
-              {stats.total}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">
-                Pending
-              </p>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-lg">
-                ⏳
-              </span>
-            </div>
-            <p className="mt-4 text-3xl font-bold text-slate-800">
-              {stats.pending}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">
-                Approved
-              </p>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-lg">
-                ✓
-              </span>
-            </div>
-            <p className="mt-4 text-3xl font-bold text-slate-800">
-              {stats.approved}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">
-                Completed
-              </p>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-lg">
-                ✓
-              </span>
-            </div>
-            <p className="mt-4 text-3xl font-bold text-slate-800">
-              {stats.completed}
-            </p>
-          </div>
+          ))}
         </div>
 
-        {/* Active / History Tabs */}
         <div className="mb-6 border-b border-slate-200">
           <div
             className="flex gap-6"
             role="tablist"
-            aria-label="Purchase request categories"
+            aria-label={t(
+              "Purchase request categories",
+              "دسته‌بندی درخواست‌های خرید",
+            )}
           >
             <button
               type="button"
@@ -648,18 +604,19 @@ export default function PurchasingPage() {
               aria-selected={activeTab === "ACTIVE"}
               aria-controls="purchasing-tab-panel"
               onClick={() => changeTab("ACTIVE")}
-              className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
-                activeTab === "ACTIVE"
-                  ? "border-slate-900 text-slate-900"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              }`}
+              className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${activeTab === "ACTIVE" ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}
             >
-              Active
-              <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
-                {activeCount}
+              {t("Active", "فعال")}
+              <span
+                className={
+                  isFa
+                    ? "mr-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs"
+                    : "ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs"
+                }
+              >
+                {number(activeCount)}
               </span>
             </button>
-
             <button
               type="button"
               role="tab"
@@ -667,45 +624,43 @@ export default function PurchasingPage() {
               aria-selected={activeTab === "HISTORY"}
               aria-controls="purchasing-tab-panel"
               onClick={() => changeTab("HISTORY")}
-              className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${
-                activeTab === "HISTORY"
-                  ? "border-slate-900 text-slate-900"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              }`}
+              className={`relative -mb-px border-b-2 px-1 py-3 text-sm font-semibold transition ${activeTab === "HISTORY" ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}
             >
-              History
-              <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
-                {historyCount}
+              {t("History", "تاریخچه")}
+              <span
+                className={
+                  isFa
+                    ? "mr-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs"
+                    : "ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs"
+                }
+              >
+                {number(historyCount)}
               </span>
             </button>
           </div>
         </div>
 
-        {/* Search & Filter */}
         <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
           <button
             type="button"
             onClick={() => setShowFilters((previous) => !previous)}
             aria-expanded={showFilters}
-            className="flex w-full items-center justify-between px-5 py-4 text-left"
+            className="flex w-full items-center justify-between px-5 py-4 text-start"
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-700">
-                🔍 Search & Filter
+                🔍 {t("Search & Filter", "جست‌وجو و فیلتر")}
               </span>
-
               {hasFilters && (
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                  Active
+                  {t("Active", "فعال")}
                 </span>
               )}
             </div>
-
             <span className="text-sm text-slate-400">
               {showFilters ? "⌃" : "⌄"}
             </span>
           </button>
-
           {showFilters && (
             <div className="border-t border-slate-100 px-5 py-5">
               <div className="grid gap-4 md:grid-cols-3">
@@ -714,72 +669,80 @@ export default function PurchasingPage() {
                     htmlFor="purchase-search"
                     className="mb-1.5 block text-xs font-medium text-slate-600"
                   >
-                    Search
+                    {t("Search", "جست‌وجو")}
                   </label>
-
                   <input
                     id="purchase-search"
                     type="search"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Item name or reason..."
+                    placeholder={t(
+                      "Item name or reason...",
+                      "نام کالا یا دلیل درخواست...",
+                    )}
                     className={inputClass}
                   />
                 </div>
-
                 <div>
                   <label
                     htmlFor="purchase-status"
                     className="mb-1.5 block text-xs font-medium text-slate-600"
                   >
-                    Status
+                    {t("Status", "وضعیت")}
                   </label>
-
                   <select
                     id="purchase-status"
                     value={statusFilter}
                     onChange={(event) => setStatusFilter(event.target.value)}
                     className={inputClass}
                   >
-                    <option value="ALL">All Statuses</option>
-
+                    <option value="ALL">
+                      {t("All Statuses", "همه وضعیت‌ها")}
+                    </option>
                     {activeTab === "ACTIVE" ? (
                       <>
-                        <option value="PENDING">Pending</option>
-                        <option value="APPROVED">Approved</option>
+                        <option value="PENDING">
+                          {t("Pending", "در انتظار")}
+                        </option>
+                        <option value="APPROVED">
+                          {t("Approved", "تأییدشده")}
+                        </option>
                       </>
                     ) : (
                       <>
-                        <option value="COMPLETED">Completed</option>
-                        <option value="REJECTED">Rejected</option>
+                        <option value="COMPLETED">
+                          {t("Completed", "تکمیل‌شده")}
+                        </option>
+                        <option value="REJECTED">
+                          {t("Rejected", "ردشده")}
+                        </option>
                       </>
                     )}
                   </select>
                 </div>
-
                 <div>
                   <label
                     htmlFor="purchase-priority"
                     className="mb-1.5 block text-xs font-medium text-slate-600"
                   >
-                    Priority
+                    {t("Priority", "اولویت")}
                   </label>
-
                   <select
                     id="purchase-priority"
                     value={priorityFilter}
                     onChange={(event) => setPriorityFilter(event.target.value)}
                     className={inputClass}
                   >
-                    <option value="ALL">All Priorities</option>
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High</option>
-                    <option value="URGENT">Urgent</option>
+                    <option value="ALL">
+                      {t("All Priorities", "همه اولویت‌ها")}
+                    </option>
+                    <option value="LOW">{t("Low", "کم")}</option>
+                    <option value="MEDIUM">{t("Medium", "متوسط")}</option>
+                    <option value="HIGH">{t("High", "زیاد")}</option>
+                    <option value="URGENT">{t("Urgent", "فوری")}</option>
                   </select>
                 </div>
               </div>
-
               {hasFilters && (
                 <div className="mt-4 flex justify-end">
                   <button
@@ -787,7 +750,7 @@ export default function PurchasingPage() {
                     onClick={clearFilters}
                     className={`${buttonClass} border border-slate-200 text-slate-600 hover:bg-slate-50`}
                   >
-                    Clear Filters
+                    {t("Clear Filters", "پاک‌کردن فیلترها")}
                   </button>
                 </div>
               )}
@@ -795,26 +758,22 @@ export default function PurchasingPage() {
           )}
         </section>
 
-        {/* Local Validation Error */}
         {error && (
           <div
             role="alert"
             className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
           >
             <p>{error}</p>
-
             <button
               type="button"
               onClick={() => setError("")}
-              aria-label="Dismiss error"
+              aria-label={t("Dismiss error", "بستن پیام خطا")}
               className="shrink-0 text-red-500 hover:text-red-700"
             >
               ✕
             </button>
           </div>
         )}
-
-        {/* Success Message */}
         {success && (
           <div
             role="status"
@@ -822,11 +781,10 @@ export default function PurchasingPage() {
             className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
           >
             <p>{success}</p>
-
             <button
               type="button"
               onClick={() => setSuccess("")}
-              aria-label="Dismiss success message"
+              aria-label={t("Dismiss success message", "بستن پیام موفقیت")}
               className="text-emerald-600 hover:text-emerald-800"
             >
               ✕
@@ -834,7 +792,6 @@ export default function PurchasingPage() {
           </div>
         )}
 
-        {/* Requests Table */}
         <section
           id="purchasing-tab-panel"
           role="tabpanel"
@@ -849,19 +806,25 @@ export default function PurchasingPage() {
             <div>
               <h2 className="font-semibold text-slate-800">
                 {activeTab === "ACTIVE"
-                  ? "Active Purchase Requests"
-                  : "Purchase History"}
+                  ? t("Active Purchase Requests", "درخواست‌های خرید فعال")
+                  : t("Purchase History", "تاریخچه خرید")}
               </h2>
-
               <p className="mt-1 text-xs text-slate-500">
                 {activeTab === "ACTIVE"
-                  ? "Requests awaiting approval or completion."
-                  : "Completed and rejected purchase requests."}
+                  ? t(
+                      "Requests awaiting approval or completion.",
+                      "درخواست‌های در انتظار تأیید یا تکمیل.",
+                    )
+                  : t(
+                      "Completed and rejected purchase requests.",
+                      "درخواست‌های خرید تکمیل‌شده و ردشده.",
+                    )}
               </p>
             </div>
-
             <p className="text-sm text-slate-500">
-              Showing {filteredPurchases.length} of {tabPurchases.length} requests
+              {t("Showing", "نمایش")} {number(filteredPurchases.length)}{" "}
+              {t("of", "از")} {number(tabPurchases.length)}{" "}
+              {t("requests", "درخواست")}
             </p>
           </div>
 
@@ -870,33 +833,47 @@ export default function PurchasingPage() {
               <div className="mb-3 text-4xl">
                 {tabPurchases.length === 0 ? "📦" : "🔍"}
               </div>
-
               <h3 className="font-semibold text-slate-800">
                 {tabPurchases.length === 0
                   ? activeTab === "ACTIVE"
-                    ? "No active purchase requests"
-                    : "No purchase history yet"
-                  : "No requests match your filters"}
+                    ? t(
+                        "No active purchase requests",
+                        "درخواست خرید فعالی وجود ندارد",
+                      )
+                    : t(
+                        "No purchase history yet",
+                        "هنوز سابقه‌ای از خرید وجود ندارد",
+                      )
+                  : t(
+                      "No requests match your filters",
+                      "هیچ درخواستی با فیلترهای انتخاب‌شده مطابقت ندارد",
+                    )}
               </h3>
-
               <p className="mt-2 text-sm text-slate-500">
                 {tabPurchases.length === 0
                   ? activeTab === "ACTIVE"
-                    ? "Create a purchase request when your hotel needs supplies."
-                    : "Completed and rejected requests will appear here."
-                  : "Try changing or clearing the selected filters."}
+                    ? t(
+                        "Create a purchase request when your hotel needs supplies.",
+                        "هر زمان هتل به ملزومات نیاز داشت، یک درخواست خرید ثبت کنید.",
+                      )
+                    : t(
+                        "Completed and rejected requests will appear here.",
+                        "درخواست‌های تکمیل‌شده و ردشده در این بخش نمایش داده می‌شوند.",
+                      )
+                  : t(
+                      "Try changing or clearing the selected filters.",
+                      "فیلترها را تغییر دهید یا پاک کنید.",
+                    )}
               </p>
-
               {hasFilters && (
                 <button
                   type="button"
                   onClick={clearFilters}
                   className={`${buttonClass} mt-4 border border-slate-200 text-slate-700 hover:bg-slate-50`}
                 >
-                  Clear Filters
+                  {t("Clear Filters", "پاک‌کردن فیلترها")}
                 </button>
               )}
-
               {tabPurchases.length === 0 &&
                 activeTab === "ACTIVE" &&
                 canCreateRequest && (
@@ -909,45 +886,35 @@ export default function PurchasingPage() {
                     }}
                     className={`${buttonClass} mt-4 bg-slate-900 text-white hover:bg-slate-800`}
                   >
-                    New Purchase Request
+                    {t("New Purchase Request", "درخواست خرید جدید")}
                   </button>
                 )}
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[950px] text-left">
+              <table
+                className={`w-full min-w-[950px] ${isFa ? "text-right" : "text-left"}`}
+              >
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Item
-                    </th>
-
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Quantity
-                    </th>
-
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Priority
-                    </th>
-
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Status
-                    </th>
-
-                    <th className="w-64 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Reason
-                    </th>
-
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Created
-                    </th>
-
-                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Actions
-                    </th>
+                    {[
+                      t("Item", "کالا"),
+                      t("Quantity", "مقدار"),
+                      t("Priority", "اولویت"),
+                      t("Status", "وضعیت"),
+                      t("Reason", "دلیل"),
+                      t("Created", "تاریخ ثبت"),
+                      t("Actions", "عملیات"),
+                    ].map((heading) => (
+                      <th
+                        key={heading}
+                        className="px-4 py-3 text-xs font-semibold tracking-wide text-slate-500"
+                      >
+                        {heading}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
-
                 <tbody>
                   {filteredPurchases.map((purchase) => (
                     <tr
@@ -957,44 +924,34 @@ export default function PurchasingPage() {
                       <td className="px-4 py-4 text-sm font-medium text-slate-900">
                         {getItemName(purchase.item)}
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
-                        {purchase.quantity}{" "}
+                        {number(purchase.quantity)}{" "}
                         {inventoryItems.find(
-                          (item) => item.id === purchase.item
+                          (item) => item.id === purchase.item,
                         )?.unit || ""}
                       </td>
-
                       <td className="px-4 py-4">
                         <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${getPriorityClass(
-                            purchase.priority
-                          )}`}
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${getPriorityClass(purchase.priority)}`}
                         >
-                          {getPriorityLabel(purchase.priority)}
+                          {getPriorityLabel(purchase.priority, isFa)}
                         </span>
                       </td>
-
                       <td className="px-4 py-4">
                         <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${getStatusClass(
-                            purchase.status
-                          )}`}
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${getStatusClass(purchase.status)}`}
                         >
-                          {getStatusLabel(purchase.status)}
+                          {getStatusLabel(purchase.status, isFa)}
                         </span>
                       </td>
-
                       <td className="max-w-xs px-4 py-4 text-sm leading-6 text-slate-600">
                         <p className="whitespace-pre-wrap break-words">
                           {purchase.reason || "-"}
                         </p>
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-600">
-                        {formatDate(purchase.created_at)}
+                        {formatDate(purchase.created_at, language)}
                       </td>
-
                       <td className="px-4 py-4">
                         <div className="flex min-w-32 flex-wrap gap-2">
                           {isManager && purchase.status === "PENDING" && (
@@ -1005,16 +962,15 @@ export default function PurchasingPage() {
                                 onClick={() =>
                                   void handlePurchaseAction(
                                     purchase.id,
-                                    "approve"
+                                    "approve",
                                   )
                                 }
                                 className={`${buttonClass} bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800`}
                               >
                                 {actionLoading === purchase.id
-                                  ? "Processing..."
-                                  : "Approve"}
+                                  ? t("Processing...", "در حال پردازش...")
+                                  : t("Approve", "تأیید")}
                               </button>
-
                               <button
                                 type="button"
                                 disabled={actionLoading === purchase.id}
@@ -1025,11 +981,10 @@ export default function PurchasingPage() {
                                 }}
                                 className={`${buttonClass} border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50`}
                               >
-                                Reject
+                                {t("Reject", "رد")}
                               </button>
                             </>
                           )}
-
                           {isManager && purchase.status === "APPROVED" && (
                             <button
                               type="button"
@@ -1037,29 +992,26 @@ export default function PurchasingPage() {
                               onClick={() =>
                                 void handlePurchaseAction(
                                   purchase.id,
-                                  "complete"
+                                  "complete",
                                 )
                               }
                               className={`${buttonClass} bg-emerald-600 px-3 py-1.5 text-xs text-white hover:bg-emerald-700`}
                             >
                               {actionLoading === purchase.id
-                                ? "Processing..."
-                                : "Complete"}
+                                ? t("Processing...", "در حال پردازش...")
+                                : t("Complete", "تکمیل")}
                             </button>
                           )}
-
-                          {canEditRequests &&
-                            purchase.status === "PENDING" && (
-                              <button
-                                type="button"
-                                onClick={() => openEditForm(purchase)}
-                                disabled={actionLoading === purchase.id}
-                                className={`${buttonClass} border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50`}
-                              >
-                                Edit
-                              </button>
-                            )}
-
+                          {canEditRequests && purchase.status === "PENDING" && (
+                            <button
+                              type="button"
+                              onClick={() => openEditForm(purchase)}
+                              disabled={actionLoading === purchase.id}
+                              className={`${buttonClass} border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50`}
+                            >
+                              {t("Edit", "ویرایش")}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -1068,18 +1020,16 @@ export default function PurchasingPage() {
                             }}
                             className={`${buttonClass} border border-blue-200 px-3 py-1.5 text-xs text-blue-700 hover:bg-blue-50`}
                           >
-                            View Status
+                            {t("View Status", "مشاهده وضعیت")}
                           </button>
-
                           {purchase.status === "COMPLETED" && (
                             <span className="text-xs font-medium text-emerald-700">
-                              Completed
+                              {t("Completed", "تکمیل‌شده")}
                             </span>
                           )}
-
                           {purchase.status === "REJECTED" && (
                             <span className="text-xs font-medium text-red-600">
-                              Rejected
+                              {t("Rejected", "ردشده")}
                             </span>
                           )}
                         </div>
@@ -1093,14 +1043,11 @@ export default function PurchasingPage() {
         </section>
       </div>
 
-      {/* New / Edit Purchase Request Modal */}
       {showForm && canCreateRequest && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeForm();
-            }
+            if (event.target === event.currentTarget) closeForm();
           }}
         >
           <div
@@ -1116,28 +1063,31 @@ export default function PurchasingPage() {
                   className="text-xl font-semibold text-slate-800"
                 >
                   {editingPurchase
-                    ? "Edit Purchase Request"
-                    : "New Purchase Request"}
+                    ? t("Edit Purchase Request", "ویرایش درخواست خرید")
+                    : t("New Purchase Request", "درخواست خرید جدید")}
                 </h2>
-
                 <p className="mt-1 text-sm text-slate-500">
                   {editingPurchase
-                    ? "Update the pending purchase request."
-                    : "Enter the item and quantity you need."}
+                    ? t(
+                        "Update the pending purchase request.",
+                        "اطلاعات درخواست خرید در انتظار را ویرایش کنید.",
+                      )
+                    : t(
+                        "Enter the item and quantity you need.",
+                        "کالا و مقدار موردنیاز را وارد کنید.",
+                      )}
                 </p>
               </div>
-
               <button
                 type="button"
                 onClick={closeForm}
                 disabled={creating}
-                aria-label="Close modal"
+                aria-label={t("Close modal", "بستن پنجره")}
                 className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
               >
                 ✕
               </button>
             </div>
-
             <div className="space-y-5 px-6 py-6">
               {error && (
                 <div
@@ -1147,15 +1097,13 @@ export default function PurchasingPage() {
                   {error}
                 </div>
               )}
-
               <div>
                 <label
                   htmlFor="purchase-item"
                   className="mb-1.5 block text-sm font-medium text-slate-700"
                 >
-                  Item <span className="text-red-500">*</span>
+                  {t("Item", "کالا")} <span className="text-red-500">*</span>
                 </label>
-
                 <select
                   id="purchase-item"
                   value={itemId}
@@ -1163,31 +1111,34 @@ export default function PurchasingPage() {
                   className={inputClass}
                   required
                 >
-                  <option value="">Select an item</option>
-
+                  <option value="">
+                    {t("Select an item", "یک کالا انتخاب کنید")}
+                  </option>
                   {inventoryItems.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name} — Available: {item.quantity} {item.unit}
+                      {item.name} — {t("Available", "موجودی")}:{" "}
+                      {number(item.quantity)} {item.unit}
                     </option>
                   ))}
                 </select>
-
                 {inventoryItems.length === 0 && (
                   <p className="mt-2 text-xs text-amber-700">
-                    No inventory items are available to select.
+                    {t(
+                      "No inventory items are available to select.",
+                      "هیچ کالایی برای انتخاب در انبار موجود نیست.",
+                    )}
                   </p>
                 )}
               </div>
-
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="purchase-quantity"
                     className="mb-1.5 block text-sm font-medium text-slate-700"
                   >
-                    Quantity <span className="text-red-500">*</span>
+                    {t("Quantity", "مقدار")}{" "}
+                    <span className="text-red-500">*</span>
                   </label>
-
                   <input
                     id="purchase-quantity"
                     type="number"
@@ -1195,53 +1146,52 @@ export default function PurchasingPage() {
                     step="0.01"
                     value={quantity}
                     onChange={(event) => setQuantity(event.target.value)}
-                    placeholder="Enter quantity"
+                    placeholder={t("Enter quantity", "مقدار را وارد کنید")}
                     className={inputClass}
                     required
+                    dir="ltr"
                   />
                 </div>
-
                 <div>
                   <label
                     htmlFor="purchase-new-priority"
                     className="mb-1.5 block text-sm font-medium text-slate-700"
                   >
-                    Priority
+                    {t("Priority", "اولویت")}
                   </label>
-
                   <select
                     id="purchase-new-priority"
                     value={priority}
                     onChange={(event) => setPriority(event.target.value)}
                     className={inputClass}
                   >
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High</option>
-                    <option value="URGENT">Urgent</option>
+                    <option value="LOW">{t("Low", "کم")}</option>
+                    <option value="MEDIUM">{t("Medium", "متوسط")}</option>
+                    <option value="HIGH">{t("High", "زیاد")}</option>
+                    <option value="URGENT">{t("Urgent", "فوری")}</option>
                   </select>
                 </div>
               </div>
-
               <div>
                 <label
                   htmlFor="purchase-reason"
                   className="mb-1.5 block text-sm font-medium text-slate-700"
                 >
-                  Reason
+                  {t("Reason", "دلیل درخواست")}
                 </label>
-
                 <textarea
                   id="purchase-reason"
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
-                  placeholder="Why is this purchase needed?"
+                  placeholder={t(
+                    "Why is this purchase needed?",
+                    "چرا به این خرید نیاز دارید؟",
+                  )}
                   rows={3}
                   className={`${inputClass} resize-y`}
                 />
               </div>
             </div>
-
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -1249,9 +1199,8 @@ export default function PurchasingPage() {
                 disabled={creating}
                 className={`${buttonClass} border border-slate-200 text-slate-700 hover:bg-slate-50`}
               >
-                Cancel
+                {t("Cancel", "انصراف")}
               </button>
-
               <button
                 type="button"
                 disabled={creating || inventoryItems.length === 0}
@@ -1259,24 +1208,21 @@ export default function PurchasingPage() {
                 className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
               >
                 {creating
-                  ? "Saving..."
+                  ? t("Saving...", "در حال ذخیره...")
                   : editingPurchase
-                    ? "Save Changes"
-                    : "Create Request"}
+                    ? t("Save Changes", "ذخیره تغییرات")
+                    : t("Create Request", "ثبت درخواست")}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Purchase Status Details Modal */}
       {viewingPurchase && (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setViewingPurchase(null);
-            }
+            if (event.target === event.currentTarget) setViewingPurchase(null);
           }}
         >
           <div
@@ -1291,130 +1237,111 @@ export default function PurchasingPage() {
                   id="purchase-status-title"
                   className="text-xl font-semibold text-slate-800"
                 >
-                  Purchase Request Details
+                  {t("Purchase Request Details", "جزئیات درخواست خرید")}
                 </h2>
-
                 <p className="mt-1 text-sm text-slate-500">
-                  Request #{viewingPurchase.id}
+                  {t("Request", "درخواست")} #{number(viewingPurchase.id)}
                 </p>
               </div>
-
               <button
                 type="button"
                 onClick={() => setViewingPurchase(null)}
-                aria-label="Close details"
+                aria-label={t("Close details", "بستن جزئیات")}
                 className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 ✕
               </button>
             </div>
-
             <div className="space-y-5 px-6 py-6">
               <div>
                 <p className="text-xs font-medium text-slate-500">
-                  Current Status
+                  {t("Current Status", "وضعیت فعلی")}
                 </p>
-
                 <span
-                  className={`mt-2 inline-flex rounded-full px-3 py-1.5 text-sm font-medium ${getStatusClass(
-                    viewingPurchase.status
-                  )}`}
+                  className={`mt-2 inline-flex rounded-full px-3 py-1.5 text-sm font-medium ${getStatusClass(viewingPurchase.status)}`}
                 >
-                  {getStatusLabel(viewingPurchase.status)}
+                  {getStatusLabel(viewingPurchase.status, isFa)}
                 </span>
               </div>
-
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-xs text-slate-500">Item</p>
+                  <p className="text-xs text-slate-500">{t("Item", "کالا")}</p>
                   <p className="mt-1 text-sm font-medium text-slate-800">
                     {getItemName(viewingPurchase.item)}
                   </p>
                 </div>
-
                 <div>
-                  <p className="text-xs text-slate-500">Quantity</p>
+                  <p className="text-xs text-slate-500">
+                    {t("Quantity", "مقدار")}
+                  </p>
                   <p className="mt-1 text-sm font-medium text-slate-800">
-                    {viewingPurchase.quantity}{" "}
+                    {number(viewingPurchase.quantity)}{" "}
                     {inventoryItems.find(
-                      (item) => item.id === viewingPurchase.item
+                      (item) => item.id === viewingPurchase.item,
                     )?.unit || ""}
                   </p>
                 </div>
-
                 <div>
-                  <p className="text-xs text-slate-500">Priority</p>
+                  <p className="text-xs text-slate-500">
+                    {t("Priority", "اولویت")}
+                  </p>
                   <p className="mt-1 text-sm font-medium text-slate-800">
-                    {getPriorityLabel(viewingPurchase.priority)}
+                    {getPriorityLabel(viewingPurchase.priority, isFa)}
                   </p>
                 </div>
-
                 <div>
-                  <p className="text-xs text-slate-500">Requested By</p>
-                  <p className="mt-1 text-sm font-medium text-slate-800">
+                  <p className="text-xs text-slate-500">
+                    {t("Requested By", "درخواست‌دهنده")}
+                  </p>
+                  <p
+                    className="mt-1 text-sm font-medium text-slate-800"
+                    dir="ltr"
+                  >
                     {viewingPurchase.requested_by ?? "-"}
                   </p>
                 </div>
               </div>
-
               <div>
-                <p className="text-xs text-slate-500">Reason</p>
+                <p className="text-xs text-slate-500">
+                  {t("Reason", "دلیل درخواست")}
+                </p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">
                   {viewingPurchase.reason || "-"}
                 </p>
               </div>
-
               <div className="space-y-3 border-t border-slate-100 pt-4">
-                <div className="flex justify-between gap-4">
-                  <span className="text-sm text-slate-500">
-                    Created
-                  </span>
-                  <span className="text-sm font-medium text-slate-800">
-                    {formatDate(viewingPurchase.created_at)}
-                  </span>
-                </div>
-
-                <div className="flex justify-between gap-4">
-                  <span className="text-sm text-slate-500">
-                    Approved
-                  </span>
-                  <span className="text-sm font-medium text-slate-800">
-                    {formatDate(viewingPurchase.approved_at)}
-                  </span>
-                </div>
-
-                <div className="flex justify-between gap-4">
-                  <span className="text-sm text-slate-500">
-                    Completed
-                  </span>
-                  <span className="text-sm font-medium text-slate-800">
-                    {formatDate(viewingPurchase.completed_at)}
-                  </span>
-                </div>
+                {[
+                  [t("Created", "تاریخ ثبت"), viewingPurchase.created_at],
+                  [t("Approved", "تاریخ تأیید"), viewingPurchase.approved_at],
+                  [t("Completed", "تاریخ تکمیل"), viewingPurchase.completed_at],
+                ].map(([label, date]) => (
+                  <div key={label} className="flex justify-between gap-4">
+                    <span className="text-sm text-slate-500">{label}</span>
+                    <span className="text-sm font-medium text-slate-800">
+                      {formatDate(date, language)}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
-
             <div className="flex justify-end border-t border-slate-100 px-6 py-4">
               <button
                 type="button"
                 onClick={() => setViewingPurchase(null)}
                 className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
               >
-                Close
+                {t("Close", "بستن")}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Reject Confirmation Modal */}
       {rejectPurchaseId !== null && isManager && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-[2px]"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setRejectPurchaseId(null);
-            }
+            if (event.target === event.currentTarget) setRejectPurchaseId(null);
           }}
         >
           <div
@@ -1426,19 +1353,18 @@ export default function PurchasingPage() {
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-xl">
               !
             </div>
-
             <h2
               id="reject-purchase-title"
               className="mt-4 text-lg font-semibold text-slate-900"
             >
-              Reject Purchase Request
+              {t("Reject Purchase Request", "رد درخواست خرید")}
             </h2>
-
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              Are you sure you want to reject this purchase request? This
-              action will update its status.
+              {t(
+                "Are you sure you want to reject this purchase request? This action will update its status.",
+                "آیا مطمئن هستید که می‌خواهید این درخواست خرید را رد کنید؟ وضعیت درخواست تغییر خواهد کرد.",
+              )}
             </p>
-
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -1446,27 +1372,23 @@ export default function PurchasingPage() {
                 onClick={() => setRejectPurchaseId(null)}
                 className={`${buttonClass} border border-slate-200 text-slate-700 hover:bg-slate-50`}
               >
-                Cancel
+                {t("Cancel", "انصراف")}
               </button>
-
               <button
                 type="button"
                 disabled={actionLoading === rejectPurchaseId}
                 onClick={async () => {
                   const succeeded = await handlePurchaseAction(
                     rejectPurchaseId,
-                    "reject"
+                    "reject",
                   );
-
-                  if (succeeded) {
-                    setRejectPurchaseId(null);
-                  }
+                  if (succeeded) setRejectPurchaseId(null);
                 }}
                 className={`${buttonClass} bg-red-600 text-white hover:bg-red-700`}
               >
                 {actionLoading === rejectPurchaseId
-                  ? "Processing..."
-                  : "Confirm Reject"}
+                  ? t("Processing...", "در حال پردازش...")
+                  : t("Confirm Reject", "تأیید رد درخواست")}
               </button>
             </div>
           </div>
