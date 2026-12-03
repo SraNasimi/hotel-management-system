@@ -1,25 +1,10 @@
-
 "use client";
 
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { getApiBaseUrl } from "@/lib/apiBaseUrl";
-
-const REQUEST_TYPES = [
-  { value: "SUPPLIES", label: "Supplies" },
-  { value: "CLEANING", label: "Room cleaning" },
-  { value: "FOOD", label: "Food and drinks" },
-  { value: "MAINTENANCE", label: "Maintenance" },
-  { value: "OTHER", label: "Other" },
-];
-
-const REVIEW_RATINGS = [
-  { value: 1, label: "1 - Very poor" },
-  { value: 2, label: "2 - Poor" },
-  { value: 3, label: "3 - Average" },
-  { value: 4, label: "4 - Good" },
-  { value: 5, label: "5 - Excellent" },
-];
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
 
 interface TrackingResult {
   tracking_code: string;
@@ -56,16 +41,12 @@ function getStatusStyle(status: string) {
 }
 
 function uniqueCodes(codes: string[]) {
-  return Array.from(
-    new Set(codes.map((code) => code.trim()).filter(Boolean))
-  );
+  return Array.from(new Set(codes.map((code) => code.trim()).filter(Boolean)));
 }
 
 function readSavedCodes(roomId: string): string[] {
   try {
-    const saved = localStorage.getItem(
-      `guestRequestTrackingCodes:${roomId}`
-    );
+    const saved = localStorage.getItem(`guestRequestTrackingCodes:${roomId}`);
 
     if (saved) {
       const parsed: unknown = JSON.parse(saved);
@@ -83,7 +64,7 @@ function readSavedCodes(roomId: string): string[] {
 
   try {
     const legacyCode = localStorage.getItem(
-      `guestRequestTrackingCode:${roomId}`
+      `guestRequestTrackingCode:${roomId}`,
     );
 
     return legacyCode ? [legacyCode.trim()].filter(Boolean) : [];
@@ -97,13 +78,13 @@ function saveCodes(roomId: string, codes: string[]) {
 
   localStorage.setItem(
     `guestRequestTrackingCodes:${roomId}`,
-    JSON.stringify(cleaned)
+    JSON.stringify(cleaned),
   );
 
   if (cleaned.length > 0) {
     localStorage.setItem(
       `guestRequestTrackingCode:${roomId}`,
-      cleaned[cleaned.length - 1]
+      cleaned[cleaned.length - 1],
     );
   } else {
     localStorage.removeItem(`guestRequestTrackingCode:${roomId}`);
@@ -113,6 +94,45 @@ function saveCodes(roomId: string, codes: string[]) {
 export default function GuestRoomRequestPage() {
   const params = useParams<{ roomId: string }>();
   const roomId = params.roomId;
+
+  const { language, direction } = useLanguage();
+  const isFa = language === "fa";
+
+  const t = (en: string, fa: string) => (isFa ? fa : en);
+
+  const number = (value: number) => formatNumber(value, language);
+
+  const formatDateTime = (value: string) => {
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return t("Date unavailable", "تاریخ نامشخص");
+    }
+
+    return date.toLocaleString(isFa ? "fa-IR" : "en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const requestTypes = [
+    { value: "SUPPLIES", label: t("Supplies", "لوازم و ملزومات") },
+    { value: "CLEANING", label: t("Room cleaning", "نظافت اتاق") },
+    { value: "FOOD", label: t("Food and drinks", "غذا و نوشیدنی") },
+    { value: "MAINTENANCE", label: t("Maintenance", "تعمیر و نگهداری") },
+    { value: "OTHER", label: t("Other", "سایر موارد") },
+  ];
+
+  const reviewRatings = [
+    { value: 1, label: t("1 - Very poor", "۱ - بسیار ضعیف") },
+    { value: 2, label: t("2 - Poor", "۲ - ضعیف") },
+    { value: 3, label: t("3 - Average", "۳ - متوسط") },
+    { value: 4, label: t("4 - Good", "۴ - خوب") },
+    { value: 5, label: t("5 - Excellent", "۵ - عالی") },
+  ];
 
   const [requestType, setRequestType] = useState("SUPPLIES");
   const [description, setDescription] = useState("");
@@ -138,15 +158,17 @@ export default function GuestRoomRequestPage() {
     useState<RoomAccessStatus>("checking");
   const [accessMessage, setAccessMessage] = useState("");
 
-  // شماره واقعی اتاق برای نمایش به مهمان
   const [roomNumber, setRoomNumber] = useState<string | null>(null);
 
-  // اعتبارسنجی QR و وضعیت اتاق هنگام بازشدن صفحه عمومی
+  // Validate QR code and room status.
   useEffect(() => {
     if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
       setAccessStatus("invalid");
       setAccessMessage(
-        "Invalid room link. Please scan the room QR code again."
+        t(
+          "Invalid room link. Please scan the room QR code again.",
+          "لینک اتاق نامعتبر است. لطفاً دوباره کد QR اتاق را اسکن کنید.",
+        ),
       );
       return;
     }
@@ -158,14 +180,15 @@ export default function GuestRoomRequestPage() {
       setAccessMessage("");
       setRoomNumber(null);
 
-      const qrToken = new URLSearchParams(
-        window.location.search
-      ).get("token");
+      const qrToken = new URLSearchParams(window.location.search).get("token");
 
       if (!qrToken) {
         setAccessStatus("invalid");
         setAccessMessage(
-          "Invalid or expired QR code. Please scan the room QR code again."
+          t(
+            "Invalid or expired QR code. Please scan the room QR code again.",
+            "کد QR نامعتبر یا منقضی شده است. لطفاً دوباره کد QR اتاق را اسکن کنید.",
+          ),
         );
         return;
       }
@@ -178,7 +201,7 @@ export default function GuestRoomRequestPage() {
           {
             method: "GET",
             cache: "no-store",
-          }
+          },
         );
 
         const data = await response.json().catch(() => null);
@@ -201,7 +224,10 @@ export default function GuestRoomRequestPage() {
         ) {
           setAccessStatus("inactive");
           setAccessMessage(
-            "This room is currently inactive. New service requests and reviews are unavailable."
+            t(
+              "This room is currently inactive. New service requests and reviews are unavailable.",
+              "این اتاق در حال حاضر غیرفعال است. ثبت درخواست خدمات و بازخورد جدید امکان‌پذیر نیست.",
+            ),
           );
           return;
         }
@@ -209,20 +235,29 @@ export default function GuestRoomRequestPage() {
         if (response.status === 403 || response.status === 404) {
           setAccessStatus("invalid");
           setAccessMessage(
-            "This QR code is invalid or has expired. Please contact reception for assistance."
+            t(
+              "This QR code is invalid or has expired. Please contact reception for assistance.",
+              "این کد QR نامعتبر یا منقضی شده است. برای دریافت راهنمایی با پذیرش تماس بگیرید.",
+            ),
           );
           return;
         }
 
         setAccessStatus("unavailable");
         setAccessMessage(
-          "Room access could not be verified. Please try again later or contact reception."
+          t(
+            "Room access could not be verified. Please try again later or contact reception.",
+            "امکان تأیید دسترسی به اتاق وجود ندارد. لطفاً بعداً دوباره تلاش کنید یا با پذیرش تماس بگیرید.",
+          ),
         );
       } catch {
         if (!cancelled) {
           setAccessStatus("unavailable");
           setAccessMessage(
-            "Could not connect to the hotel service. Please try again later."
+            t(
+              "Could not connect to the hotel service. Please try again later.",
+              "اتصال به سامانه هتل برقرار نشد. لطفاً بعداً دوباره تلاش کنید.",
+            ),
           );
         }
       }
@@ -233,9 +268,9 @@ export default function GuestRoomRequestPage() {
     return () => {
       cancelled = true;
     };
-  }, [roomId]);
+  }, [roomId, language]);
 
-  // بازیابی درخواست‌های قبلی پس از بارگذاری مجدد صفحه
+  // Restore previously saved tracking codes.
   useEffect(() => {
     if (!roomId || !/^\d+$/.test(roomId) || Number(roomId) <= 0) {
       return;
@@ -270,7 +305,7 @@ export default function GuestRoomRequestPage() {
                 {
                   method: "GET",
                   cache: "no-store",
-                }
+                },
               );
 
               const data = await response.json().catch(() => null);
@@ -298,7 +333,7 @@ export default function GuestRoomRequestPage() {
                 failed: true,
               };
             }
-          })
+          }),
         );
 
         if (cancelled) return;
@@ -306,12 +341,12 @@ export default function GuestRoomRequestPage() {
         const validResults = checks
           .filter(
             (item): item is typeof item & { result: TrackingResult } =>
-              item.result !== null
+              item.result !== null,
           )
           .map((item) => item.result);
 
         const validCodes = uniqueCodes(
-          checks.filter((item) => !item.expired).map((item) => item.code)
+          checks.filter((item) => !item.expired).map((item) => item.code),
         );
 
         setTrackingResults(validResults);
@@ -321,19 +356,28 @@ export default function GuestRoomRequestPage() {
           saveCodes(roomId, validCodes);
         } catch {
           setTrackingError(
-            "Your requests were loaded, but this browser could not update saved tracking codes."
+            t(
+              "Your requests were loaded, but this browser could not update saved tracking codes.",
+              "درخواست‌های شما بارگذاری شدند، اما مرورگر نتوانست کدهای رهگیری ذخیره‌شده را به‌روزرسانی کند.",
+            ),
           );
         }
 
         if (checks.some((item) => item.failed)) {
           setTrackingError(
-            "Some requests could not be checked because of a connection problem. Please try again."
+            t(
+              "Some requests could not be checked because of a connection problem. Please try again.",
+              "به دلیل مشکل اتصال، بررسی برخی درخواست‌ها امکان‌پذیر نبود. لطفاً دوباره تلاش کنید.",
+            ),
           );
         }
       } catch {
         if (!cancelled) {
           setTrackingError(
-            "Could not restore your requests. Please try again."
+            t(
+              "Could not restore your requests. Please try again.",
+              "بازیابی درخواست‌های شما امکان‌پذیر نبود. لطفاً دوباره تلاش کنید.",
+            ),
           );
         }
       } finally {
@@ -348,18 +392,18 @@ export default function GuestRoomRequestPage() {
     return () => {
       cancelled = true;
     };
-  }, [roomId]);
+  }, [roomId, language]);
 
   async function fetchTrackingResult(
     apiUrl: string,
-    code: string
+    code: string,
   ): Promise<TrackingResult | null> {
     const response = await fetch(
       `${apiUrl}/public-guest-requests/track/${encodeURIComponent(code)}/`,
       {
         method: "GET",
         cache: "no-store",
-      }
+      },
     );
 
     const data = await response.json().catch(() => null);
@@ -368,7 +412,10 @@ export default function GuestRoomRequestPage() {
       throw new Error(
         typeof data?.detail === "string"
           ? data.detail
-          : "Could not find this request. Please check the tracking code."
+          : t(
+              "Could not find this request. Please check the tracking code.",
+              "درخواستی با این کد پیدا نشد. لطفاً کد رهگیری را بررسی کنید.",
+            ),
       );
     }
 
@@ -387,7 +434,10 @@ export default function GuestRoomRequestPage() {
 
     if (accessStatus !== "valid") {
       setError(
-        "This room QR code is not valid. Please scan the room QR code again."
+        t(
+          "This room QR code is not valid. Please scan the room QR code again.",
+          "کد QR این اتاق معتبر نیست. لطفاً دوباره کد QR اتاق را اسکن کنید.",
+        ),
       );
       return;
     }
@@ -395,12 +445,19 @@ export default function GuestRoomRequestPage() {
     const trimmedDescription = description.trim();
 
     if (!trimmedDescription) {
-      setError("Please describe what you need.");
+      setError(
+        t("Please describe what you need.", "لطفاً درخواست خود را توضیح دهید."),
+      );
       return;
     }
 
     if (trimmedDescription.length > 2000) {
-      setError("Your description must be 2000 characters or fewer.");
+      setError(
+        t(
+          "Your description must be 2000 characters or fewer.",
+          "توضیحات شما نباید بیشتر از ۲۰۰۰ نویسه باشد.",
+        ),
+      );
       return;
     }
 
@@ -408,7 +465,10 @@ export default function GuestRoomRequestPage() {
 
     if (!qrToken) {
       setError(
-        "Invalid or expired QR code. Please scan the room QR code again."
+        t(
+          "Invalid or expired QR code. Please scan the room QR code again.",
+          "کد QR نامعتبر یا منقضی شده است. لطفاً دوباره کد QR اتاق را اسکن کنید.",
+        ),
       );
       return;
     }
@@ -418,7 +478,12 @@ export default function GuestRoomRequestPage() {
     try {
       apiUrl = getApiBaseUrl();
     } catch {
-      setError("The service is not configured. Please contact reception.");
+      setError(
+        t(
+          "The service is not configured. Please contact reception.",
+          "سامانه پیکربندی نشده است. لطفاً با پذیرش تماس بگیرید.",
+        ),
+      );
       return;
     }
 
@@ -442,22 +507,25 @@ export default function GuestRoomRequestPage() {
         throw new Error(
           typeof data?.detail === "string"
             ? data.detail
-            : "Your request could not be submitted. Please try again."
+            : t(
+                "Your request could not be submitted. Please try again.",
+                "ثبت درخواست شما انجام نشد. لطفاً دوباره تلاش کنید.",
+              ),
         );
       }
 
       if (typeof data?.tracking_code !== "string") {
         throw new Error(
-          "Your request was submitted, but no tracking code was returned. Please contact reception."
+          t(
+            "Your request was submitted, but no tracking code was returned. Please contact reception.",
+            "درخواست شما ثبت شد، اما کد رهگیری دریافت نشد. لطفاً با پذیرش تماس بگیرید.",
+          ),
         );
       }
 
       const newCode = data.tracking_code;
 
-      const updatedCodes = uniqueCodes([
-        ...readSavedCodes(roomId),
-        newCode,
-      ]);
+      const updatedCodes = uniqueCodes([...readSavedCodes(roomId), newCode]);
 
       setTrackingCodes(updatedCodes);
       setTrackingInput(newCode);
@@ -465,14 +533,20 @@ export default function GuestRoomRequestPage() {
       setSuccess(
         typeof data.detail === "string"
           ? data.detail
-          : "Your request has been submitted successfully."
+          : t(
+              "Your request has been submitted successfully.",
+              "درخواست شما با موفقیت ثبت شد.",
+            ),
       );
 
       try {
         saveCodes(roomId, updatedCodes);
       } catch {
         setTrackingError(
-          "The request was submitted, but this browser could not save its tracking code. Please copy it."
+          t(
+            "The request was submitted, but this browser could not save its tracking code. Please copy it.",
+            "درخواست ثبت شد، اما مرورگر نتوانست کد رهگیری را ذخیره کند. لطفاً آن را کپی کنید.",
+          ),
         );
       }
 
@@ -485,11 +559,11 @@ export default function GuestRoomRequestPage() {
           } catch {
             return null;
           }
-        })
+        }),
       );
 
       const validResults = results.filter(
-        (item): item is TrackingResult => item !== null
+        (item): item is TrackingResult => item !== null,
       );
 
       setTrackingResults(validResults);
@@ -501,14 +575,20 @@ export default function GuestRoomRequestPage() {
         saveCodes(roomId, validCodes);
       } catch {
         setTrackingError(
-          "Your requests are displayed, but the browser could not update the saved tracking codes."
+          t(
+            "Your requests are displayed, but the browser could not update the saved tracking codes.",
+            "درخواست‌های شما نمایش داده می‌شوند، اما مرورگر نتوانست کدهای رهگیری ذخیره‌شده را به‌روزرسانی کند.",
+          ),
         );
       }
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Something went wrong. Please try again."
+          : t(
+              "Something went wrong. Please try again.",
+              "مشکلی پیش آمد. لطفاً دوباره تلاش کنید.",
+            ),
       );
     } finally {
       setLoading(false);
@@ -525,7 +605,9 @@ export default function GuestRoomRequestPage() {
     const code = trackingInput.trim();
 
     if (!code) {
-      setTrackingError("Please enter your tracking code.");
+      setTrackingError(
+        t("Please enter your tracking code.", "لطفاً کد رهگیری را وارد کنید."),
+      );
       return;
     }
 
@@ -535,7 +617,10 @@ export default function GuestRoomRequestPage() {
       apiUrl = getApiBaseUrl();
     } catch {
       setTrackingError(
-        "The service is not configured. Please contact reception."
+        t(
+          "The service is not configured. Please contact reception.",
+          "سامانه پیکربندی نشده است. لطفاً با پذیرش تماس بگیرید.",
+        ),
       );
       return;
     }
@@ -546,7 +631,9 @@ export default function GuestRoomRequestPage() {
       const result = await fetchTrackingResult(apiUrl, code);
 
       if (!result) {
-        throw new Error("Could not find this request.");
+        throw new Error(
+          t("Could not find this request.", "درخواستی پیدا نشد."),
+        );
       }
 
       const updatedCodes = uniqueCodes([
@@ -559,7 +646,7 @@ export default function GuestRoomRequestPage() {
 
       setTrackingResults((previous) => {
         const withoutDuplicate = previous.filter(
-          (item) => item.tracking_code !== result.tracking_code
+          (item) => item.tracking_code !== result.tracking_code,
         );
 
         return [result, ...withoutDuplicate];
@@ -569,14 +656,20 @@ export default function GuestRoomRequestPage() {
         saveCodes(roomId, updatedCodes);
       } catch {
         setTrackingError(
-          "The request was found, but this browser could not save the tracking code."
+          t(
+            "The request was found, but this browser could not save the tracking code.",
+            "درخواست پیدا شد، اما مرورگر نتوانست کد رهگیری را ذخیره کند.",
+          ),
         );
       }
     } catch (err) {
       setTrackingError(
         err instanceof Error
           ? err.message
-          : "Could not check the request. Please try again."
+          : t(
+              "Could not check the request. Please try again.",
+              "بررسی درخواست امکان‌پذیر نبود. لطفاً دوباره تلاش کنید.",
+            ),
       );
     } finally {
       setTrackingLoading(false);
@@ -593,7 +686,10 @@ export default function GuestRoomRequestPage() {
 
     if (accessStatus !== "valid") {
       setReviewError(
-        "This room QR code is not valid. Please scan the room QR code again."
+        t(
+          "This room QR code is not valid. Please scan the room QR code again.",
+          "کد QR این اتاق معتبر نیست. لطفاً دوباره کد QR اتاق را اسکن کنید.",
+        ),
       );
       return;
     }
@@ -602,7 +698,10 @@ export default function GuestRoomRequestPage() {
 
     if (!qrToken) {
       setReviewError(
-        "Invalid or expired QR code. Please scan the room QR code again."
+        t(
+          "Invalid or expired QR code. Please scan the room QR code again.",
+          "کد QR نامعتبر یا منقضی شده است. لطفاً دوباره کد QR اتاق را اسکن کنید.",
+        ),
       );
       return;
     }
@@ -610,7 +709,12 @@ export default function GuestRoomRequestPage() {
     const trimmedComment = reviewComment.trim();
 
     if (trimmedComment.length > 2000) {
-      setReviewError("Your comment must be 2000 characters or fewer.");
+      setReviewError(
+        t(
+          "Your comment must be 2000 characters or fewer.",
+          "نظر شما نباید بیشتر از ۲۰۰۰ نویسه باشد.",
+        ),
+      );
       return;
     }
 
@@ -620,7 +724,10 @@ export default function GuestRoomRequestPage() {
       apiUrl = getApiBaseUrl();
     } catch {
       setReviewError(
-        "The service is not configured. Please contact reception."
+        t(
+          "The service is not configured. Please contact reception.",
+          "سامانه پیکربندی نشده است. لطفاً با پذیرش تماس بگیرید.",
+        ),
       );
       return;
     }
@@ -647,14 +754,20 @@ export default function GuestRoomRequestPage() {
         throw new Error(
           typeof data?.detail === "string"
             ? data.detail
-            : "Your review could not be submitted. Please try again."
+            : t(
+                "Your review could not be submitted. Please try again.",
+                "ثبت بازخورد شما انجام نشد. لطفاً دوباره تلاش کنید.",
+              ),
         );
       }
 
       setReviewSuccess(
         typeof data?.detail === "string"
           ? data.detail
-          : "Thank you! Your review has been submitted."
+          : t(
+              "Thank you! Your review has been submitted.",
+              "سپاسگزاریم! بازخورد شما با موفقیت ثبت شد.",
+            ),
       );
 
       setReviewComment("");
@@ -663,7 +776,10 @@ export default function GuestRoomRequestPage() {
       setReviewError(
         err instanceof Error
           ? err.message
-          : "Something went wrong. Please try again."
+          : t(
+              "Something went wrong. Please try again.",
+              "مشکلی پیش آمد. لطفاً دوباره تلاش کنید.",
+            ),
       );
     } finally {
       setReviewLoading(false);
@@ -704,7 +820,10 @@ export default function GuestRoomRequestPage() {
     } catch {
       setCopiedCode("");
       setTrackingError(
-        "Copy failed. Please select the tracking code and copy it manually."
+        t(
+          "Copy failed. Please select the tracking code and copy it manually.",
+          "کپی کردن انجام نشد. لطفاً کد رهگیری را انتخاب و به‌صورت دستی کپی کنید.",
+        ),
       );
     }
   }
@@ -714,13 +833,19 @@ export default function GuestRoomRequestPage() {
 
   if (!validRoomId) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-5">
+      <main
+        dir={direction}
+        className="flex min-h-screen items-center justify-center bg-slate-50 p-5"
+      >
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
           <h1 className="text-xl font-bold text-slate-800">
-            Invalid room link
+            {t("Invalid room link", "لینک اتاق نامعتبر است")}
           </h1>
           <p className="mt-2 text-sm text-slate-600">
-            Please scan the room QR code again or contact reception.
+            {t(
+              "Please scan the room QR code again or contact reception.",
+              "لطفاً دوباره کد QR اتاق را اسکن کنید یا با پذیرش تماس بگیرید.",
+            )}
           </p>
         </div>
       </main>
@@ -728,14 +853,14 @@ export default function GuestRoomRequestPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8">
+    <main dir={direction} className="min-h-screen bg-slate-50 px-4 py-8">
       <div className="mx-auto w-full max-w-lg space-y-6">
         {accessStatus === "checking" && (
           <section
             role="status"
             className="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-center text-sm text-blue-800"
           >
-            Verifying room QR code...
+            {t("Verifying room QR code...", "در حال بررسی کد QR اتاق...")}
           </section>
         )}
 
@@ -750,10 +875,13 @@ export default function GuestRoomRequestPage() {
           >
             <h1 className="font-bold">
               {accessStatus === "inactive"
-                ? "Room Unavailable"
+                ? t("Room Unavailable", "اتاق در دسترس نیست")
                 : accessStatus === "invalid"
-                  ? "Invalid QR Code"
-                  : "Service Temporarily Unavailable"}
+                  ? t("Invalid QR Code", "کد QR نامعتبر است")
+                  : t(
+                      "Service Temporarily Unavailable",
+                      "سرویس موقتاً در دسترس نیست",
+                    )}
             </h1>
             <p className="mt-2 leading-6">{accessMessage}</p>
           </section>
@@ -768,16 +896,18 @@ export default function GuestRoomRequestPage() {
               </div>
 
               <h1 className="text-2xl font-bold text-slate-900">
-                Guest Service Request
+                {t("Guest Service Request", "درخواست خدمات مهمان")}
               </h1>
 
               <p className="mt-2 text-sm text-slate-600">
-                Room {roomNumber ?? roomId}
+                {t("Room", "اتاق")} {number(Number(roomNumber ?? roomId))}
               </p>
 
               <p className="mt-3 text-sm leading-6 text-slate-600">
-                Tell us what you need, and our hotel team will receive your
-                request.
+                {t(
+                  "Tell us what you need, and our hotel team will receive your request.",
+                  "نیاز خود را برای ما بنویسید تا درخواست شما به تیم هتل ارسال شود.",
+                )}
               </p>
             </header>
 
@@ -786,11 +916,13 @@ export default function GuestRoomRequestPage() {
                 role="status"
                 className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"
               >
-                <p className="font-semibold">Request submitted</p>
+                <p className="font-semibold">
+                  {t("Request submitted", "درخواست ثبت شد")}
+                </p>
                 <p className="mt-1">{success}</p>
                 <p className="mt-3">
-                  Your tracking code:{" "}
-                  <span className="break-all font-mono font-bold">
+                  {t("Your tracking code:", "کد رهگیری شما:")}{" "}
+                  <span dir="ltr" className="break-all font-mono font-bold">
                     {trackingInput}
                   </span>
                 </p>
@@ -799,7 +931,9 @@ export default function GuestRoomRequestPage() {
                   onClick={() => handleCopyCode(trackingInput)}
                   className="mt-3 rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
                 >
-                  {copiedCode === trackingInput ? "Copied" : "Copy tracking code"}
+                  {copiedCode === trackingInput
+                    ? t("Copied", "کپی شد")
+                    : t("Copy tracking code", "کپی کد رهگیری")}
                 </button>
               </div>
             )}
@@ -819,7 +953,7 @@ export default function GuestRoomRequestPage() {
                   htmlFor="requestType"
                   className="mb-2 block text-sm font-medium text-slate-700"
                 >
-                  Request category
+                  {t("Request category", "دسته‌بندی درخواست")}
                 </label>
 
                 <select
@@ -829,7 +963,7 @@ export default function GuestRoomRequestPage() {
                   disabled={loading}
                   className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
                 >
-                  {REQUEST_TYPES.map((type) => (
+                  {requestTypes.map((type) => (
                     <option key={type.value} value={type.value}>
                       {type.label}
                     </option>
@@ -842,14 +976,17 @@ export default function GuestRoomRequestPage() {
                   htmlFor="description"
                   className="mb-2 block text-sm font-medium text-slate-700"
                 >
-                  How can we help?
+                  {t("How can we help?", "چطور می‌توانیم کمک کنیم؟")}
                 </label>
 
                 <textarea
                   id="description"
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
-                  placeholder="For example: Could you please bring two extra towels?"
+                  placeholder={t(
+                    "For example: Could you please bring two extra towels?",
+                    "مثلاً: لطفاً دو حوله اضافه برای اتاق ارسال کنید.",
+                  )}
                   rows={5}
                   maxLength={2000}
                   required
@@ -858,7 +995,7 @@ export default function GuestRoomRequestPage() {
                 />
 
                 <p className="mt-1 text-right text-xs text-slate-500">
-                  {description.length}/2000
+                  {number(description.length)}/ {number(2000)}
                 </p>
               </div>
 
@@ -867,7 +1004,9 @@ export default function GuestRoomRequestPage() {
                 disabled={loading}
                 className="w-full rounded-xl bg-blue-600 px-5 py-3.5 font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {loading ? "Submitting..." : "Submit request"}
+                {loading
+                  ? t("Submitting...", "در حال ثبت...")
+                  : t("Submit request", "ثبت درخواست")}
               </button>
             </form>
           </section>
@@ -882,11 +1021,17 @@ export default function GuestRoomRequestPage() {
               </div>
 
               <h2 className="text-xl font-bold text-slate-900">
-                Share Your Experience
+                {t(
+                  "Share Your Experience",
+                  "تجربه خود را با ما به اشتراک بگذارید",
+                )}
               </h2>
 
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                We value your feedback. Tell us how your stay has been.
+                {t(
+                  "We value your feedback. Tell us how your stay has been.",
+                  "نظر شما برای ما ارزشمند است. تجربه اقامت خود را با ما در میان بگذارید.",
+                )}
               </p>
             </header>
 
@@ -895,7 +1040,12 @@ export default function GuestRoomRequestPage() {
                 role="status"
                 className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"
               >
-                <p className="font-semibold">Thank you for your feedback!</p>
+                <p className="font-semibold">
+                  {t(
+                    "Thank you for your feedback!",
+                    "از ثبت بازخورد شما سپاسگزاریم!",
+                  )}
+                </p>
                 <p className="mt-1">{reviewSuccess}</p>
               </div>
             )}
@@ -915,7 +1065,10 @@ export default function GuestRoomRequestPage() {
                   htmlFor="reviewRating"
                   className="mb-2 block text-sm font-medium text-slate-700"
                 >
-                  How would you rate your stay?
+                  {t(
+                    "How would you rate your stay?",
+                    "به اقامت خود چه امتیازی می‌دهید؟",
+                  )}
                 </label>
 
                 <select
@@ -927,7 +1080,7 @@ export default function GuestRoomRequestPage() {
                   disabled={reviewLoading}
                   className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100 disabled:bg-slate-100"
                 >
-                  {REVIEW_RATINGS.map((rating) => (
+                  {reviewRatings.map((rating) => (
                     <option key={rating.value} value={rating.value}>
                       {rating.label}
                     </option>
@@ -940,14 +1093,17 @@ export default function GuestRoomRequestPage() {
                   htmlFor="reviewComment"
                   className="mb-2 block text-sm font-medium text-slate-700"
                 >
-                  Your comments (optional)
+                  {t("Your comments (optional)", "نظر شما (اختیاری)")}
                 </label>
 
                 <textarea
                   id="reviewComment"
                   value={reviewComment}
                   onChange={(event) => setReviewComment(event.target.value)}
-                  placeholder="What did you like? What could we improve?"
+                  placeholder={t(
+                    "What did you like? What could we improve?",
+                    "چه چیزی را دوست داشتید؟ چه مواردی را می‌توانیم بهتر کنیم؟",
+                  )}
                   rows={4}
                   maxLength={2000}
                   disabled={reviewLoading}
@@ -955,7 +1111,7 @@ export default function GuestRoomRequestPage() {
                 />
 
                 <p className="mt-1 text-right text-xs text-slate-500">
-                  {reviewComment.length}/2000
+                  {number(reviewComment.length)}/ {number(2000)}
                 </p>
               </div>
 
@@ -964,26 +1120,32 @@ export default function GuestRoomRequestPage() {
                 disabled={reviewLoading}
                 className="w-full rounded-xl bg-amber-500 px-5 py-3.5 font-semibold text-white transition hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {reviewLoading ? "Submitting review..." : "Submit review"}
+                {reviewLoading
+                  ? t("Submitting review...", "در حال ثبت بازخورد...")
+                  : t("Submit review", "ثبت بازخورد")}
               </button>
             </form>
 
             <p className="mt-4 text-xs leading-5 text-slate-500">
-              Reviews can be submitted once during an active stay. If you have
-              already submitted a review for this stay, you cannot submit another.
+              {t(
+                "Reviews can be submitted once during an active stay. If you have already submitted a review for this stay, you cannot submit another.",
+                "در طول هر اقامت فعال فقط یک بار می‌توانید بازخورد ثبت کنید. اگر قبلاً برای این اقامت نظر ثبت کرده‌اید، امکان ثبت نظر مجدد وجود ندارد.",
+              )}
             </p>
           </section>
         )}
 
-        {/* Request tracking remains available even if the room is inactive */}
+        {/* Request tracking */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h2 className="text-xl font-bold text-slate-900">
-            Track your requests
+            {t("Track your requests", "پیگیری درخواست‌ها")}
           </h2>
 
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            Your saved requests for the current active stay will appear below.
-            You can also enter a tracking code manually.
+            {t(
+              "Your saved requests for the current active stay will appear below. You can also enter a tracking code manually.",
+              "درخواست‌های ذخیره‌شده شما برای اقامت فعلی در ادامه نمایش داده می‌شوند. همچنین می‌توانید کد رهگیری را به‌صورت دستی وارد کنید.",
+            )}
           </p>
 
           <form onSubmit={handleTrackRequest} className="mt-5 space-y-3">
@@ -991,16 +1153,20 @@ export default function GuestRoomRequestPage() {
               htmlFor="trackingCode"
               className="block text-sm font-medium text-slate-700"
             >
-              Tracking code
+              {t("Tracking code", "کد رهگیری")}
             </label>
 
             <input
               id="trackingCode"
               value={trackingInput}
               onChange={(event) => setTrackingInput(event.target.value)}
-              placeholder="Enter your tracking code"
+              placeholder={t(
+                "Enter your tracking code",
+                "کد رهگیری خود را وارد کنید",
+              )}
               maxLength={200}
               autoComplete="off"
+              dir="ltr"
               className="w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             />
 
@@ -1009,7 +1175,9 @@ export default function GuestRoomRequestPage() {
               disabled={trackingLoading}
               className="w-full rounded-xl border border-blue-600 px-5 py-3 font-semibold text-blue-700 transition hover:bg-blue-50 disabled:opacity-60"
             >
-              {trackingLoading ? "Checking..." : "Check status"}
+              {trackingLoading
+                ? t("Checking...", "در حال بررسی...")
+                : t("Check status", "بررسی وضعیت")}
             </button>
           </form>
 
@@ -1024,13 +1192,16 @@ export default function GuestRoomRequestPage() {
 
           {trackingLoading && trackingResults.length === 0 && (
             <p className="mt-4 text-sm text-slate-500">
-              Loading your requests...
+              {t("Loading your requests...", "در حال بارگذاری درخواست‌ها...")}
             </p>
           )}
 
           {!trackingLoading && trackingResults.length === 0 && (
             <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-              No trackable requests found for this stay yet.
+              {t(
+                "No trackable requests found for this stay yet.",
+                "هنوز درخواست قابل پیگیری برای این اقامت ثبت نشده است.",
+              )}
             </p>
           )}
 
@@ -1040,8 +1211,13 @@ export default function GuestRoomRequestPage() {
                 key={result.tracking_code}
                 className="rounded-xl border border-slate-200 bg-slate-50 p-4"
               >
-                <p className="text-xs text-slate-500">Tracking code</p>
-                <p className="mt-1 break-all font-mono text-sm font-semibold text-slate-900">
+                <p className="text-xs text-slate-500">
+                  {t("Tracking code", "کد رهگیری")}
+                </p>
+                <p
+                  dir="ltr"
+                  className="mt-1 break-all font-mono text-sm font-semibold text-slate-900"
+                >
                   {result.tracking_code}
                 </p>
 
@@ -1051,41 +1227,49 @@ export default function GuestRoomRequestPage() {
                   className="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
                   {copiedCode === result.tracking_code
-                    ? "Copied"
-                    : "Copy code"}
+                    ? t("Copied", "کپی شد")
+                    : t("Copy code", "کپی کد")}
                 </button>
 
                 <p className="mt-4 text-xs text-slate-500">
-                  Request category
+                  {t("Request category", "دسته‌بندی درخواست")}
                 </p>
                 <p className="mt-1 font-semibold text-slate-900">
                   {result.request_type_display}
                 </p>
 
-                <p className="mt-4 text-xs text-slate-500">Your request</p>
+                <p className="mt-4 text-xs text-slate-500">
+                  {t("Your request", "درخواست شما")}
+                </p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">
                   {result.description}
                 </p>
 
-                <p className="mt-4 text-xs text-slate-500">Current status</p>
+                <p className="mt-4 text-xs text-slate-500">
+                  {t("Current status", "وضعیت فعلی")}
+                </p>
                 <span
                   className={`mt-2 inline-flex rounded-full border px-3 py-1.5 text-sm font-semibold ${getStatusStyle(
-                    result.status_display
+                    result.status_display,
                   )}`}
                 >
                   {result.status_display}
                 </span>
 
-                <p className="mt-4 text-xs text-slate-500">Submitted</p>
+                <p className="mt-4 text-xs text-slate-500">
+                  {t("Submitted", "تاریخ ثبت")}
+                </p>
                 <p className="mt-1 text-sm text-slate-800">
-                  {new Date(result.created_at).toLocaleString()}
+                  {formatDateTime(result.created_at)}
                 </p>
 
                 {result.completed_at && (
                   <>
-                    <p className="mt-4 text-xs text-slate-500">Completed</p>
+                    <p className="mt-4 text-xs text-slate-500">
+                      {t("Completed", "تاریخ تکمیل")}
+                    </p>
                     <p className="mt-1 text-sm text-slate-800">
-                      {new Date(result.completed_at).toLocaleString()}
+                      {formatDateTime(result.completed_at)}
                     </p>
                   </>
                 )}
@@ -1095,8 +1279,10 @@ export default function GuestRoomRequestPage() {
         </section>
 
         <p className="text-center text-xs leading-5 text-slate-500">
-          This service is available during an active hotel stay. If you need
-          immediate assistance, please contact reception.
+          {t(
+            "This service is available during an active hotel stay. If you need immediate assistance, please contact reception.",
+            "این خدمات در طول اقامت فعال شما در دسترس هستند. در صورت نیاز به کمک فوری، لطفاً با پذیرش تماس بگیرید.",
+          )}
         </p>
       </div>
     </main>
