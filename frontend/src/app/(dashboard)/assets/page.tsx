@@ -5,7 +5,7 @@ import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
 import { useLanguage } from "@/i18n/LanguageProvider";
-import { formatNumber } from "@/i18n/numbers";
+import { formatNumber, toEnglishDigits } from "@/i18n/numbers";
 import { formatDate as formatLocalizedDate } from "@/i18n/date";
 import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
 
@@ -741,7 +741,11 @@ export default function AssetsPage() {
       return;
     }
 
-    const price = Number(form.purchase_price);
+    const normalizedPrice = toEnglishDigits(form.purchase_price)
+      .replace(/[٬,]/g, "")
+      .trim();
+
+    const price = Number(normalizedPrice);
 
     if (!Number.isFinite(price) || !Number.isInteger(price) || price < 0) {
       setFormError(t("Purchase price must be a non-negative whole number."));
@@ -1745,9 +1749,9 @@ export default function AssetsPage() {
                       </label>
                       <input
                         id="purchase-price"
-                        type="number"
-                        min="0"
-                        step="1"
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
                         value={form.purchase_price}
                         onChange={(event) =>
                           updateForm("purchase_price", event.target.value)

@@ -106,10 +106,10 @@ const translations: Record<string, string> = {
   "The role cannot be changed after the employee activates their account.":
     "پس از فعال‌سازی حساب کارمند، امکان تغییر نقش وجود ندارد.",
   "National ID": "کد ملی",
-  "Enter exactly 11 English digits.": "دقیقاً ۱۱ رقم انگلیسی وارد کنید.",
+  "Enter exactly 11 English digits.": "شماره تلفن باید دقیقاً ۱۱ رقم باشد.",
   "10-digit National ID": "کد ملی ۱۰ رقمی",
   "Optional. If entered, exactly 10 English digits.":
-    "اختیاری؛ در صورت ورود، باید دقیقاً ۱۰ رقم انگلیسی باشد.",
+    "اختیاری؛ در صورت ورود، باید دقیقاً ۱۰ رقم باشد.",
   "e.g. Front Desk": "مثلاً پذیرش",
   "Job Position": "عنوان شغلی",
   "e.g. Receptionist": "مثلاً مسئول پذیرش",
@@ -140,9 +140,9 @@ const translations: Record<string, string> = {
     "لطفاً نام و نام خانوادگی کارمند را وارد کنید.",
   "Please select a system role.": "لطفاً نقش سیستمی را انتخاب کنید.",
   "Phone number must contain exactly 11 English digits.":
-    "شماره تلفن باید دقیقاً شامل ۱۱ رقم انگلیسی باشد.",
+    "شماره تلفن باید دقیقاً ۱۱ رقم باشد.",
   "National ID must contain exactly 10 English digits.":
-    "کد ملی باید دقیقاً شامل ۱۰ رقم انگلیسی باشد.",
+    "کد ملی باید دقیقاً ۱۰ رقم باشد.",
   "Please enter the employee's job position.":
     "لطفاً عنوان شغلی کارمند را وارد کنید.",
   "Please enter a valid salary.": "لطفاً مبلغ حقوق معتبر وارد کنید.",
@@ -374,12 +374,19 @@ export default function EmployeesPage() {
   ) {
     const { name, value } = event.target;
 
+    let normalizedValue = value;
+
+    if (["phone", "national_id", "salary"].includes(name)) {
+      normalizedValue = toEnglishDigits(value);
+    }
+
+    if (name === "salary") {
+      normalizedValue = normalizedValue.replace(/٫/g, ".");
+    }
+
     setForm((previous) => ({
       ...previous,
-      [name]:
-        name === "phone" || name === "national_id"
-          ? toEnglishDigits(value)
-          : value,
+      [name]: normalizedValue,
     }));
   }
 
@@ -1190,7 +1197,8 @@ export default function EmployeesPage() {
                   </label>
                   <input
                     id="employee-salary"
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     name="salary"
                     value={form.salary}
                     onChange={handleChange}
