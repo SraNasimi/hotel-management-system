@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { useLanguage } from "@/i18n/LanguageProvider";
 
 interface ActivationResponse {
   detail?: string;
@@ -13,6 +14,10 @@ interface ActivationResponse {
 
 export default function ActivateAccountPage() {
   const router = useRouter();
+  const { language, direction } = useLanguage();
+  const isFa = language === "fa";
+
+  const t = (en: string, fa: string) => (isFa ? fa : en);
 
   const [form, setForm] = useState({
     activation_code: "",
@@ -44,22 +49,29 @@ export default function ActivateAccountPage() {
     setSuccess("");
 
     if (!form.activation_code.trim()) {
-      setError("Please enter your activation code.");
+      setError(
+        t(
+          "Please enter your activation code.",
+          "لطفاً کد فعال‌سازی را وارد کنید.",
+        ),
+      );
       return;
     }
 
     if (!form.username.trim()) {
-      setError("Please choose a username.");
+      setError(
+        t("Please choose a username.", "لطفاً یک نام کاربری انتخاب کنید."),
+      );
       return;
     }
 
     if (form.password.length < 1) {
-      setError("Please enter a password.");
+      setError(t("Please enter a password.", "لطفاً رمز عبور را وارد کنید."));
       return;
     }
 
     if (form.password !== form.confirm_password) {
-      setError("Passwords do not match.");
+      setError(t("Passwords do not match.", "رمزهای عبور مطابقت ندارند."));
       return;
     }
 
@@ -78,7 +90,11 @@ export default function ActivateAccountPage() {
       })) as ActivationResponse;
 
       setSuccess(
-        result.detail || "Your account has been activated successfully."
+        result.detail ||
+          t(
+            "Your account has been activated successfully.",
+            "حساب کاربری شما با موفقیت فعال شد.",
+          ),
       );
 
       setForm({
@@ -96,7 +112,10 @@ export default function ActivateAccountPage() {
       setError(
         err instanceof Error
           ? err.message
-          : "Account activation failed. Please check your details."
+          : t(
+              "Account activation failed. Please check your details.",
+              "فعال‌سازی حساب ناموفق بود. لطفاً اطلاعات خود را بررسی کنید.",
+            ),
       );
     } finally {
       setLoading(false);
@@ -107,7 +126,10 @@ export default function ActivateAccountPage() {
     "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-10">
+    <main
+      dir={direction}
+      className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-10"
+    >
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-800 text-2xl text-white shadow-sm">
@@ -115,12 +137,14 @@ export default function ActivateAccountPage() {
           </div>
 
           <h1 className="mt-5 text-2xl font-bold tracking-tight text-gray-900">
-            Activate Your Account
+            {t("Activate Your Account", "فعال‌سازی حساب کاربری")}
           </h1>
 
           <p className="mt-2 text-sm leading-6 text-gray-500">
-            Enter the activation code provided by your hotel manager to create
-            your account.
+            {t(
+              "Enter the activation code provided by your hotel manager to create your account.",
+              "برای ایجاد حساب کاربری، کد فعال‌سازی ارائه‌شده توسط مدیر هتل را وارد کنید.",
+            )}
           </p>
         </div>
 
@@ -141,16 +165,21 @@ export default function ActivateAccountPage() {
             >
               {success}
               <p className="mt-1 text-xs">
-                Redirecting you to the login page...
+                {t(
+                  "Redirecting you to the login page...",
+                  "در حال انتقال به صفحه ورود...",
+                )}
               </p>
             </div>
-          )}<form onSubmit={handleSubmit} className="space-y-5">
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label
                 htmlFor="activation_code"
                 className="mb-2 block text-sm font-semibold text-gray-700"
               >
-                Activation Code
+                {t("Activation Code", "کد فعال‌سازی")}
               </label>
 
               <input
@@ -161,12 +190,19 @@ export default function ActivateAccountPage() {
                 required
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="Enter the code from your manager"
-                className={`${inputClass} font-mono`}
+                dir="ltr"
+                placeholder={t(
+                  "Enter the code from your manager",
+                  "کد دریافتی از مدیر هتل را وارد کنید",
+                )}
+                className={`${inputClass} font-mono text-left`}
               />
 
               <p className="mt-1.5 text-xs leading-5 text-gray-500">
-                This code can only be used once.
+                {t(
+                  "This code can only be used once.",
+                  "این کد فقط یک بار قابل استفاده است.",
+                )}
               </p>
             </div>
 
@@ -175,7 +211,7 @@ export default function ActivateAccountPage() {
                 htmlFor="username"
                 className="mb-2 block text-sm font-semibold text-gray-700"
               >
-                Username
+                {t("Username", "نام کاربری")}
               </label>
 
               <input
@@ -186,8 +222,12 @@ export default function ActivateAccountPage() {
                 required
                 maxLength={150}
                 autoComplete="username"
-                placeholder="Choose a username"
-                className={inputClass}
+                dir="ltr"
+                placeholder={t(
+                  "Choose a username",
+                  "یک نام کاربری انتخاب کنید",
+                )}
+                className={`${inputClass} text-left`}
               />
             </div>
 
@@ -196,7 +236,10 @@ export default function ActivateAccountPage() {
                 htmlFor="email"
                 className="mb-2 block text-sm font-semibold text-gray-700"
               >
-                Email <span className="font-normal text-gray-400">(Optional)</span>
+                {t("Email", "ایمیل")}{" "}
+                <span className="font-normal text-gray-400">
+                  {t("(Optional)", "(اختیاری)")}
+                </span>
               </label>
 
               <input
@@ -206,8 +249,9 @@ export default function ActivateAccountPage() {
                 value={form.email}
                 onChange={handleChange}
                 autoComplete="email"
+                dir="ltr"
                 placeholder="you@example.com"
-                className={inputClass}
+                className={`${inputClass} text-left`}
               />
             </div>
 
@@ -216,7 +260,7 @@ export default function ActivateAccountPage() {
                 htmlFor="password"
                 className="mb-2 block text-sm font-semibold text-gray-700"
               >
-                Password
+                {t("Password", "رمز عبور")}
               </label>
 
               <input
@@ -227,8 +271,12 @@ export default function ActivateAccountPage() {
                 onChange={handleChange}
                 required
                 autoComplete="new-password"
-                placeholder="Create a strong password"
-                className={inputClass}
+                dir="ltr"
+                placeholder={t(
+                  "Create a strong password",
+                  "یک رمز عبور قوی ایجاد کنید",
+                )}
+                className={`${inputClass} text-left`}
               />
             </div>
 
@@ -237,7 +285,7 @@ export default function ActivateAccountPage() {
                 htmlFor="confirm_password"
                 className="mb-2 block text-sm font-semibold text-gray-700"
               >
-                Confirm Password
+                {t("Confirm Password", "تکرار رمز عبور")}
               </label>
 
               <input
@@ -248,8 +296,12 @@ export default function ActivateAccountPage() {
                 onChange={handleChange}
                 required
                 autoComplete="new-password"
-                placeholder="Enter your password again"
-                className={inputClass}
+                dir="ltr"
+                placeholder={t(
+                  "Enter your password again",
+                  "رمز عبور را دوباره وارد کنید",
+                )}
+                className={`${inputClass} text-left`}
               />
             </div>
 
@@ -259,27 +311,31 @@ export default function ActivateAccountPage() {
               className="flex min-h-12 w-full items-center justify-center rounded-xl bg-slate-800 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading
-                ? "Activating Account..."
+                ? t("Activating Account...", "در حال فعال‌سازی حساب...")
                 : success
-                  ? "Account Activated"
-                  : "Activate Account"}
+                  ? t("Account Activated", "حساب فعال شد")
+                  : t("Activate Account", "فعال‌سازی حساب")}
             </button>
-          </form><div className="mt-6 border-t border-gray-100 pt-5 text-center">
+          </form>
+
+          <div className="mt-6 border-t border-gray-100 pt-5 text-center">
             <p className="text-sm text-gray-500">
-              Already have an account?{" "}
+              {t("Already have an account?", "قبلاً حساب کاربری ساخته‌اید؟")}{" "}
               <Link
                 href="/login"
                 className="font-semibold text-blue-700 hover:text-blue-800"
               >
-                Sign In
+                {t("Sign In", "ورود")}
               </Link>
             </p>
           </div>
         </div>
 
         <p className="mt-6 text-center text-xs leading-5 text-gray-400">
-          Your system role is assigned by the hotel manager and cannot be
-          changed during activation.
+          {t(
+            "Your system role is assigned by the hotel manager and cannot be changed during activation.",
+            "نقش شما در سیستم توسط مدیر هتل تعیین می‌شود و هنگام فعال‌سازی قابل تغییر نیست.",
+          )}
         </p>
       </div>
     </main>
