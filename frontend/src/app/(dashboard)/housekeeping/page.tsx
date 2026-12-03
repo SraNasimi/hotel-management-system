@@ -10,6 +10,9 @@ import {
 
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
+import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
 
 interface Room {
   id: number;
@@ -93,7 +96,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
     : fallback;
 }
 
-function formatDateTime(value: string | null) {
+function formatDateTime(value: string | null, language: "fa" | "en") {
   if (!value) {
     return "-";
   }
@@ -104,17 +107,32 @@ function formatDateTime(value: string | null) {
     return "-";
   }
 
-  return date.toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return date.toLocaleString(
+    language === "fa" ? "fa-IR-u-ca-persian" : "en-US",
+    {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    },
+  );
 }
 
-function formatStatus(status: string) {
-  return status.replaceAll("_", " ");
+function formatStatus(status: string, isPersian: boolean) {
+  const labels: Record<string, [string, string]> = {
+    PENDING: ["Pending", "در انتظار"],
+    IN_PROGRESS: ["In Progress", "در حال انجام"],
+    COMPLETED: ["Completed", "تکمیل‌شده"],
+    CANCELLED: ["Cancelled", "لغوشده"],
+    URGENT: ["Urgent", "فوری"],
+    HIGH: ["High", "زیاد"],
+    MEDIUM: ["Medium", "متوسط"],
+    LOW: ["Low", "کم"],
+  };
+  return labels[status]
+    ? labels[status][isPersian ? 1 : 0]
+    : status.replaceAll("_", " ");
 }
 
 function getStatusClass(status: string) {
@@ -163,6 +181,9 @@ function getEmployeeName(employee: Employee) {
 
 export default function HousekeepingPage() {
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+  const isPersian = language === "fa";
+  const tr = (en: string, fa: string) => (isPersian ? fa : en);
 
   const [tasks, setTasks] = useState<HousekeepingTask[]>([]);
   const [generalTasks, setGeneralTasks] = useState<GeneralTask[]>([]);
@@ -259,7 +280,9 @@ export default function HousekeepingPage() {
           showGlobalError(
             getErrorMessage(
               usersError,
-              "Failed to load housekeeping employees.",
+              isPersian
+                ? "بارگذاری فهرست کارکنان خانه‌داری ناموفق بود."
+                : "Failed to load housekeeping employees.",
             ),
           );
         }
@@ -270,12 +293,17 @@ export default function HousekeepingPage() {
       console.error("Housekeeping page load failed:", loadError);
 
       showGlobalError(
-        getErrorMessage(loadError, "Failed to load housekeeping data."),
+        getErrorMessage(
+          loadError,
+          isPersian
+            ? "بارگذاری اطلاعات خانه‌داری ناموفق بود."
+            : "Failed to load housekeeping data.",
+        ),
       );
     } finally {
       setLoading(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, isPersian]);
 
   useEffect(() => {
     void loadData();
@@ -284,14 +312,19 @@ export default function HousekeepingPage() {
   async function handleCreateTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!room) {
-      setRoomError("Please select a room.");
+      setRoomError(tr("Please select a room.", "لطفاً یک اتاق انتخاب کنید."));
       return;
     }
 
     setRoomError("");
 
     if (!isManager) {
-      setError("Only managers can create housekeeping tasks.");
+      setError(
+        tr(
+          "Only managers can create housekeeping tasks.",
+          "فقط مدیران می‌توانند وظیفه خانه‌داری ایجاد کنند.",
+        ),
+      );
       return;
     }
 
@@ -314,7 +347,12 @@ export default function HousekeepingPage() {
       setNotes("");
       setShowForm(false);
 
-      setSuccess("Housekeeping task created successfully.");
+      setSuccess(
+        tr(
+          "Housekeeping task created successfully.",
+          "وظیفه خانه‌داری با موفقیت ایجاد شد.",
+        ),
+      );
 
       await loadData();
     } catch (createError) {
@@ -338,7 +376,7 @@ export default function HousekeepingPage() {
         method: "POST",
       });
 
-      setSuccess("Housekeeping task started.");
+      setSuccess(tr("Housekeeping task started.", "وظیفه خانه‌داری شروع شد."));
 
       await loadData();
     } catch (startError) {
@@ -361,7 +399,9 @@ export default function HousekeepingPage() {
         method: "POST",
       });
 
-      setSuccess("Housekeeping task completed.");
+      setSuccess(
+        tr("Housekeeping task completed.", "وظیفه خانه‌داری تکمیل شد."),
+      );
 
       await loadData();
     } catch (completeError) {
@@ -388,7 +428,7 @@ export default function HousekeepingPage() {
         }),
       });
 
-      setSuccess("Assigned task started.");
+      setSuccess(tr("Assigned task started.", "وظیفه اختصاص‌یافته شروع شد."));
 
       await loadData();
     } catch (startError) {
@@ -412,7 +452,9 @@ export default function HousekeepingPage() {
         method: "POST",
       });
 
-      setSuccess("Assigned task completed.");
+      setSuccess(
+        tr("Assigned task completed.", "وظیفه اختصاص‌یافته تکمیل شد."),
+      );
 
       await loadData();
     } catch (completeError) {
@@ -428,12 +470,22 @@ export default function HousekeepingPage() {
 
   async function handleAddChecklist(taskId: number) {
     if (!isManager) {
-      setError("Only managers can add checklist items.");
+      setError(
+        tr(
+          "Only managers can add checklist items.",
+          "فقط مدیران می‌توانند موردی به چک‌لیست اضافه کنند.",
+        ),
+      );
       return;
     }
 
     if (!checklistTitle.trim()) {
-      setError("Please enter a checklist item title.");
+      setError(
+        tr(
+          "Please enter a checklist item title.",
+          "لطفاً عنوان مورد چک‌لیست را وارد کنید.",
+        ),
+      );
       return;
     }
 
@@ -452,7 +504,12 @@ export default function HousekeepingPage() {
       setChecklistTitle("");
       setSelectedTask(null);
 
-      setSuccess("Checklist item added successfully.");
+      setSuccess(
+        tr(
+          "Checklist item added successfully.",
+          "مورد چک‌لیست با موفقیت اضافه شد.",
+        ),
+      );
 
       await loadData();
     } catch (checklistError) {
@@ -484,8 +541,11 @@ export default function HousekeepingPage() {
 
       setSuccess(
         isCompleted
-          ? "Checklist item marked as incomplete."
-          : "Checklist item completed.",
+          ? tr(
+              "Checklist item marked as incomplete.",
+              "وضعیت مورد چک‌لیست به ناتمام تغییر کرد.",
+            )
+          : tr("Checklist item completed.", "مورد چک‌لیست تکمیل شد."),
       );
 
       await loadData();
@@ -645,25 +705,36 @@ export default function HousekeepingPage() {
   }
 
   function getAssignedName(item: DisplayTask) {
-    return item.task.assigned_to_name || "Not assigned";
+    return item.task.assigned_to_name || tr("Not assigned", "تعیین‌نشده");
   }
 
   return (
-    <main className="min-h-full bg-slate-50/50 p-4 sm:p-6 lg:p-8">
+    <main
+      dir={direction}
+      className="min-h-full bg-slate-50/50 p-4 sm:p-6 lg:p-8"
+    >
       <div className="mx-auto max-w-7xl">
         {/* Header */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="mb-1 text-sm text-slate-500">Hotel Operations</p>
+            <p className="mb-1 text-sm text-slate-500">
+              {tr("Hotel Operations", "عملیات هتل")}
+            </p>
 
             <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-              Housekeeping
+              {tr("Housekeeping", "خانه‌داری")}
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
               {isHousekeeping
-                ? "View and manage your assigned tasks."
-                : "Manage room cleaning tasks and checklists."}
+                ? tr(
+                    "View and manage your assigned tasks.",
+                    "مشاهده و مدیریت وظایف اختصاص‌یافته به شما.",
+                  )
+                : tr(
+                    "Manage room cleaning tasks and checklists.",
+                    "مدیریت وظایف نظافت اتاق‌ها و چک‌لیست‌ها.",
+                  )}
             </p>
           </div>
 
@@ -679,7 +750,9 @@ export default function HousekeepingPage() {
               <span className="text-lg leading-none">
                 {showForm ? "−" : "+"}
               </span>
-              {showForm ? "Cancel" : "Add Task"}
+              {showForm
+                ? tr("Cancel", "انصراف")
+                : tr("Add Task", "افزودن وظیفه")}
             </button>
           )}
         </div>
@@ -690,7 +763,7 @@ export default function HousekeepingPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-slate-500">
-                  Pending Tasks
+                  {tr("Pending Tasks", "وظایف در انتظار")}
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-900">
@@ -711,7 +784,7 @@ export default function HousekeepingPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-slate-500">
-                  In Progress
+                  {tr("In Progress", "در حال انجام")}
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-900">
@@ -733,7 +806,7 @@ export default function HousekeepingPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-slate-500">
-                  Completed Today
+                  {tr("Completed Today", "تکمیل‌شده امروز")}
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-900">
@@ -772,11 +845,14 @@ export default function HousekeepingPage() {
                     id="housekeeping-modal-title"
                     className="text-lg font-semibold text-slate-900"
                   >
-                    New Housekeeping Task
+                    {tr("New Housekeeping Task", "وظیفه جدید خانه‌داری")}
                   </h2>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Assign a room and optionally select an employee.
+                    {tr(
+                      "Assign a room and optionally select an employee.",
+                      "یک اتاق انتخاب کنید و در صورت تمایل، کارمندی را مسئول کنید.",
+                    )}
                   </p>
                 </div>
 
@@ -786,7 +862,7 @@ export default function HousekeepingPage() {
                     setShowForm(false);
                     setRoomError("");
                   }}
-                  aria-label="Close modal"
+                  aria-label={tr("Close modal", "بستن پنجره")}
                   className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                 >
                   ×
@@ -801,7 +877,8 @@ export default function HousekeepingPage() {
                       htmlFor="housekeeping-room"
                       className="mb-1.5 block text-sm font-medium text-slate-700"
                     >
-                      Room <span className="text-red-500">*</span>
+                      {tr("Room", "اتاق")}{" "}
+                      <span className="text-red-500">*</span>
                     </label>
 
                     <select
@@ -813,13 +890,15 @@ export default function HousekeepingPage() {
                       }}
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     >
-                      <option value="">Select room</option>
+                      <option value="">
+                        {tr("Select room", "انتخاب اتاق")}
+                      </option>
 
                       {rooms
                         .filter((item) => item.is_active)
                         .map((item) => (
                           <option key={item.id} value={item.id}>
-                            Room {item.number}
+                            {tr("Room", "اتاق")} {item.number}
                           </option>
                         ))}
                     </select>
@@ -835,7 +914,7 @@ export default function HousekeepingPage() {
                       htmlFor="housekeeping-assignee"
                       className="mb-1.5 block text-sm font-medium text-slate-700"
                     >
-                      Assign To
+                      {tr("Assign To", "مسئول اجرا")}
                     </label>
 
                     <select
@@ -844,7 +923,9 @@ export default function HousekeepingPage() {
                       onChange={(event) => setAssignedTo(event.target.value)}
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     >
-                      <option value="">Not assigned</option>
+                      <option value="">
+                        {tr("Not assigned", "تعیین‌نشده")}
+                      </option>
 
                       {employees.map((employee) => (
                         <option key={employee.id} value={employee.id}>
@@ -859,14 +940,14 @@ export default function HousekeepingPage() {
                       htmlFor="housekeeping-notes"
                       className="mb-1.5 block text-sm font-medium text-slate-700"
                     >
-                      Notes
+                      {tr("Notes", "توضیحات")}
                     </label>
 
                     <textarea
                       id="housekeeping-notes"
                       value={notes}
                       onChange={(event) => setNotes(event.target.value)}
-                      placeholder="Cleaning notes..."
+                      placeholder={tr("Cleaning notes...", "توضیحات نظافت...")}
                       rows={3}
                       className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     />
@@ -886,7 +967,7 @@ export default function HousekeepingPage() {
                     }}
                     className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                   >
-                    Cancel
+                    {tr("Cancel", "انصراف")}
                   </button>
 
                   <button
@@ -894,7 +975,9 @@ export default function HousekeepingPage() {
                     disabled={actionLoading === "CREATE"}
                     className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {actionLoading === "CREATE" ? "Creating..." : "Create Task"}
+                    {actionLoading === "CREATE"
+                      ? tr("Creating...", "در حال ایجاد...")
+                      : tr("Create Task", "ایجاد وظیفه")}
                   </button>
                 </div>
               </form>
@@ -932,7 +1015,7 @@ export default function HousekeepingPage() {
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            Active
+            {tr("Active", "فعال")}
             <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
               {activeTasks.length}
             </span>
@@ -947,7 +1030,7 @@ export default function HousekeepingPage() {
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            History
+            {tr("History", "تاریخچه")}
             <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
               {historyTasks.length}
             </span>
@@ -964,12 +1047,12 @@ export default function HousekeepingPage() {
           >
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-slate-700">
-                🔍 Search & Filter
+                🔍 {tr("Search & Filter", "جستجو و فیلتر")}
               </span>
 
               {hasFilters && (
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                  Active
+                  {tr("Active", "فعال")}
                 </span>
               )}
             </div>
@@ -988,7 +1071,7 @@ export default function HousekeepingPage() {
                     htmlFor="filter-room"
                     className="mb-1.5 block text-xs font-medium text-slate-600"
                   >
-                    Room
+                    {tr("Room", "اتاق")}
                   </label>
 
                   <select
@@ -997,11 +1080,11 @@ export default function HousekeepingPage() {
                     onChange={(event) => setRoomFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
-                    <option value="">All Rooms</option>
+                    <option value="">{tr("All Rooms", "همه اتاق‌ها")}</option>
 
                     {rooms.map((item) => (
                       <option key={item.id} value={item.id}>
-                        Room {item.number}
+                        {tr("Room", "اتاق")} {item.number}
                       </option>
                     ))}
                   </select>
@@ -1014,7 +1097,7 @@ export default function HousekeepingPage() {
                       htmlFor="filter-assignee"
                       className="mb-1.5 block text-xs font-medium text-slate-600"
                     >
-                      Assigned To
+                      {tr("Assigned To", "مسئول اجرا")}
                     </label>
 
                     <select
@@ -1025,7 +1108,9 @@ export default function HousekeepingPage() {
                       }
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                     >
-                      <option value="">All Employees</option>
+                      <option value="">
+                        {tr("All Employees", "همه کارکنان")}
+                      </option>
 
                       {employees.map((employee) => (
                         <option key={employee.id} value={employee.id}>
@@ -1042,7 +1127,7 @@ export default function HousekeepingPage() {
                     htmlFor="filter-status"
                     className="mb-1.5 block text-xs font-medium text-slate-600"
                   >
-                    Status
+                    {tr("Status", "وضعیت")}
                   </label>
 
                   <select
@@ -1051,10 +1136,18 @@ export default function HousekeepingPage() {
                     onChange={(event) => setStatusFilter(event.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
                   >
-                    <option value="">All Statuses</option>
-                    <option value="PENDING">Pending</option>
-                    <option value="IN_PROGRESS">In Progress</option>
-                    <option value="COMPLETED">Completed</option>
+                    <option value="">
+                      {tr("All Statuses", "همه وضعیت‌ها")}
+                    </option>
+                    <option value="PENDING">
+                      {tr("Pending", "در انتظار")}
+                    </option>
+                    <option value="IN_PROGRESS">
+                      {tr("In Progress", "در حال انجام")}
+                    </option>
+                    <option value="COMPLETED">
+                      {tr("Completed", "تکمیل‌شده")}
+                    </option>
                   </select>
                 </div>
 
@@ -1064,25 +1157,25 @@ export default function HousekeepingPage() {
                     htmlFor="filter-date"
                     className="mb-1.5 block text-xs font-medium text-slate-600"
                   >
-                    Date
+                    {tr("Date", "تاریخ")}
                   </label>
-                  <input
-                    id="filter-date"
-                    type="date"
+                  <LocalizedDatePicker
                     value={dateFilter}
-                    onChange={(event) => setDateFilter(event.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400"
+                    onChange={setDateFilter}
+                    placeholder={tr("Select date", "انتخاب تاریخ")}
                   />
                 </div>
               </div>
 
               <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-slate-500">
-                  Showing {displayedTasks.length} of{" "}
+                  {tr("Showing", "نمایش")}{" "}
+                  {formatNumber(displayedTasks.length, language)}{" "}
+                  {tr("of", "از")}{" "}
                   {activeTab === "ACTIVE"
                     ? activeTasks.length
                     : historyTasks.length}{" "}
-                  tasks
+                  {tr("tasks", "وظیفه")}
                 </p>
 
                 {hasFilters && (
@@ -1091,7 +1184,7 @@ export default function HousekeepingPage() {
                     onClick={clearFilters}
                     className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                   >
-                    Clear Filters
+                    {tr("Clear Filters", "پاک‌کردن فیلترها")}
                   </button>
                 )}
               </div>
@@ -1105,20 +1198,31 @@ export default function HousekeepingPage() {
             <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-700" />
 
             <p className="text-sm text-slate-500">
-              Loading housekeeping tasks...
+              {tr(
+                "Loading housekeeping tasks...",
+                "در حال بارگذاری وظایف خانه‌داری...",
+              )}
             </p>
           </div>
         ) : (
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-100 px-5 py-4">
               <h2 className="font-semibold text-slate-900">
-                {activeTab === "ACTIVE" ? "Active Tasks" : "Task History"}
+                {activeTab === "ACTIVE"
+                  ? tr("Active Tasks", "وظایف فعال")
+                  : tr("Task History", "تاریخچه وظایف")}
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
                 {activeTab === "ACTIVE"
-                  ? "Tasks that are waiting to be started or completed."
-                  : "Completed and cancelled tasks."}
+                  ? tr(
+                      "Tasks that are waiting to be started or completed.",
+                      "وظایفی که در انتظار شروع یا تکمیل هستند.",
+                    )
+                  : tr(
+                      "Completed and cancelled tasks.",
+                      "وظایف تکمیل‌شده و لغوشده.",
+                    )}
               </p>
             </div>
 
@@ -1130,18 +1234,30 @@ export default function HousekeepingPage() {
 
                 <h3 className="font-medium text-slate-800">
                   {hasFilters
-                    ? "No tasks match your filters"
+                    ? tr(
+                        "No tasks match your filters",
+                        "هیچ وظیفه‌ای با فیلترهای انتخاب‌شده مطابقت ندارد",
+                      )
                     : activeTab === "ACTIVE"
-                      ? "No active tasks"
-                      : "No task history"}
+                      ? tr("No active tasks", "وظیفه فعالی وجود ندارد")
+                      : tr("No task history", "تاریخچه‌ای از وظایف وجود ندارد")}
                 </h3>
 
                 <p className="mt-1 text-sm text-slate-500">
                   {hasFilters
-                    ? "Try changing or clearing the selected filters."
+                    ? tr(
+                        "Try changing or clearing the selected filters.",
+                        "فیلترها را تغییر دهید یا پاک کنید.",
+                      )
                     : activeTab === "ACTIVE"
-                      ? "There are no active tasks to display."
-                      : "Completed tasks will appear here."}
+                      ? tr(
+                          "There are no active tasks to display.",
+                          "وظیفه فعالی برای نمایش وجود ندارد.",
+                        )
+                      : tr(
+                          "Completed tasks will appear here.",
+                          "وظایف تکمیل‌شده در اینجا نمایش داده می‌شوند.",
+                        )}
                 </p>
 
                 {hasFilters && (
@@ -1150,41 +1266,43 @@ export default function HousekeepingPage() {
                     onClick={clearFilters}
                     className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
                   >
-                    Clear Filters
+                    {tr("Clear Filters", "پاک‌کردن فیلترها")}
                   </button>
                 )}
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1050px] text-left">
+                <table className="w-full min-w-[1050px] text-start">
                   <thead className="border-b border-slate-200 bg-slate-50">
                     <tr>
                       <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Task / Room
+                        {tr("Task / Room", "وظیفه / اتاق")}
                       </th>
 
                       <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Status
+                        {tr("Status", "وضعیت")}
                       </th>
 
                       <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Assigned To
+                        {tr("Assigned To", "مسئول اجرا")}
                       </th>
 
                       <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Checklist
+                        {tr("Checklist", "چک‌لیست")}
                       </th>
 
                       <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Notes / Description
+                        {tr("Notes / Description", "توضیحات")}
                       </th>
 
                       <th className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Created
+                        {tr("Created", "تاریخ ایجاد")}
                       </th>
 
                       <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        {activeTab === "ACTIVE" ? "Actions" : "Completed"}
+                        {activeTab === "ACTIVE"
+                          ? tr("Actions", "عملیات")
+                          : tr("Completed", "تکمیل‌شده در")}
                       </th>
                     </tr>
                   </thead>
@@ -1214,13 +1332,13 @@ export default function HousekeepingPage() {
                                   priority,
                                 )}`}
                               >
-                                {formatStatus(priority)}
+                                {formatStatus(priority, isPersian)}
                               </span>
                             )}
 
                             {isGeneral && (
                               <p className="mt-1.5 text-xs text-slate-400">
-                                Assigned task
+                                {tr("Assigned task", "وظیفه اختصاص‌یافته")}
                               </p>
                             )}
                           </td>
@@ -1232,7 +1350,7 @@ export default function HousekeepingPage() {
                                 task.status,
                               )}`}
                             >
-                              {formatStatus(task.status)}
+                              {formatStatus(task.status, isPersian)}
                             </span>
                           </td>
 
@@ -1285,7 +1403,10 @@ export default function HousekeepingPage() {
                                   </ul>
                                 ) : (
                                   <span className="text-xs text-slate-400">
-                                    No checklist items
+                                    {tr(
+                                      "No checklist items",
+                                      "موردی در چک‌لیست وجود ندارد",
+                                    )}
                                   </span>
                                 )}
 
@@ -1306,8 +1427,14 @@ export default function HousekeepingPage() {
                                               event.target.value,
                                             )
                                           }
-                                          placeholder="Checklist item"
-                                          aria-label="Checklist item title"
+                                          placeholder={tr(
+                                            "Checklist item",
+                                            "عنوان مورد چک‌لیست",
+                                          )}
+                                          aria-label={tr(
+                                            "Checklist item title",
+                                            "عنوان مورد چک‌لیست",
+                                          )}
                                           className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs outline-none focus:border-slate-400"
                                         />
 
@@ -1322,7 +1449,7 @@ export default function HousekeepingPage() {
                                           {actionLoading ===
                                           `CHECKLIST-${item.task.id}`
                                             ? "..."
-                                            : "Add"}
+                                            : tr("Add", "افزودن")}
                                         </button>
                                       </form>
                                     ) : (
@@ -1335,7 +1462,11 @@ export default function HousekeepingPage() {
                                         }}
                                         className="text-xs font-medium text-slate-600 transition hover:text-slate-900"
                                       >
-                                        + Add checklist
+                                        +{" "}
+                                        {tr(
+                                          "Add checklist",
+                                          "افزودن به چک‌لیست",
+                                        )}
                                       </button>
                                     )}
                                   </div>
@@ -1355,7 +1486,7 @@ export default function HousekeepingPage() {
 
                           {/* Created */}
                           <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-500">
-                            {formatDateTime(task.created_at)}
+                            {formatDateTime(task.created_at, language)}
                           </td>
 
                           {/* Actions / Completed */}
@@ -1373,7 +1504,9 @@ export default function HousekeepingPage() {
                                     }
                                     className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
-                                    {isRowLoading ? "Starting..." : "Start"}
+                                    {isRowLoading
+                                      ? tr("Starting...", "در حال شروع...")
+                                      : tr("Start", "شروع")}
                                   </button>
                                 )}
 
@@ -1389,8 +1522,8 @@ export default function HousekeepingPage() {
                                     className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     {isRowLoading
-                                      ? "Completing..."
-                                      : "Complete"}
+                                      ? tr("Completing...", "در حال تکمیل...")
+                                      : tr("Complete", "تکمیل")}
                                   </button>
                                 )}
                               </div>
@@ -1398,6 +1531,7 @@ export default function HousekeepingPage() {
                               <span className="whitespace-nowrap text-sm text-slate-500">
                                 {formatDateTime(
                                   task.completed_at || task.created_at,
+                                  language,
                                 )}
                               </span>
                             )}
@@ -1412,7 +1546,10 @@ export default function HousekeepingPage() {
             {displayedTasks.length > 0 && (
               <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-slate-500">
-                  Showing {startItem}–{endItem} of {displayedTasks.length} tasks
+                  {tr("Showing", "نمایش")} {formatNumber(startItem, language)}–
+                  {formatNumber(endItem, language)} {tr("of", "از")}{" "}
+                  {formatNumber(displayedTasks.length, language)}{" "}
+                  {tr("tasks", "وظیفه")}
                 </p>
 
                 <div className="flex items-center gap-2">
@@ -1424,11 +1561,12 @@ export default function HousekeepingPage() {
                     }
                     className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Previous
+                    {tr("Previous", "قبلی")}
                   </button>
 
                   <span className="text-sm text-slate-600">
-                    Page {currentPage} of {totalPages}
+                    {tr("Page", "صفحه")} {formatNumber(currentPage, language)}{" "}
+                    {tr("of", "از")} {formatNumber(totalPages, language)}
                   </span>
 
                   <button
@@ -1439,7 +1577,7 @@ export default function HousekeepingPage() {
                     }
                     className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Next
+                    {tr("Next", "بعدی")}
                   </button>
                 </div>
               </div>
