@@ -1,17 +1,16 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getApiBaseUrl } from "@/lib/apiBaseUrl";
 import { refreshAccessToken } from "@/lib/api";
+import { useLanguage } from "@/i18n/LanguageProvider";
 
-export default function AuthGuard({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const { language, direction } = useLanguage();
+  const isPersian = language === "fa";
+
   const [authorized, setAuthorized] = useState(false);
 
   useEffect(() => {
@@ -38,9 +37,7 @@ export default function AuthGuard({
       }
 
       try {
-        const newAccessToken = await refreshAccessToken(
-          getApiBaseUrl()
-        );
+        const newAccessToken = await refreshAccessToken(getApiBaseUrl());
 
         if (!isActive) {
           return;
@@ -76,9 +73,14 @@ export default function AuthGuard({
 
   if (!authorized) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-100">
+      <div
+        dir={direction}
+        className="flex min-h-screen items-center justify-center bg-slate-100"
+      >
         <p className="text-sm text-slate-500">
-          Checking authentication...
+          {isPersian
+            ? "در حال بررسی احراز هویت..."
+            : "Checking authentication..."}
         </p>
       </div>
     );
