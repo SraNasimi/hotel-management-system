@@ -362,7 +362,11 @@ export default function ReviewsPage() {
     setSuccessMessage("");
     setSelectedReview(review);
 
-    setTaskTitle(`Follow up on review for Room ${review.room_number || "-"}`);
+    setTaskTitle(
+      isFa
+        ? `پیگیری نظر مربوط به اتاق ${review.room_number || "-"}`
+        : `Follow up on review for Room ${review.room_number || "-"}`,
+    );
 
     setTaskDescription("");
     setAssignedTo("");
@@ -749,7 +753,7 @@ export default function ReviewsPage() {
 
                 <p className="mt-2 text-xs text-slate-400">
                   {reviews.length > 0
-                    ? getRatingLabel(averageRating, isFa)
+                    ? getRatingLabel(Math.round(averageRating), isFa)
                     : t("No ratings yet", "هنوز امتیازی ثبت نشده است")}
                 </p>
               </div>
