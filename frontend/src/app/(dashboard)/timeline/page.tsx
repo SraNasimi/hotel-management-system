@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
 
 interface TimelineEvent {
   id: number;
@@ -22,14 +24,14 @@ interface TimelineResponse {
   results: TimelineEvent[];
 }
 
-function formatDateTime(value: string) {
+function formatDateTime(value: string, language: string) {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "Date unavailable";
+    return language === "fa" ? "تاریخ نامشخص" : "Date unavailable";
   }
 
-  return date.toLocaleString("en-US", {
+  return date.toLocaleString(language === "fa" ? "fa-IR" : "en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -96,7 +98,46 @@ function getEventStyle(eventType: string) {
   };
 }
 
-function formatEventType(eventType: string) {
+function formatEventType(eventType: string, isFa: boolean) {
+  const type = eventType.toUpperCase();
+
+  if (!isFa) {
+    return eventType
+      .replaceAll("_", " ")
+      .toLowerCase()
+      .replace(/\b\w/g, (character) => character.toUpperCase());
+  }
+
+  const translations: Record<string, string> = {
+    RESERVATION: "رزرو",
+    BOOKING: "رزرو",
+    RESERVATION_CREATED: "ایجاد رزرو",
+    RESERVATION_UPDATED: "ویرایش رزرو",
+    RESERVATION_CANCELLED: "لغو رزرو",
+    CHECK_IN: "پذیرش مهمان",
+    CHECK_OUT: "تسویه و خروج مهمان",
+    GUEST: "مهمان",
+    GUEST_CREATED: "ثبت مهمان",
+    GUEST_UPDATED: "ویرایش اطلاعات مهمان",
+    REVIEW: "بازخورد",
+    REVIEW_CREATED: "ثبت بازخورد",
+    MAINTENANCE: "تعمیر و نگهداری",
+    MAINTENANCE_CREATED: "ثبت درخواست تعمیرات",
+    MAINTENANCE_UPDATED: "به‌روزرسانی تعمیرات",
+    HOUSEKEEPING: "خانه‌داری",
+    CLEANING: "نظافت",
+    INVENTORY: "انبارداری",
+    PURCHASE: "خرید",
+    PURCHASE_CREATED: "ثبت درخواست خرید",
+    PURCHASE_UPDATED: "به‌روزرسانی درخواست خرید",
+    TASK: "وظیفه",
+    TASK_CREATED: "ایجاد وظیفه",
+    TASK_UPDATED: "ویرایش وظیفه",
+    TASK_COMPLETED: "تکمیل وظیفه",
+  };
+
+  if (translations[type]) return translations[type];
+
   return eventType
     .replaceAll("_", " ")
     .toLowerCase()
@@ -105,6 +146,12 @@ function formatEventType(eventType: string) {
 
 export default function TimelinePage() {
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+  const isFa = language === "fa";
+
+  const t = (en: string, fa: string) => (isFa ? fa : en);
+  const number = (value: number) =>
+    formatNumber(value, language, { maximumFractionDigits: 0 });
 
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [nextPage, setNextPage] = useState(2);
@@ -125,12 +172,12 @@ export default function TimelinePage() {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to load timeline."
+          : t("Failed to load timeline.", "بارگذاری رویدادها ناموفق بود."),
       );
     } finally {
       setLoading(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, language]);
 
   useEffect(() => {
     void loadTimeline();
@@ -143,7 +190,7 @@ export default function TimelinePage() {
       setLoadingMore(true);
 
       const data: TimelineResponse = await apiFetch(
-        `/timeline/?page=${nextPage}`
+        `/timeline/?page=${nextPage}`,
       );
 
       setEvents((previous) => [...previous, ...(data.results ?? [])]);
@@ -153,26 +200,34 @@ export default function TimelinePage() {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to load more timeline events."
+          : t(
+              "Failed to load more timeline events.",
+              "بارگذاری رویدادهای بیشتر ناموفق بود.",
+            ),
       );
     } finally {
       setLoadingMore(false);
     }
-  };return (
-    <main className="p-4 sm:p-6 lg:p-8">
+  };
+
+  return (
+    <main dir={direction} className="p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-5xl">
         {/* Header */}
         <div className="mb-8">
           <p className="mb-1 text-sm text-slate-500">
-            Hotel Operations
+            {t("Hotel Operations", "عملیات هتل")}
           </p>
 
           <h1 className="text-2xl font-bold text-slate-800 sm:text-3xl">
-            Timeline
+            {t("Timeline", "تاریخچه فعالیت‌ها")}
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base">
-            Track recent activities and operational events across the hotel.
+            {t(
+              "Track recent activities and operational events across the hotel.",
+              "فعالیت‌ها و رویدادهای اخیر بخش‌های مختلف هتل را دنبال کنید.",
+            )}
           </p>
         </div>
 
@@ -182,7 +237,7 @@ export default function TimelinePage() {
             <div className="mb-4 h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-700" />
 
             <p className="text-sm text-slate-500">
-              Loading timeline...
+              {t("Loading timeline...", "در حال بارگذاری رویدادها...")}
             </p>
           </div>
         )}
@@ -195,11 +250,14 @@ export default function TimelinePage() {
             </div>
 
             <h2 className="mt-4 text-lg font-semibold text-slate-800">
-              No activity yet
+              {t("No activity yet", "هنوز فعالیتی ثبت نشده است")}
             </h2>
 
             <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
-              Hotel activities will appear here as they happen.
+              {t(
+                "Hotel activities will appear here as they happen.",
+                "فعالیت‌های هتل پس از ثبت، در این بخش نمایش داده می‌شوند.",
+              )}
             </p>
 
             <button
@@ -207,7 +265,7 @@ export default function TimelinePage() {
               onClick={() => void loadTimeline()}
               className="mt-5 rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
             >
-              Retry
+              {t("Retry", "تلاش مجدد")}
             </button>
           </div>
         )}
@@ -218,11 +276,14 @@ export default function TimelinePage() {
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="flex flex-col gap-1 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <h2 className="font-semibold text-slate-800">
-                  Recent Activity
+                  {t("Recent Activity", "فعالیت‌های اخیر")}
                 </h2>
 
                 <p className="text-sm text-slate-500">
-                  {events.length} event{events.length !== 1 ? "s" : ""} loaded
+                  {t(
+                    `${number(events.length)} event${events.length !== 1 ? "s" : ""} loaded`,
+                    `${number(events.length)} رویداد بارگذاری شده`,
+                  )}
                 </p>
               </div>
 
@@ -254,9 +315,11 @@ export default function TimelinePage() {
                             dateTime={event.created_at}
                             className="shrink-0 text-xs leading-5 text-slate-400 sm:text-right"
                           >
-                            {formatDateTime(event.created_at)}
+                            {formatDateTime(event.created_at, language)}
                           </time>
-                        </div>{event.description && (
+                        </div>
+
+                        {event.description && (
                           <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
                             {event.description}
                           </p>
@@ -266,19 +329,22 @@ export default function TimelinePage() {
                           <span
                             className={`rounded-full px-2.5 py-1 text-xs font-medium ${style.badgeStyle}`}
                           >
-                            {formatEventType(event.event_type)}
+                            {formatEventType(event.event_type, isFa)}
                           </span>
 
                           {event.room_number !== null &&
                             event.room_number !== "" && (
                               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                                Room {event.room_number}
+                                {t("Room", "اتاق")}{" "}
+                                {number(Number(event.room_number)) === "NaN"
+                                  ? event.room_number
+                                  : number(Number(event.room_number))}
                               </span>
                             )}
 
                           {event.actor_name && (
                             <span className="max-w-full break-words rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
-                              By {event.actor_name}
+                              {t("By", "توسط")} {event.actor_name}
                             </span>
                           )}
                         </div>
@@ -302,14 +368,19 @@ export default function TimelinePage() {
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                   )}
 
-                  {loadingMore ? "Loading..." : "View More"}
+                  {loadingMore
+                    ? t("Loading...", "در حال بارگذاری...")
+                    : t("View More", "مشاهده موارد بیشتر")}
                 </button>
               </div>
             )}
 
             {!hasMore && (
               <p className="mt-5 text-center text-xs text-slate-400">
-                You&apos;ve reached the end of the timeline.
+                {t(
+                  "You've reached the end of the timeline.",
+                  "به انتهای تاریخچه فعالیت‌ها رسیده‌اید.",
+                )}
               </p>
             )}
           </>
