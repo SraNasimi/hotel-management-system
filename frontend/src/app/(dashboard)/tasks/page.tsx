@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
+import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
 
 interface Task {
   id: number;
@@ -52,20 +55,20 @@ function getErrorMessage(error: unknown, fallback: string) {
     : fallback;
 }
 
-function formatDateTime(value: string | null) {
+function formatDateTime(value: string | null, language: "fa" | "en") {
   if (!value) return "-";
 
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) return "-";
 
-  return date.toLocaleString("en-US", {
+  return new Intl.DateTimeFormat(language === "fa" ? "fa-IR" : "en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  });
+  }).format(date);
 }
 
 function getUserName(user: User) {
@@ -101,11 +104,51 @@ function getStatusStyle(status: string) {
   }
 }
 
-function formatLabel(value: string) {
-  return value.replaceAll("_", " ");
+function getPriorityLabel(value: string, isFa: boolean) {
+  const labels: Record<string, string> = isFa
+    ? {
+        LOW: "کم",
+        MEDIUM: "متوسط",
+        HIGH: "زیاد",
+        URGENT: "فوری",
+      }
+    : {
+        LOW: "Low",
+        MEDIUM: "Medium",
+        HIGH: "High",
+        URGENT: "Urgent",
+      };
+
+  return labels[value] ?? value.replaceAll("_", " ");
+}
+
+function getStatusLabel(value: string, isFa: boolean) {
+  const labels: Record<string, string> = isFa
+    ? {
+        PENDING: "در انتظار",
+        IN_PROGRESS: "در حال انجام",
+        COMPLETED: "تکمیل‌شده",
+        CANCELLED: "لغوشده",
+      }
+    : {
+        PENDING: "Pending",
+        IN_PROGRESS: "In Progress",
+        COMPLETED: "Completed",
+        CANCELLED: "Cancelled",
+      };
+
+  return labels[value] ?? value.replaceAll("_", " ");
 }
 
 export default function TasksPage() {
+  const { language, direction } = useLanguage();
+  const isFa = language === "fa";
+
+  const t = (en: string, fa: string) => (isFa ? fa : en);
+
+  const number = (value: number) =>
+    formatNumber(value, language, { maximumFractionDigits: 0 });
+
   const { showGlobalError } = useGlobalError();
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -133,7 +176,6 @@ export default function TasksPage() {
 
   const [activeTab, setActiveTab] = useState<TaskTab>("ACTIVE");
 
-  // Search & Filter
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
@@ -143,29 +185,47 @@ export default function TasksPage() {
   const loadTasks = useCallback(async () => {
     try {
       setLoading(true);
+
       const data = await apiFetch("/tasks/");
+
       setTasks(getList<Task>(data as Task[] | PaginatedResponse<Task>));
     } catch (err) {
-      showGlobalError(getErrorMessage(err, "Failed to load tasks."));
+      showGlobalError(
+        getErrorMessage(
+          err,
+          t("Failed to load tasks.", "بارگذاری وظایف ناموفق بود."),
+        ),
+      );
     } finally {
       setLoading(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, language]);
 
   const loadUsers = useCallback(async () => {
     try {
       const data = await apiFetch("/users/task-assignees/");
+
       setUsers(getList<User>(data as User[] | PaginatedResponse<User>));
     } catch (err) {
-      showGlobalError(getErrorMessage(err, "Failed to load users."));
+      showGlobalError(
+        getErrorMessage(
+          err,
+          t("Failed to load users.", "بارگذاری کاربران ناموفق بود."),
+        ),
+      );
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, language]);
 
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
     if (!token) {
-      setError("Please log in to access tasks.");
+      setError(
+        t(
+          "Please log in to access tasks.",
+          "برای دسترسی به وظایف ابتدا وارد حساب کاربری شوید.",
+        ),
+      );
       setLoading(false);
       return;
     }
@@ -188,10 +248,15 @@ export default function TasksPage() {
         void loadUsers();
       }
     } catch {
-      setError("Unable to verify your permissions. Please log in again.");
+      setError(
+        t(
+          "Unable to verify your permissions. Please log in again.",
+          "تأیید دسترسی ممکن نبود. لطفاً دوباره وارد شوید.",
+        ),
+      );
       setLoading(false);
     }
-  }, [loadTasks, loadUsers]);
+  }, [loadTasks, loadUsers, language]);
 
   const resetForm = () => {
     setTitle("");
@@ -201,17 +266,11 @@ export default function TasksPage() {
     setDueDate("");
   };
 
-  const closeAddModal = () => {
-    if (creating) return;
-
-    setShowAddModal(false);
-    setError("");
-    resetForm();
-  };
-
   const handleCreateTask = async () => {
     if (!title.trim()) {
-      setError("Please enter a task title.");
+      setError(
+        t("Please enter a task title.", "لطفاً عنوان وظیفه را وارد کنید."),
+      );
       return;
     }
 
@@ -234,7 +293,12 @@ export default function TasksPage() {
       setShowAddModal(false);
       resetForm();
     } catch (err) {
-      showGlobalError(getErrorMessage(err, "Failed to create task."));
+      showGlobalError(
+        getErrorMessage(
+          err,
+          t("Failed to create task.", "ایجاد وظیفه ناموفق بود."),
+        ),
+      );
     } finally {
       setCreating(false);
     }
@@ -253,7 +317,12 @@ export default function TasksPage() {
         previous.map((task) => (task.id === taskId ? updatedTask : task)),
       );
     } catch (err) {
-      showGlobalError(getErrorMessage(err, "Failed to complete task."));
+      showGlobalError(
+        getErrorMessage(
+          err,
+          t("Failed to complete task.", "تکمیل وظیفه ناموفق بود."),
+        ),
+      );
     } finally {
       setCompletingTaskId(null);
     }
@@ -263,7 +332,9 @@ export default function TasksPage() {
     if (!editingTask) return;
 
     if (!editTitle.trim()) {
-      setError("Please enter a task title.");
+      setError(
+        t("Please enter a task title.", "لطفاً عنوان وظیفه را وارد کنید."),
+      );
       return;
     }
 
@@ -287,11 +358,17 @@ export default function TasksPage() {
       setEditingTask(null);
       setEditTitle("");
     } catch (err) {
-      showGlobalError(getErrorMessage(err, "Failed to edit task."));
+      showGlobalError(
+        getErrorMessage(
+          err,
+          t("Failed to edit task.", "ویرایش وظیفه ناموفق بود."),
+        ),
+      );
     } finally {
       setSavingEdit(false);
     }
   };
+
   const activeTasks = useMemo(
     () => tasks.filter((task) => task.status !== "COMPLETED"),
     [tasks],
@@ -350,28 +427,29 @@ export default function TasksPage() {
     setDateFilter("");
   };
 
-  const closeEditModal = () => {
-    if (savingEdit) return;
+  const inputClass =
+    "w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100";
 
-    setEditingTask(null);
-    setEditTitle("");
-    setError("");
-  };
+  const selectClass = `${inputClass} bg-white`;
 
   if (accessDenied) {
     return (
-      <main className="flex min-h-[60vh] items-center justify-center p-6">
+      <main
+        dir={direction}
+        className="flex min-h-[60vh] items-center justify-center p-6"
+      >
         <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-xl text-red-600">
             !
           </div>
-
           <h1 className="mt-4 text-xl font-bold text-slate-800">
-            Access Denied
+            {t("Access Denied", "عدم دسترسی")}
           </h1>
-
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            You don&apos;t have permission to access the Tasks page.
+            {t(
+              "You don't have permission to access the Tasks page.",
+              "شما مجوز دسترسی به صفحه وظایف را ندارید.",
+            )}
           </p>
         </div>
       </main>
@@ -379,19 +457,22 @@ export default function TasksPage() {
   }
 
   return (
-    <main className="p-4 sm:p-6 lg:p-8">
+    <main dir={direction} className="p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl">
         {/* Header */}
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="mb-1 text-sm text-slate-500">Hotel Operations</p>
-
+            <p className="mb-1 text-sm text-slate-500">
+              {t("Hotel Operations", "عملیات هتل")}
+            </p>
             <h1 className="text-2xl font-bold text-slate-800 sm:text-3xl">
-              Tasks
+              {t("Tasks", "وظایف")}
             </h1>
-
             <p className="mt-2 text-sm text-slate-500">
-              Manage and track hotel tasks.
+              {t(
+                "Manage and track hotel tasks.",
+                "وظایف هتل را مدیریت و پیگیری کنید.",
+              )}
             </p>
           </div>
 
@@ -406,7 +487,7 @@ export default function TasksPage() {
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 sm:w-auto"
             >
               <span className="text-lg leading-none">+</span>
-              Add Task
+              {t("Add Task", "افزودن وظیفه")}
             </button>
           )}
         </div>
@@ -421,6 +502,7 @@ export default function TasksPage() {
             <p>{error}</p>
           </div>
         )}
+
         {/* Tabs */}
         <div className="mb-6 flex gap-2 border-b border-slate-200">
           <button
@@ -432,7 +514,7 @@ export default function TasksPage() {
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            Active
+            {t("Active", "فعال")}
             <span
               className={`rounded-full px-2 py-0.5 text-xs ${
                 activeTab === "ACTIVE"
@@ -440,7 +522,7 @@ export default function TasksPage() {
                   : "bg-slate-100 text-slate-600"
               }`}
             >
-              {activeTasks.length}
+              {number(activeTasks.length)}
             </span>
           </button>
 
@@ -453,7 +535,7 @@ export default function TasksPage() {
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            History
+            {t("History", "تاریخچه")}
             <span
               className={`rounded-full px-2 py-0.5 text-xs ${
                 activeTab === "HISTORY"
@@ -461,7 +543,7 @@ export default function TasksPage() {
                   : "bg-slate-100 text-slate-600"
               }`}
             >
-              {historyTasks.length}
+              {number(historyTasks.length)}
             </span>
           </button>
         </div>
@@ -472,16 +554,16 @@ export default function TasksPage() {
             type="button"
             onClick={() => setShowFilters((previous) => !previous)}
             aria-expanded={showFilters}
-            className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+            className="flex w-full items-center justify-between gap-3 px-5 py-4 text-start"
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium text-slate-700">
-                🔍 Search &amp; Filter
+                🔍 {t("Search & Filter", "جست‌وجو و فیلتر")}
               </span>
 
               {hasFilters && (
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                  Active
+                  {t("Active filters", "فیلترهای فعال")}
                 </span>
               )}
             </div>
@@ -496,50 +578,53 @@ export default function TasksPage() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Search Tasks
+                    {t("Search Tasks", "جست‌وجوی وظایف")}
                   </label>
-
                   <input
                     type="text"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Title, description..."
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    placeholder={t(
+                      "Title, description...",
+                      "عنوان، توضیحات...",
+                    )}
+                    className={inputClass}
                   />
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Priority
+                    {t("Priority", "اولویت")}
                   </label>
-
                   <select
                     value={priorityFilter}
                     onChange={(event) => setPriorityFilter(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    className={selectClass}
                   >
-                    <option value="">All Priorities</option>
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High</option>
-                    <option value="URGENT">Urgent</option>
+                    <option value="">
+                      {t("All Priorities", "همه اولویت‌ها")}
+                    </option>
+                    <option value="LOW">{t("Low", "کم")}</option>
+                    <option value="MEDIUM">{t("Medium", "متوسط")}</option>
+                    <option value="HIGH">{t("High", "زیاد")}</option>
+                    <option value="URGENT">{t("Urgent", "فوری")}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Assigned To
+                    {t("Assigned To", "مسئول انجام")}
                   </label>
-
                   <select
                     value={assignedToFilter}
                     onChange={(event) =>
                       setAssignedToFilter(event.target.value)
                     }
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    className={selectClass}
                   >
-                    <option value="">All Employees</option>
-
+                    <option value="">
+                      {t("All Employees", "همه کارکنان")}
+                    </option>
                     {users.map((user) => (
                       <option key={user.id} value={user.id}>
                         {getUserName(user)}
@@ -550,14 +635,15 @@ export default function TasksPage() {
 
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    {activeTab === "ACTIVE" ? "Due Date" : "Completion Date"}
+                    {activeTab === "ACTIVE"
+                      ? t("Due Date", "تاریخ سررسید")
+                      : t("Completion Date", "تاریخ تکمیل")}
                   </label>
-
-                  <input
-                    type="date"
+                  <LocalizedDatePicker
                     value={dateFilter}
-                    onChange={(event) => setDateFilter(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    onChange={setDateFilter}
+                    placeholder={t("Select date", "انتخاب تاریخ")}
+                    className="w-full"
                   />
                 </div>
               </div>
@@ -569,7 +655,7 @@ export default function TasksPage() {
                     onClick={clearFilters}
                     className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                   >
-                    Clear Filters
+                    {t("Clear Filters", "پاک کردن فیلترها")}
                   </button>
                 </div>
               )}
@@ -581,16 +667,21 @@ export default function TasksPage() {
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-1 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="font-semibold text-slate-800">
-              {activeTab === "ACTIVE" ? "Active Tasks" : "Task History"}
+              {activeTab === "ACTIVE"
+                ? t("Active Tasks", "وظایف فعال")
+                : t("Task History", "تاریخچه وظایف")}
             </h2>
 
             {!loading && (
               <p className="text-sm text-slate-500">
-                Showing {displayedTasks.length} of{" "}
-                {activeTab === "ACTIVE"
-                  ? activeTasks.length
-                  : historyTasks.length}{" "}
-                tasks
+                {t("Showing", "نمایش")} {number(displayedTasks.length)}{" "}
+                {t("of", "از")}{" "}
+                {number(
+                  activeTab === "ACTIVE"
+                    ? activeTasks.length
+                    : historyTasks.length,
+                )}{" "}
+                {t("tasks", "وظیفه")}
               </p>
             )}
           </div>
@@ -598,7 +689,9 @@ export default function TasksPage() {
           {loading ? (
             <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
               <div className="mb-4 h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-700" />
-              <p className="text-sm text-slate-500">Loading tasks...</p>
+              <p className="text-sm text-slate-500">
+                {t("Loading tasks...", "در حال بارگذاری وظایف...")}
+              </p>
             </div>
           ) : displayedTasks.length === 0 ? (
             <div className="px-6 py-14 text-center">
@@ -608,17 +701,30 @@ export default function TasksPage() {
 
               <h3 className="mt-4 font-semibold text-slate-800">
                 {hasFilters
-                  ? "No tasks match your filters"
+                  ? t(
+                      "No tasks match your filters",
+                      "وظیفه‌ای با فیلترهای انتخاب‌شده پیدا نشد",
+                    )
                   : activeTab === "ACTIVE"
-                    ? "No active tasks"
-                    : "No task history"}
+                    ? t("No active tasks", "وظیفه فعالی وجود ندارد")
+                    : t("No task history", "تاریخچه‌ای از وظایف وجود ندارد")}
               </h3>
+
               <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
                 {hasFilters
-                  ? "Try changing your search or clearing the selected filters."
+                  ? t(
+                      "Try changing your search or clearing the selected filters.",
+                      "عبارت جست‌وجو را تغییر دهید یا فیلترها را پاک کنید.",
+                    )
                   : activeTab === "ACTIVE"
-                    ? "There are no active tasks to display right now."
-                    : "Completed tasks will appear here."}
+                    ? t(
+                        "There are no active tasks to display right now.",
+                        "در حال حاضر وظیفه فعالی برای نمایش وجود ندارد.",
+                      )
+                    : t(
+                        "Completed tasks will appear here.",
+                        "وظایف تکمیل‌شده در این بخش نمایش داده می‌شوند.",
+                      )}
               </p>
 
               {hasFilters && (
@@ -627,7 +733,7 @@ export default function TasksPage() {
                   onClick={clearFilters}
                   className="mt-4 rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
                 >
-                  Clear Filters
+                  {t("Clear Filters", "پاک کردن فیلترها")}
                 </button>
               )}
             </div>
@@ -650,7 +756,7 @@ export default function TasksPage() {
                             task.priority,
                           )}`}
                         >
-                          {formatLabel(task.priority)}
+                          {getPriorityLabel(task.priority, isFa)}
                         </span>
 
                         <span
@@ -658,7 +764,7 @@ export default function TasksPage() {
                             task.status,
                           )}`}
                         >
-                          {formatLabel(task.status)}
+                          {getStatusLabel(task.status, isFa)}
                         </span>
                       </div>
 
@@ -670,7 +776,7 @@ export default function TasksPage() {
 
                       {task.assigned_to_name && (
                         <p className="mt-3 text-sm text-slate-500">
-                          Assigned to:{" "}
+                          {t("Assigned to:", "مسئول انجام:")}{" "}
                           <span className="font-medium text-slate-700">
                             {task.assigned_to_name}
                           </span>
@@ -679,23 +785,21 @@ export default function TasksPage() {
                     </div>
 
                     <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 lg:min-w-[220px] lg:items-end lg:border-0 lg:pt-0">
-                      {activeTab === "ACTIVE" ? (
-                        <div className="lg:text-right">
-                          <p className="text-xs text-slate-400">Due date</p>
-
-                          <p className="mt-1 text-sm font-medium text-slate-700">
-                            {formatDateTime(task.due_date)}
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="lg:text-right">
-                          <p className="text-xs text-slate-400">Completed</p>
-
-                          <p className="mt-1 text-sm font-medium text-slate-700">
-                            {formatDateTime(task.completed_at)}
-                          </p>
-                        </div>
-                      )}
+                      <div className="lg:text-end">
+                        <p className="text-xs text-slate-400">
+                          {activeTab === "ACTIVE"
+                            ? t("Due date", "تاریخ سررسید")
+                            : t("Completed", "تاریخ تکمیل")}
+                        </p>
+                        <p className="mt-1 text-sm font-medium text-slate-700">
+                          {formatDateTime(
+                            activeTab === "ACTIVE"
+                              ? task.due_date
+                              : task.completed_at,
+                            language,
+                          )}
+                        </p>
+                      </div>
 
                       {activeTab === "ACTIVE" && (
                         <div className="flex flex-wrap gap-2 lg:justify-end">
@@ -707,26 +811,24 @@ export default function TasksPage() {
                               className="rounded-xl bg-green-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {completingTaskId === task.id
-                                ? "Completing..."
-                                : "Complete"}
+                                ? t("Completing...", "در حال تکمیل...")
+                                : t("Complete", "تکمیل وظیفه")}
                             </button>
                           )}
 
                           {currentUserRole === "MANAGER" && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setError("");
-                                  setEditTitle(task.title);
-                                  setEditingTask(task);
-                                }}
-                                disabled={completingTaskId !== null}
-                                className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-white disabled:opacity-50"
-                              >
-                                Edit
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setError("");
+                                setEditTitle(task.title);
+                                setEditingTask(task);
+                              }}
+                              disabled={completingTaskId !== null}
+                              className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-white disabled:opacity-50"
+                            >
+                              {t("Edit", "ویرایش")}
+                            </button>
                           )}
                         </div>
                       )}
@@ -740,33 +842,30 @@ export default function TasksPage() {
       </div>
 
       {/* Add Task Modal */}
-      {showAddModal && currentUserRole === "MANAGER" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]">
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-task-title"
-            className="my-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-7"
+            className="my-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl sm:p-6"
           >
-            <div className="mb-6 flex items-start justify-between gap-4">
-              <div>
-                <h2
-                  id="add-task-title"
-                  className="text-xl font-bold text-slate-800"
-                >
-                  Add Task
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Create a task and assign it to an employee.
-                </p>
-              </div>
-
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2
+                id="add-task-title"
+                className="text-lg font-bold text-slate-800"
+              >
+                {t("Add New Task", "افزودن وظیفه جدید")}
+              </h2>
               <button
                 type="button"
-                onClick={closeAddModal}
-                disabled={creating}
-                aria-label="Close modal"
-                className="rounded-lg p-1 text-2xl leading-none text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                onClick={() => {
+                  setShowAddModal(false);
+                  setError("");
+                  resetForm();
+                }}
+                className="rounded-lg px-2 py-1 text-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label={t("Close", "بستن")}
               >
                 ×
               </button>
@@ -781,83 +880,73 @@ export default function TasksPage() {
               </div>
             )}
 
-            <div className="space-y-4">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleCreateTask();
+              }}
+              className="space-y-4"
+            >
               <div>
-                <label
-                  htmlFor="task-title"
-                  className="mb-1.5 block text-sm font-medium text-slate-700"
-                >
-                  Title <span className="text-red-500">*</span>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  {t("Title", "عنوان")} *
                 </label>
                 <input
-                  id="task-title"
                   type="text"
+                  required
                   value={title}
-                  onChange={(event) => {
-                    setTitle(event.target.value);
-                    setError("");
-                  }}
-                  placeholder="Enter task title"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  onChange={(event) => setTitle(event.target.value)}
+                  placeholder={t(
+                    "Enter task title",
+                    "عنوان وظیفه را وارد کنید",
+                  )}
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="task-description"
-                  className="mb-1.5 block text-sm font-medium text-slate-700"
-                >
-                  Description
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  {t("Description", "توضیحات")}
                 </label>
-
                 <textarea
-                  id="task-description"
                   rows={3}
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
-                  placeholder="Enter task description"
-                  className="w-full resize-y rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  placeholder={t(
+                    "Enter task description",
+                    "توضیحات وظیفه را وارد کنید",
+                  )}
+                  className={inputClass}
                 />
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label
-                    htmlFor="task-priority"
-                    className="mb-1.5 block text-sm font-medium text-slate-700"
-                  >
-                    Priority
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    {t("Priority", "اولویت")}
                   </label>
-
                   <select
-                    id="task-priority"
                     value={priority}
                     onChange={(event) => setPriority(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    className={selectClass}
                   >
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High</option>
-                    <option value="URGENT">Urgent</option>
+                    <option value="LOW">{t("Low", "کم")}</option>
+                    <option value="MEDIUM">{t("Medium", "متوسط")}</option>
+                    <option value="HIGH">{t("High", "زیاد")}</option>
+                    <option value="URGENT">{t("Urgent", "فوری")}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="task-assignee"
-                    className="mb-1.5 block text-sm font-medium text-slate-700"
-                  >
-                    Assign To
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    {t("Assign To", "واگذاری به")}
                   </label>
-
                   <select
-                    id="task-assignee"
                     value={assignedTo}
                     onChange={(event) => setAssignedTo(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    className={selectClass}
                   >
-                    <option value="">Not assigned</option>
-
+                    <option value="">{t("Unassigned", "بدون مسئول")}</option>
                     {users.map((user) => (
                       <option key={user.id} value={user.id}>
                         {getUserName(user)}
@@ -868,73 +957,71 @@ export default function TasksPage() {
               </div>
 
               <div>
-                <label
-                  htmlFor="task-due-date"
-                  className="mb-1.5 block text-sm font-medium text-slate-700"
-                >
-                  Due Date
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  {t("Due Date", "تاریخ سررسید")} *
                 </label>
-
                 <input
-                  id="task-due-date"
                   type="datetime-local"
+                  required
                   value={dueDate}
                   onChange={(event) => setDueDate(event.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  dir="ltr"
+                  className={inputClass}
                 />
               </div>
-            </div>
-            <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={closeAddModal}
-                disabled={creating}
-                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
 
-              <button
-                type="button"
-                onClick={() => void handleCreateTask()}
-                disabled={creating}
-                className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {creating ? "Creating..." : "Create Task"}
-              </button>
-            </div>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setError("");
+                    resetForm();
+                  }}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                >
+                  {t("Cancel", "انصراف")}
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {creating
+                    ? t("Creating...", "در حال ایجاد...")
+                    : t("Create Task", "ایجاد وظیفه")}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
 
       {/* Edit Task Modal */}
       {editingTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-task-title"
-            className="my-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-7"
+            className="my-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl sm:p-6"
           >
-            <div className="mb-6 flex items-start justify-between gap-4">
-              <div>
-                <h2
-                  id="edit-task-title"
-                  className="text-xl font-bold text-slate-800"
-                >
-                  Edit Task
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Update the task title.
-                </p>
-              </div>
-
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2
+                id="edit-task-title"
+                className="text-lg font-bold text-slate-800"
+              >
+                {t("Edit Task", "ویرایش وظیفه")}
+              </h2>
               <button
                 type="button"
-                onClick={closeEditModal}
-                disabled={savingEdit}
-                aria-label="Close modal"
-                className="rounded-lg p-1 text-2xl leading-none text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                onClick={() => {
+                  setEditingTask(null);
+                  setError("");
+                }}
+                className="rounded-lg px-2 py-1 text-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label={t("Close", "بستن")}
               >
                 ×
               </button>
@@ -949,45 +1036,53 @@ export default function TasksPage() {
               </div>
             )}
 
-            <div>
-              <label
-                htmlFor="edit-task-title-input"
-                className="mb-1.5 block text-sm font-medium text-slate-700"
-              >
-                Title
-              </label>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleEditTask();
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  {t("Title", "عنوان")} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editTitle}
+                  onChange={(event) => setEditTitle(event.target.value)}
+                  placeholder={t(
+                    "Enter task title",
+                    "عنوان وظیفه را وارد کنید",
+                  )}
+                  className={inputClass}
+                />
+              </div>
 
-              <input
-                id="edit-task-title-input"
-                type="text"
-                value={editTitle}
-                onChange={(event) => {
-                  setEditTitle(event.target.value);
-                  setError("");
-                }}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
-              />
-            </div>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTask(null);
+                    setError("");
+                  }}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                >
+                  {t("Cancel", "انصراف")}
+                </button>
 
-            <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={closeEditModal}
-                disabled={savingEdit}
-                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleEditTask()}
-                disabled={savingEdit}
-                className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {savingEdit ? "Saving..." : "Save Changes"}
-              </button>
-            </div>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {savingEdit
+                    ? t("Saving...", "در حال ذخیره...")
+                    : t("Save Changes", "ذخیره تغییرات")}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
