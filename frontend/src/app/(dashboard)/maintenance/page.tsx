@@ -10,6 +10,10 @@ import {
 import { jwtDecode } from "jwt-decode";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
+import { formatDate } from "@/i18n/date";
+import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
 
 interface Room {
   id: number;
@@ -150,46 +154,6 @@ function getErrorMessage(error: unknown, fallback: string): string {
     : fallback;
 }
 
-function isToday(value: string | null): boolean {
-  if (!value) return false;
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return false;
-  }
-
-  const today = new Date();
-
-  return (
-    date.getFullYear() === today.getFullYear() &&
-    date.getMonth() === today.getMonth() &&
-    date.getDate() === today.getDate()
-  );
-}
-
-function formatDateTime(value: string | null) {
-  if (!value) return "—";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-
-  return date.toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatLabel(value: string) {
-  return value.replace(/_/g, " ");
-}
-
 function priorityClass(priority: string) {
   switch (priority) {
     case "URGENT":
@@ -225,6 +189,56 @@ function statusClass(status: string) {
 
 export default function MaintenancePage() {
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+  const isFa = language === "fa";
+  const t = useCallback((en: string, fa: string) => (isFa ? fa : en), [isFa]);
+  const translateStatus = useCallback(
+    (value: string) => {
+      const labels: Record<string, string> = {
+        OPEN: "باز",
+        IN_PROGRESS: "در حال انجام",
+        RESOLVED: "رفع‌شده",
+        CLOSED: "بسته‌شده",
+        PENDING: "در انتظار",
+        COMPLETED: "تکمیل‌شده",
+        CANCELLED: "لغوشده",
+        ACTIVE: "فعال",
+        OVERDUE: "عقب‌افتاده",
+        INACTIVE: "غیرفعال",
+      };
+      return isFa
+        ? labels[value] || value.replace(/_/g, " ")
+        : value.replace(/_/g, " ");
+    },
+    [isFa],
+  );
+  const translatePriority = useCallback(
+    (value: string) => {
+      const labels: Record<string, string> = {
+        LOW: "کم",
+        MEDIUM: "متوسط",
+        HIGH: "زیاد",
+        URGENT: "فوری",
+      };
+      return isFa ? labels[value] || value : value;
+    },
+    [isFa],
+  );
+  const formatLocalizedDateTime = useCallback(
+    (value: string | null) => {
+      if (!value) return "—";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "—";
+      return new Intl.DateTimeFormat(isFa ? "fa-IR" : "en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(date);
+    },
+    [isFa],
+  );
 
   const [currentRole, setCurrentRole] = useState<UserRole | null>(null);
   const [tickets, setTickets] = useState<MaintenanceTicket[]>([]);
@@ -278,7 +292,7 @@ export default function MaintenancePage() {
     selectedPlanAsset?.maintenance_skill &&
     selectedPlanEmployee &&
     !hasRequiredSkill
-      ? `Warning: This employee does not have the required skill (${requiredSkill?.name || "Unknown skill"}).`
+      ? `${t("Warning: This employee does not have the required skill", "هشدار: این کارمند مهارت موردنیاز را ندارد")} (${requiredSkill?.name || t("Unknown skill", "مهارت نامشخص")}).`
       : null;
   const [serviceDate, setServiceDate] = useState(
     new Date().toISOString().slice(0, 10),
@@ -410,13 +424,16 @@ export default function MaintenancePage() {
       showGlobalError(
         getErrorMessage(
           error,
-          "Failed to load maintenance data. Please try again.",
+          t(
+            "Failed to load maintenance data. Please try again.",
+            "بارگذاری اطلاعات تعمیر و نگهداری ناموفق بود. دوباره تلاش کنید.",
+          ),
         ),
       );
     } finally {
       setLoading(false);
     }
-  }, [currentRole, isManager, isMaintenance, showGlobalError]);
+  }, [currentRole, isManager, isMaintenance, showGlobalError, t]);
 
   useEffect(() => {
     if (currentRole === null) return;
@@ -460,7 +477,10 @@ export default function MaintenancePage() {
 
     if (!isManager) {
       showGlobalError(
-        "You do not have permission to create maintenance tickets.",
+        t(
+          "You do not have permission to create maintenance tickets.",
+          "شما مجوز ایجاد درخواست تعمیر و نگهداری را ندارید.",
+        ),
       );
       return;
     }
@@ -491,12 +511,23 @@ export default function MaintenancePage() {
       setPriority("MEDIUM");
       setShowCreateForm(false);
 
-      setSuccess("Maintenance ticket created successfully.");
+      setSuccess(
+        t(
+          "Maintenance ticket created successfully.",
+          "درخواست تعمیر با موفقیت ایجاد شد.",
+        ),
+      );
 
       await loadData();
     } catch (error) {
       showGlobalError(
-        getErrorMessage(error, "Failed to create maintenance ticket."),
+        getErrorMessage(
+          error,
+          t(
+            "Failed to create maintenance ticket.",
+            "ایجاد درخواست تعمیر ناموفق بود.",
+          ),
+        ),
       );
     } finally {
       setCreating(false);
@@ -522,9 +553,15 @@ export default function MaintenancePage() {
       });
 
       const messages = {
-        start: "Maintenance ticket started.",
-        resolve: "Maintenance ticket resolved.",
-        close: "Maintenance ticket closed.",
+        start: t(
+          "Maintenance ticket started.",
+          "رسیدگی به درخواست تعمیر آغاز شد.",
+        ),
+        resolve: t(
+          "Maintenance ticket resolved.",
+          "مشکل درخواست تعمیر رفع شد.",
+        ),
+        close: t("Maintenance ticket closed.", "درخواست تعمیر بسته شد."),
       };
 
       setSuccess(messages[action]);
@@ -532,7 +569,23 @@ export default function MaintenancePage() {
       await loadData();
     } catch (error) {
       showGlobalError(
-        getErrorMessage(error, `Failed to ${action} maintenance ticket.`),
+        getErrorMessage(
+          error,
+          action === "start"
+            ? t(
+                "Failed to start maintenance ticket.",
+                "شروع درخواست تعمیر ناموفق بود.",
+              )
+            : action === "resolve"
+              ? t(
+                  "Failed to resolve maintenance ticket.",
+                  "رفع مشکل درخواست تعمیر ناموفق بود.",
+                )
+              : t(
+                  "Failed to close maintenance ticket.",
+                  "بستن درخواست تعمیر ناموفق بود.",
+                ),
+        ),
       );
     } finally {
       setActionLoading(null);
@@ -566,13 +619,20 @@ export default function MaintenancePage() {
 
       setSuccess(
         action === "start"
-          ? "Task started successfully."
-          : "Task completed successfully.",
+          ? t("Task started successfully.", "وظیفه با موفقیت آغاز شد.")
+          : t("Task completed successfully.", "وظیفه با موفقیت تکمیل شد."),
       );
 
       await loadData();
     } catch (error) {
-      showGlobalError(getErrorMessage(error, `Failed to ${action} task.`));
+      showGlobalError(
+        getErrorMessage(
+          error,
+          action === "start"
+            ? t("Failed to start task.", "شروع وظیفه ناموفق بود.")
+            : t("Failed to complete task.", "تکمیل وظیفه ناموفق بود."),
+        ),
+      );
     } finally {
       setActionLoading(null);
     }
@@ -614,7 +674,12 @@ export default function MaintenancePage() {
       const intervalDays = Number(planInterval);
 
       if (!Number.isInteger(intervalDays) || intervalDays < 1) {
-        showGlobalError("Interval must be a positive whole number of days.");
+        showGlobalError(
+          t(
+            "Interval must be a positive whole number of days.",
+            "بازه باید یک عدد صحیح مثبت بر حسب روز باشد.",
+          ),
+        );
         return;
       }
 
@@ -651,14 +716,26 @@ export default function MaintenancePage() {
 
       setSuccess(
         editingPlan
-          ? "Preventive maintenance plan updated."
-          : "Preventive maintenance plan created.",
+          ? t(
+              "Preventive maintenance plan updated.",
+              "برنامه تعمیر و نگهداری پیشگیرانه به‌روزرسانی شد.",
+            )
+          : t(
+              "Preventive maintenance plan created.",
+              "برنامه تعمیر و نگهداری پیشگیرانه ایجاد شد.",
+            ),
       );
 
       await loadData();
     } catch (error) {
       showGlobalError(
-        getErrorMessage(error, "Failed to save preventive maintenance plan."),
+        getErrorMessage(
+          error,
+          t(
+            "Failed to save preventive maintenance plan.",
+            "ذخیره برنامه تعمیر و نگهداری پیشگیرانه ناموفق بود.",
+          ),
+        ),
       );
     } finally {
       setSavingPlan(false);
@@ -682,12 +759,20 @@ export default function MaintenancePage() {
 
       setPlanToDeactivate(null);
       setSuccess(
-        "Preventive maintenance plan deactivated. Service history was preserved.",
+        t(
+          "Preventive maintenance plan deactivated. Service history was preserved.",
+          "برنامه تعمیر و نگهداری پیشگیرانه غیرفعال شد. سوابق سرویس حفظ شدند.",
+        ),
       );
 
       await loadData();
     } catch (error) {
-      showGlobalError(getErrorMessage(error, "Failed to deactivate plan."));
+      showGlobalError(
+        getErrorMessage(
+          error,
+          t("Failed to deactivate plan.", "غیرفعال‌سازی برنامه ناموفق بود."),
+        ),
+      );
     } finally {
       setActionLoading(null);
     }
@@ -712,11 +797,21 @@ export default function MaintenancePage() {
       setServicePlan(null);
       setServiceDescription("");
       setServiceCost("0");
-      setSuccess("Service recorded. The next due date has been recalculated.");
+      setSuccess(
+        t(
+          "Service recorded. The next due date has been recalculated.",
+          "سرویس ثبت شد. موعد بعدی دوباره محاسبه شد.",
+        ),
+      );
       setPreventiveTab("HISTORY");
       await loadData();
     } catch (error) {
-      showGlobalError(getErrorMessage(error, "Failed to record service."));
+      showGlobalError(
+        getErrorMessage(
+          error,
+          t("Failed to record service.", "ثبت سرویس ناموفق بود."),
+        ),
+      );
     } finally {
       setSavingService(false);
     }
@@ -732,7 +827,9 @@ export default function MaintenancePage() {
     const limit = new Date(today);
     limit.setDate(limit.getDate() + 30);
     return activePreventivePlans.filter((plan) => {
-      const due = new Date(`${plan.next_due_date}T00:00:00`);
+      const due = new Date(
+        `${formatDate(plan.next_due_date, language)}T00:00:00`,
+      );
       return due >= today && due <= limit;
     });
   }, [activePreventivePlans]);
@@ -972,7 +1069,7 @@ export default function MaintenancePage() {
   }
 
   function getAssignedName(item: DisplayTask) {
-    return item.task.assigned_to_name || "Not assigned";
+    return item.task.assigned_to_name || t("Not assigned", "تخصیص‌نیافته");
   }
 
   function getDescription(item: DisplayTask) {
@@ -999,11 +1096,14 @@ export default function MaintenancePage() {
 
   if (loading || currentRole === null) {
     return (
-      <main className="p-6">
+      <main dir={direction} className="p-6">
         <div className="flex min-h-48 flex-col items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-700" />
           <p className="mt-3 text-sm text-slate-500">
-            Loading maintenance data...
+            {t(
+              "Loading maintenance data...",
+              "در حال بارگذاری اطلاعات تعمیر و نگهداری...",
+            )}
           </p>
         </div>
       </main>
@@ -1012,26 +1112,39 @@ export default function MaintenancePage() {
 
   if (!hasPageAccess) {
     return (
-      <main className="p-6">
-        <h1 className="text-2xl font-bold text-slate-900">Maintenance</h1>
+      <main dir={direction} className="p-6">
+        <h1 className="text-2xl font-bold text-slate-900">
+          {t("Maintenance", "تعمیر و نگهداری")}
+        </h1>
         <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          You do not have permission to access this page.
+          {t(
+            "You do not have permission to access this page.",
+            "شما اجازه دسترسی به این صفحه را ندارید.",
+          )}
         </div>
       </main>
     );
   }
 
   return (
-    <main className="space-y-6 p-4 sm:p-6">
+    <main dir={direction} className="space-y-6 p-4 sm:p-6">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Maintenance</h1>
+          <h1 className="text-2xl font-bold text-slate-900">
+            {t("Maintenance", "تعمیر و نگهداری")}
+          </h1>
 
           <p className="mt-1 text-sm text-slate-500">
             {isManager
-              ? "Manage hotel maintenance tickets."
-              : "View and work on your assigned maintenance tickets and tasks."}
+              ? t(
+                  "Manage hotel maintenance tickets.",
+                  "مدیریت درخواست‌های تعمیر و نگهداری هتل.",
+                )
+              : t(
+                  "View and work on your assigned maintenance tickets and tasks.",
+                  "مشاهده و رسیدگی به درخواست‌ها و وظایف تعمیراتی واگذارشده به شما.",
+                )}
           </p>
         </div>
 
@@ -1045,7 +1158,7 @@ export default function MaintenancePage() {
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
           >
             <span className="text-lg leading-none">+</span>
-            New Maintenance Ticket
+            {t("New Maintenance Ticket", "درخواست تعمیر جدید")}
           </button>
         )}
       </div>
@@ -1065,7 +1178,7 @@ export default function MaintenancePage() {
           <button
             type="button"
             onClick={() => setSuccess("")}
-            aria-label="Dismiss success message"
+            aria-label={t("Dismiss success message", "بستن پیام موفقیت")}
             className="text-emerald-700 hover:text-emerald-900"
           >
             ×
@@ -1079,15 +1192,15 @@ export default function MaintenancePage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-slate-500">
-                Open / Pending
+                {t("Open / Pending", "باز / در انتظار")}
               </p>
 
               <p className="mt-3 text-3xl font-bold text-slate-900">
-                {pendingCount}
+                {formatNumber(pendingCount, language)}
               </p>
 
               <p className="mt-1 text-xs text-slate-500">
-                Waiting to be started
+                {t("Waiting to be started", "در انتظار شروع")}
               </p>
             </div>
 
@@ -1100,14 +1213,16 @@ export default function MaintenancePage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-medium text-slate-500">In Progress</p>
+              <p className="text-sm font-medium text-slate-500">
+                {t("In Progress", "در حال انجام")}
+              </p>
 
               <p className="mt-3 text-3xl font-bold text-slate-900">
-                {inProgressCount}
+                {formatNumber(inProgressCount, language)}
               </p>
 
               <p className="mt-1 text-xs text-slate-500">
-                Currently being handled
+                {t("Currently being handled", "در حال رسیدگی")}
               </p>
             </div>
 
@@ -1121,14 +1236,17 @@ export default function MaintenancePage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-slate-500">
-                Resolved / Awaiting Closure
+                {t("Resolved / Awaiting Closure", "رفع‌شده / در انتظار بستن")}
               </p>
 
               <p className="mt-3 text-3xl font-bold text-slate-900">
-                {resolvedCount}
+                {formatNumber(resolvedCount, language)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Awaiting manager closure
+                {t(
+                  "Awaiting manager closure",
+                  "در انتظار تأیید و بستن توسط مدیر",
+                )}
               </p>
             </div>
 
@@ -1150,7 +1268,7 @@ export default function MaintenancePage() {
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          Active
+          {t("Active", "فعال")}
           <span
             className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
               activeTab === "ACTIVE"
@@ -1158,7 +1276,7 @@ export default function MaintenancePage() {
                 : "bg-slate-100 text-slate-600"
             }`}
           >
-            {activeItems.length}
+            {formatNumber(activeItems.length, language)}
           </span>
         </button>
 
@@ -1171,7 +1289,7 @@ export default function MaintenancePage() {
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          History
+          {t("History", "تاریخچه")}
           <span
             className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
               activeTab === "HISTORY"
@@ -1179,7 +1297,7 @@ export default function MaintenancePage() {
                 : "bg-slate-100 text-slate-600"
             }`}
           >
-            {historyItems.length}
+            {formatNumber(historyItems.length, language)}
           </span>
         </button>
       </div>
@@ -1194,12 +1312,12 @@ export default function MaintenancePage() {
         >
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-slate-700">
-              🔍 Search & Filter
+              🔍 {t("Search & Filter", "جست‌وجو و فیلتر")}
             </span>
 
             {hasFilters && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                Active
+                {t("Active", "فعال")}
               </span>
             )}
           </div>
@@ -1217,7 +1335,7 @@ export default function MaintenancePage() {
                   htmlFor="maintenance-room-filter"
                   className="mb-1.5 block text-xs font-medium text-slate-600"
                 >
-                  Room
+                  {t("Room", "اتاق")}
                 </label>
 
                 <select
@@ -1226,11 +1344,11 @@ export default function MaintenancePage() {
                   onChange={(event) => setRoomFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 >
-                  <option value="">All Rooms</option>
+                  <option value="">{t("All Rooms", "همه اتاق‌ها")}</option>
 
                   {rooms.map((item) => (
                     <option key={item.id} value={item.id}>
-                      Room {item.number}
+                      {t("Room", "اتاق")} {item.number}
                     </option>
                   ))}
                 </select>
@@ -1241,7 +1359,7 @@ export default function MaintenancePage() {
                   htmlFor="maintenance-asset-filter"
                   className="mb-1.5 block text-xs font-medium text-slate-600"
                 >
-                  Asset
+                  {t("Asset", "تجهیز")}
                 </label>
                 <select
                   id="maintenance-asset-filter"
@@ -1249,7 +1367,7 @@ export default function MaintenancePage() {
                   onChange={(event) => setAssetFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 >
-                  <option value="">All Assets</option>
+                  <option value="">{t("All Assets", "همه تجهیزات")}</option>
 
                   {filterAssets.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -1265,7 +1383,7 @@ export default function MaintenancePage() {
                   htmlFor="maintenance-priority-filter"
                   className="mb-1.5 block text-xs font-medium text-slate-600"
                 >
-                  Priority
+                  {t("Priority", "اولویت")}
                 </label>
 
                 <select
@@ -1274,11 +1392,13 @@ export default function MaintenancePage() {
                   onChange={(event) => setPriorityFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 >
-                  <option value="">All Priorities</option>
-                  <option value="LOW">Low</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="HIGH">High</option>
-                  <option value="URGENT">Urgent</option>
+                  <option value="">
+                    {t("All Priorities", "همه اولویت‌ها")}
+                  </option>
+                  <option value="LOW">{t("Low", "کم")}</option>
+                  <option value="MEDIUM">{t("Medium", "متوسط")}</option>
+                  <option value="HIGH">{t("High", "زیاد")}</option>
+                  <option value="URGENT">{t("Urgent", "فوری")}</option>
                 </select>
               </div>
 
@@ -1288,7 +1408,7 @@ export default function MaintenancePage() {
                   htmlFor="maintenance-status-filter"
                   className="mb-1.5 block text-xs font-medium text-slate-600"
                 >
-                  Status
+                  {t("Status", "وضعیت")}
                 </label>
 
                 <select
@@ -1297,14 +1417,18 @@ export default function MaintenancePage() {
                   onChange={(event) => setStatusFilter(event.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 >
-                  <option value="">All Statuses</option>
-                  <option value="OPEN">Open</option>
-                  <option value="IN_PROGRESS">In Progress</option>
-                  <option value="RESOLVED">Resolved</option>
-                  <option value="CLOSED">Closed</option>
-                  <option value="PENDING">Pending</option>
-                  <option value="COMPLETED">Completed</option>
-                  <option value="CANCELLED">Cancelled</option>
+                  <option value="">{t("All Statuses", "همه وضعیت‌ها")}</option>
+                  <option value="OPEN">{t("Open", "باز")}</option>
+                  <option value="IN_PROGRESS">
+                    {t("In Progress", "در حال انجام")}
+                  </option>
+                  <option value="RESOLVED">{t("Resolved", "رفع‌شده")}</option>
+                  <option value="CLOSED">{t("Closed", "بسته‌شده")}</option>
+                  <option value="PENDING">{t("Pending", "در انتظار")}</option>
+                  <option value="COMPLETED">
+                    {t("Completed", "تکمیل‌شده")}
+                  </option>
+                  <option value="CANCELLED">{t("Cancelled", "لغوشده")}</option>
                 </select>
               </div>
 
@@ -1313,32 +1437,31 @@ export default function MaintenancePage() {
                   htmlFor="maintenance-date-filter"
                   className="mb-1.5 block text-xs font-medium text-slate-600"
                 >
-                  Date
+                  {t("Date", "تاریخ")}
                 </label>
 
-                <input
-                  id="maintenance-date-filter"
-                  type="date"
+                <LocalizedDatePicker
                   value={dateFilter}
-                  onChange={(event) => setDateFilter(event.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                  onChange={setDateFilter}
+                  placeholder={t("Select date", "انتخاب تاریخ")}
+                  className="w-full"
                 />
               </div>
             </div>
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500">
-                Showing{" "}
+                {t("Showing", "نمایش")}{" "}
                 <span className="font-medium text-slate-700">
-                  {displayedItems.length}
+                  {formatNumber(displayedItems.length, language)}
                 </span>{" "}
-                of{" "}
+                {t("of", "از")}{" "}
                 <span className="font-medium text-slate-700">
                   {activeTab === "ACTIVE"
                     ? activeItems.length
                     : historyItems.length}
                 </span>{" "}
-                items
+                {t("items", "مورد")}
               </p>
 
               <div className="flex items-center gap-2">
@@ -1348,7 +1471,7 @@ export default function MaintenancePage() {
                     onClick={clearFilters}
                     className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                   >
-                    Clear Filters
+                    {t("Clear Filters", "پاک کردن فیلترها")}
                   </button>
                 )}
               </div>
@@ -1367,18 +1490,33 @@ export default function MaintenancePage() {
 
             <h2 className="mt-4 text-sm font-semibold text-slate-800">
               {hasFilters
-                ? "No matching items"
+                ? t("No matching items", "موردی مطابق فیلترها پیدا نشد")
                 : activeTab === "ACTIVE"
-                  ? "No active maintenance tickets or tasks"
-                  : "No maintenance history"}
+                  ? t(
+                      "No active maintenance tickets or tasks",
+                      "درخواست یا وظیفه تعمیراتی فعالی وجود ندارد",
+                    )
+                  : t(
+                      "No maintenance history",
+                      "تاریخچه‌ای از تعمیر و نگهداری وجود ندارد",
+                    )}
             </h2>
 
             <p className="mt-1 text-sm text-slate-500">
               {hasFilters
-                ? "Try adjusting or clearing your filters."
+                ? t(
+                    "Try adjusting or clearing your filters.",
+                    "فیلترها را تغییر دهید یا پاک کنید.",
+                  )
                 : activeTab === "ACTIVE"
-                  ? "New tickets and assigned tasks will appear here."
-                  : "Closed and completed items will appear here."}
+                  ? t(
+                      "New tickets and assigned tasks will appear here.",
+                      "درخواست‌های جدید و وظایف واگذارشده در اینجا نمایش داده می‌شوند.",
+                    )
+                  : t(
+                      "Closed and completed items will appear here.",
+                      "موارد بسته‌شده و تکمیل‌شده در اینجا نمایش داده می‌شوند.",
+                    )}
             </p>
 
             {hasFilters && (
@@ -1387,7 +1525,7 @@ export default function MaintenancePage() {
                 onClick={clearFilters}
                 className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
               >
-                Clear Filters
+                {t("Clear Filters", "پاک کردن فیلترها")}
               </button>
             )}
           </div>
@@ -1409,15 +1547,17 @@ export default function MaintenancePage() {
               <thead className="bg-slate-50">
                 <tr className="border-b border-slate-200">
                   {[
-                    "Room",
-                    "Title",
-                    "Asset",
-                    "Skill",
-                    "Priority",
-                    "Status",
-                    "Assigned To",
-                    "Created",
-                    activeTab === "ACTIVE" ? "Actions" : "Completed",
+                    t("Room", "اتاق"),
+                    t("Title", "عنوان"),
+                    t("Asset", "تجهیز"),
+                    t("Skill", "مهارت"),
+                    t("Priority", "اولویت"),
+                    t("Status", "وضعیت"),
+                    t("Assigned To", "مسئول"),
+                    t("Created", "ایجاد"),
+                    activeTab === "ACTIVE"
+                      ? t("Actions", "عملیات")
+                      : t("Completed", "تکمیل‌شده"),
                   ].map((heading) => (
                     <th
                       key={heading}
@@ -1440,9 +1580,9 @@ export default function MaintenancePage() {
                   const roomNumber =
                     item.kind === "GENERAL"
                       ? item.task.room_number
-                        ? `Room ${item.task.room_number}`
+                        ? `${t("Room", "اتاق")} ${item.task.room_number}`
                         : "—"
-                      : `Room ${item.task.room_number}`;
+                      : `${t("Room", "اتاق")} ${item.task.room_number}`;
 
                   const assetName = item.task.asset_name || "—";
                   const skillName = item.task.skill_name || "—";
@@ -1472,7 +1612,7 @@ export default function MaintenancePage() {
 
                         {isGeneral && (
                           <span className="mt-1.5 inline-flex max-w-full whitespace-normal break-words rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 sm:text-xs">
-                            Review Task
+                            {t("Review Task", "بازبینی وظیفه")}
                           </span>
                         )}
 
@@ -1500,7 +1640,7 @@ export default function MaintenancePage() {
                             getPriority(item),
                           )}`}
                         >
-                          {formatLabel(getPriority(item))}
+                          {translatePriority(getPriority(item))}
                         </span>
                       </td>
 
@@ -1510,7 +1650,7 @@ export default function MaintenancePage() {
                             getStatus(item),
                           )}`}
                         >
-                          {formatLabel(getStatus(item))}
+                          {translateStatus(getStatus(item))}
                         </span>
                       </td>
 
@@ -1519,7 +1659,7 @@ export default function MaintenancePage() {
                       </td>
 
                       <td className="break-words px-2 py-4 text-[10px] text-slate-600 sm:px-3 sm:text-xs">
-                        {formatDateTime(getCreatedAt(item))}
+                        {formatLocalizedDateTime(getCreatedAt(item))}
                       </td>
 
                       <td className="break-words px-2 py-4 sm:px-3">
@@ -1540,8 +1680,8 @@ export default function MaintenancePage() {
                                     className="w-full max-w-[90px] rounded-lg bg-blue-600 px-2 py-2 text-[10px] font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                   >
                                     {rowActionLoading
-                                      ? "Processing..."
-                                      : "Start"}
+                                      ? t("Processing...", "در حال پردازش...")
+                                      : t("Start", "شروع")}
                                   </button>
                                 )}
 
@@ -1558,8 +1698,8 @@ export default function MaintenancePage() {
                                     className="w-full max-w-[90px] rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                   >
                                     {rowActionLoading
-                                      ? "Processing..."
-                                      : "Complete"}
+                                      ? t("Processing...", "در حال پردازش...")
+                                      : t("Complete", "تکمیل")}
                                   </button>
                                 )}
                               </>
@@ -1578,8 +1718,8 @@ export default function MaintenancePage() {
                                     className="w-full max-w-[90px] rounded-lg bg-blue-600 px-2 py-2 text-[10px] font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                   >
                                     {rowActionLoading
-                                      ? "Processing..."
-                                      : "Start"}
+                                      ? t("Processing...", "در حال پردازش...")
+                                      : t("Start", "شروع")}
                                   </button>
                                 )}
 
@@ -1596,8 +1736,8 @@ export default function MaintenancePage() {
                                     className="w-full max-w-[90px] rounded-lg bg-emerald-600 px-2 py-2 text-[10px] font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                   >
                                     {rowActionLoading
-                                      ? "Processing..."
-                                      : "Resolve"}
+                                      ? t("Processing...", "در حال پردازش...")
+                                      : t("Resolve", "رفع مشکل")}
                                   </button>
                                 )}
 
@@ -1615,15 +1755,18 @@ export default function MaintenancePage() {
                                       className="w-full max-w-[90px] rounded-lg border border-slate-200 px-2 py-2 text-[10px] font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
                                     >
                                       {rowActionLoading
-                                        ? "Processing..."
-                                        : "Close"}
+                                        ? t("Processing...", "در حال پردازش...")
+                                        : t("Close", "بستن")}
                                     </button>
                                   )}
 
                                 {isMaintenance &&
                                   item.task.status === "RESOLVED" && (
                                     <span className="whitespace-normal break-words text-[10px] leading-4 text-slate-500 sm:text-xs">
-                                      Awaiting manager closure
+                                      {t(
+                                        "Awaiting manager closure",
+                                        "در انتظار تأیید و بستن توسط مدیر",
+                                      )}
                                     </span>
                                   )}
                               </>
@@ -1631,7 +1774,7 @@ export default function MaintenancePage() {
                           </div>
                         ) : (
                           <span className="break-words text-[10px] text-slate-600 sm:text-xs">
-                            {formatDateTime(getHistoryDate(item))}
+                            {formatLocalizedDateTime(getHistoryDate(item))}
                           </span>
                         )}
                       </td>
@@ -1646,16 +1789,16 @@ export default function MaintenancePage() {
         {!loading && displayedItems.length > 0 && (
           <div className="flex flex-col gap-2 border-t border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-slate-500">
-              Showing{" "}
+              {t("Showing", "نمایش")}{" "}
               <span className="font-medium text-slate-700">
-                {displayedItems.length}
+                {formatNumber(displayedItems.length, language)}
               </span>{" "}
-              items
+              {t("items", "مورد")}
             </p>
             <p className="text-xs text-slate-400">
               {activeTab === "ACTIVE"
-                ? "Active tickets and tasks"
-                : "Maintenance and task history"}
+                ? t("Active tickets and tasks", "درخواست‌ها و وظایف فعال")
+                : t("Maintenance and task history", "تاریخچه تعمیرات و وظایف")}
             </p>
           </div>
         )}
@@ -1665,10 +1808,13 @@ export default function MaintenancePage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">
-            Preventive Maintenance
+            {t("Preventive Maintenance", "تعمیر و نگهداری پیشگیرانه")}
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Schedule recurring asset servicing and keep a service history.
+            {t(
+              "Schedule recurring asset servicing and keep a service history.",
+              "برای سرویس دوره‌ای تجهیزات برنامه‌ریزی کنید و سوابق سرویس را نگه دارید.",
+            )}
           </p>
         </div>
 
@@ -1679,7 +1825,7 @@ export default function MaintenancePage() {
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
           >
             <span className="text-lg leading-none">+</span>
-            New Service Plan
+            {t("New Service Plan", "برنامه سرویس جدید")}
           </button>
         )}
       </div>
@@ -1689,12 +1835,17 @@ export default function MaintenancePage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-medium text-slate-500">Active Plans</p>
+              <p className="text-sm font-medium text-slate-500">
+                {t("Active Plans", "برنامه‌های فعال")}
+              </p>
               <p className="mt-3 text-3xl font-bold text-slate-900">
-                {activePreventivePlans.length}
+                {formatNumber(activePreventivePlans.length, language)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Currently active service plans
+                {t(
+                  "Currently active service plans",
+                  "برنامه‌های سرویس فعال در حال حاضر",
+                )}
               </p>
             </div>
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-50 text-xl text-slate-600">
@@ -1707,13 +1858,16 @@ export default function MaintenancePage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-slate-500">
-                Due in 30 Days
+                {t("Due in 30 Days", "سررسید در ۳۰ روز آینده")}
               </p>
               <p className="mt-3 text-3xl font-bold text-slate-900">
-                {upcomingPreventivePlans.length}
+                {formatNumber(upcomingPreventivePlans.length, language)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Upcoming scheduled services
+                {t(
+                  "Upcoming scheduled services",
+                  "سرویس‌های برنامه‌ریزی‌شده پیشِ رو",
+                )}
               </p>
             </div>
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-xl text-amber-600">
@@ -1725,12 +1879,17 @@ export default function MaintenancePage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-medium text-slate-500">Overdue</p>
+              <p className="text-sm font-medium text-slate-500">
+                {t("Overdue", "عقب‌افتاده")}
+              </p>
               <p className="mt-3 text-3xl font-bold text-slate-900">
-                {overduePreventivePlans.length}
+                {formatNumber(overduePreventivePlans.length, language)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Services past their due date
+                {t(
+                  "Services past their due date",
+                  "سرویس‌هایی که از موعدشان گذشته است",
+                )}
               </p>
             </div>
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-xl text-red-600">
@@ -1744,15 +1903,23 @@ export default function MaintenancePage() {
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200">
         {(
           [
-            ["ALL", "All Plans", preventivePlans.length],
-            ["UPCOMING", "Upcoming", upcomingPreventivePlans.length],
-            ["OVERDUE", "Overdue", overduePreventivePlans.length],
+            ["ALL", t("All Plans", "همه برنامه‌ها"), preventivePlans.length],
+            [
+              "UPCOMING",
+              t("Upcoming", "پیشِ رو"),
+              upcomingPreventivePlans.length,
+            ],
+            [
+              "OVERDUE",
+              t("Overdue", "عقب‌افتاده"),
+              overduePreventivePlans.length,
+            ],
             [
               "INACTIVE",
-              "Inactive Plans",
+              t("Inactive Plans", "برنامه‌های غیرفعال"),
               preventivePlans.filter((plan) => !plan.is_active).length,
             ],
-            ["HISTORY", "History", preventiveRecords.length],
+            ["HISTORY", t("History", "تاریخچه"), preventiveRecords.length],
           ] as [PreventiveTab, string, number][]
         ).map(([tab, label, count]) => (
           <button
@@ -1789,12 +1956,12 @@ export default function MaintenancePage() {
         >
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-slate-700">
-              🔍 Search &amp; Filter
+              {t("Search & Filter", "جست‌وجو و فیلتر")}
             </span>
 
             {hasPreventiveFilters && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                Active
+                {t("Active", "فعال")}
               </span>
             )}
           </div>
@@ -1812,7 +1979,7 @@ export default function MaintenancePage() {
                   htmlFor="preventive-maintenance-search"
                   className="mb-1.5 block text-xs font-medium text-slate-600"
                 >
-                  Search
+                  {t("Search", "جست‌وجو")}
                 </label>
 
                 <input
@@ -1822,8 +1989,14 @@ export default function MaintenancePage() {
                   onChange={(event) => setPreventiveSearch(event.target.value)}
                   placeholder={
                     preventiveTab === "HISTORY"
-                      ? "Search service history..."
-                      : "Search asset, plan, employee..."
+                      ? t(
+                          "Search service history...",
+                          "جست‌وجو در سوابق سرویس...",
+                        )
+                      : t(
+                          "Search asset, plan, employee...",
+                          "جست‌وجوی تجهیز، برنامه یا کارمند...",
+                        )
                   }
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                 />
@@ -1834,7 +2007,7 @@ export default function MaintenancePage() {
                   htmlFor="preventive-status-filter"
                   className="mb-1.5 block text-xs font-medium text-slate-600"
                 >
-                  Status
+                  {t("Status", "وضعیت")}
                 </label>
 
                 <select
@@ -1846,10 +2019,10 @@ export default function MaintenancePage() {
                   disabled={preventiveTab === "HISTORY"}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50 disabled:text-slate-400"
                 >
-                  <option value="">All Statuses</option>
-                  <option value="ACTIVE">Active</option>
-                  <option value="OVERDUE">Overdue</option>
-                  <option value="INACTIVE">Inactive</option>
+                  <option value="">{t("All Statuses", "همه وضعیت‌ها")}</option>
+                  <option value="ACTIVE">{t("Active", "فعال")}</option>
+                  <option value="OVERDUE">{t("Overdue", "عقب‌افتاده")}</option>
+                  <option value="INACTIVE">{t("Inactive", "غیرفعال")}</option>
                 </select>
               </div>
 
@@ -1858,31 +2031,28 @@ export default function MaintenancePage() {
                   htmlFor="preventive-due-date-filter"
                   className="mb-1.5 block text-xs font-medium text-slate-600"
                 >
-                  Next Due Date
+                  {t("Next Due Date", "موعد بعدی سرویس")}
                 </label>
 
-                <input
-                  id="preventive-due-date-filter"
-                  type="date"
+                <LocalizedDatePicker
                   value={preventiveDueDateFilter}
-                  onChange={(event) =>
-                    setPreventiveDueDateFilter(event.target.value)
-                  }
+                  onChange={setPreventiveDueDateFilter}
                   disabled={preventiveTab === "HISTORY"}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50 disabled:text-slate-400"
+                  placeholder={t("Select date", "انتخاب تاریخ")}
+                  className="w-full"
                 />
               </div>
             </div>
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500">
-                Showing{" "}
+                {t("Showing", "نمایش")}{" "}
                 <span className="font-medium text-slate-700">
                   {preventiveTab === "HISTORY"
                     ? displayedPreventiveRecords.length
                     : displayedPreventivePlans.length}
                 </span>{" "}
-                of{" "}
+                {t("of", "از")}{" "}
                 <span className="font-medium text-slate-700">
                   {preventiveTab === "HISTORY"
                     ? preventiveRecords.length
@@ -1895,7 +2065,9 @@ export default function MaintenancePage() {
                               .length
                           : preventivePlans.length}
                 </span>{" "}
-                {preventiveTab === "HISTORY" ? "service records" : "plans"}
+                {preventiveTab === "HISTORY"
+                  ? t("service records", "سابقه‌های سرویس")
+                  : t("plans", "برنامه‌ها")}
               </p>
 
               {hasPreventiveFilters && (
@@ -1904,7 +2076,7 @@ export default function MaintenancePage() {
                   onClick={clearPreventiveFilters}
                   className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                 >
-                  Clear Filters
+                  {t("Clear Filters", "پاک کردن فیلترها")}
                 </button>
               )}
             </div>
@@ -1922,13 +2094,25 @@ export default function MaintenancePage() {
               </div>
               <h2 className="mt-4 text-sm font-semibold text-slate-800">
                 {preventiveSearch
-                  ? "No service history matches your search."
-                  : "No service records yet."}
+                  ? t(
+                      "No service history matches your search.",
+                      "هیچ سابقه سرویسی با جست‌وجوی شما مطابقت ندارد.",
+                    )
+                  : t(
+                      "No service records yet.",
+                      "هنوز سابقه سرویسی ثبت نشده است.",
+                    )}
               </h2>
               <p className="mt-1 text-sm text-slate-500">
                 {preventiveSearch
-                  ? "Try adjusting or clearing your filters."
-                  : "Completed preventive services will appear here."}
+                  ? t(
+                      "Try adjusting or clearing your filters.",
+                      "فیلترها را تغییر دهید یا پاک کنید.",
+                    )
+                  : t(
+                      "Completed preventive services will appear here.",
+                      "سرویس‌های پیشگیرانه تکمیل‌شده در اینجا نمایش داده می‌شوند.",
+                    )}
               </p>
               {hasPreventiveFilters && (
                 <button
@@ -1936,7 +2120,7 @@ export default function MaintenancePage() {
                   onClick={clearPreventiveFilters}
                   className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
                 >
-                  Clear Filters
+                  {t("Clear Filters", "پاک کردن فیلترها")}
                 </button>
               )}
             </div>
@@ -1946,12 +2130,12 @@ export default function MaintenancePage() {
                 <thead className="bg-slate-50">
                   <tr className="border-b border-slate-200">
                     {[
-                      "Service Date",
-                      "Asset",
-                      "Plan",
-                      "Performed By",
-                      "Cost",
-                      "Notes",
+                      t("Service Date", "تاریخ سرویس"),
+                      t("Asset", "تجهیز"),
+                      t("Plan", "برنامه"),
+                      t("Performed By", "انجام‌دهنده"),
+                      t("Cost", "هزینه"),
+                      t("Notes", "یادداشت‌ها"),
                     ].map((heading) => (
                       <th
                         key={heading}
@@ -1970,7 +2154,7 @@ export default function MaintenancePage() {
                       className="transition hover:bg-slate-50/70"
                     >
                       <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
-                        {record.serviced_on}
+                        {formatDate(record.serviced_on, language)}
                       </td>
 
                       <td className="px-5 py-4 text-sm">
@@ -1983,7 +2167,8 @@ export default function MaintenancePage() {
                       </td>
 
                       <td className="px-5 py-4 text-sm text-slate-600">
-                        {record.plan_title || "Plan archived"}
+                        {record.plan_title ||
+                          t("Plan archived", "برنامه بایگانی شده")}
                       </td>
 
                       <td className="px-5 py-4 text-sm text-slate-600">
@@ -1991,7 +2176,7 @@ export default function MaintenancePage() {
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
-                        {Number(record.cost || 0).toLocaleString("en-US", {
+                        {formatNumber(Number(record.cost || 0), language, {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
                         })}
@@ -2013,13 +2198,22 @@ export default function MaintenancePage() {
             </div>
             <h2 className="mt-4 text-sm font-semibold text-slate-800">
               {hasPreventiveFilters
-                ? "No matching plans"
-                : "No plans in this view."}
+                ? t("No matching plans", "برنامه‌ای مطابق فیلترها پیدا نشد")
+                : t(
+                    "No plans in this view.",
+                    "برنامه‌ای در این بخش وجود ندارد.",
+                  )}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {hasPreventiveFilters
-                ? "Try adjusting or clearing your filters."
-                : "Preventive maintenance plans will appear here."}
+                ? t(
+                    "Try adjusting or clearing your filters.",
+                    "فیلترها را تغییر دهید یا پاک کنید.",
+                  )
+                : t(
+                    "Preventive maintenance plans will appear here.",
+                    "برنامه‌های تعمیر و نگهداری پیشگیرانه در اینجا نمایش داده می‌شوند.",
+                  )}
             </p>
             {hasPreventiveFilters && (
               <button
@@ -2027,7 +2221,7 @@ export default function MaintenancePage() {
                 onClick={clearPreventiveFilters}
                 className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
               >
-                Clear Filters
+                {t("Clear Filters", "پاک کردن فیلترها")}
               </button>
             )}
           </div>
@@ -2037,14 +2231,14 @@ export default function MaintenancePage() {
               <thead className="bg-slate-50">
                 <tr className="border-b border-slate-200">
                   {[
-                    "Asset",
-                    "Plan",
-                    "Interval",
-                    "Last Service",
-                    "Next Due",
-                    "Assigned To",
-                    "Status",
-                    "Actions",
+                    t("Asset", "تجهیز"),
+                    t("Plan", "برنامه"),
+                    t("Interval", "بازه"),
+                    t("Last Service", "آخرین سرویس"),
+                    t("Next Due", "موعد بعدی"),
+                    t("Assigned To", "مسئول"),
+                    t("Status", "وضعیت"),
+                    t("Actions", "عملیات"),
                   ].map((heading) => (
                     <th
                       key={heading}
@@ -2078,11 +2272,15 @@ export default function MaintenancePage() {
                     </td>
 
                     <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
-                      Every {plan.interval_days} days
+                      {t("Every", "هر")}{" "}
+                      {formatNumber(plan.interval_days, language)}{" "}
+                      {t("days", "روز")}
                     </td>
 
                     <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
-                      {plan.last_service_date || "Never"}
+                      {plan.last_service_date
+                        ? formatDate(plan.last_service_date, language)
+                        : t("Never", "هرگز")}
                     </td>
 
                     <td className="whitespace-nowrap px-5 py-4 text-sm">
@@ -2093,13 +2291,14 @@ export default function MaintenancePage() {
                             : "text-slate-600"
                         }
                       >
-                        {plan.next_due_date}
+                        {formatDate(plan.next_due_date, language)}
                       </span>
                     </td>
 
                     <td className="px-5 py-4 text-sm text-slate-600">
                       <div>
-                        {plan.assigned_to_name || "Not assigned"}
+                        {plan.assigned_to_name ||
+                          t("Not assigned", "تخصیص‌نیافته")}
                         {plan.skill_warning && (
                           <p className="mt-1 text-xs text-amber-700">
                             {plan.skill_warning}
@@ -2119,10 +2318,10 @@ export default function MaintenancePage() {
                         }`}
                       >
                         {!plan.is_active
-                          ? "INACTIVE"
+                          ? t("Inactive", "غیرفعال")
                           : plan.is_overdue
-                            ? "OVERDUE"
-                            : "ACTIVE"}
+                            ? t("Overdue", "عقب‌افتاده")
+                            : t("Active", "فعال")}
                       </span>
                     </td>
 
@@ -2141,7 +2340,7 @@ export default function MaintenancePage() {
                             }}
                             className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
                           >
-                            Record Service
+                            {t("Record Service", "ثبت سرویس")}
                           </button>
                         )}
 
@@ -2151,7 +2350,7 @@ export default function MaintenancePage() {
                             onClick={() => openPlanForm(plan)}
                             className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                           >
-                            Edit
+                            {t("Edit", "ویرایش")}
                           </button>
                         )}
 
@@ -2162,7 +2361,7 @@ export default function MaintenancePage() {
                             onClick={() => setPlanToDeactivate(plan)}
                             className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            Deactivate
+                            {t("Deactivate", "غیرفعال‌سازی")}
                           </button>
                         )}
 
@@ -2183,14 +2382,20 @@ export default function MaintenancePage() {
                                 );
 
                                 setSuccess(
-                                  "Preventive maintenance plan reactivated successfully.",
+                                  t(
+                                    "Preventive maintenance plan reactivated successfully.",
+                                    "برنامه تعمیر و نگهداری پیشگیرانه دوباره فعال شد.",
+                                  ),
                                 );
                                 await loadData();
                               } catch (error) {
                                 showGlobalError(
                                   getErrorMessage(
                                     error,
-                                    "Failed to reactivate plan.",
+                                    t(
+                                      "Failed to reactivate plan.",
+                                      "فعال‌سازی مجدد برنامه ناموفق بود.",
+                                    ),
                                   ),
                                 );
                               } finally {
@@ -2200,8 +2405,8 @@ export default function MaintenancePage() {
                             className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {actionLoading === `plan-${plan.id}`
-                              ? "Processing..."
-                              : "Reactivate"}
+                              ? t("Processing...", "در حال پردازش...")
+                              : t("Reactivate", "فعال‌سازی مجدد")}
                           </button>
                         )}
                       </div>
@@ -2216,19 +2421,27 @@ export default function MaintenancePage() {
         {!loading && (
           <div className="flex flex-col gap-2 border-t border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-slate-500">
-              Showing{" "}
+              {t("Showing", "نمایش")}{" "}
               <span className="font-medium text-slate-700">
                 {preventiveTab === "HISTORY"
                   ? displayedPreventiveRecords.length
                   : displayedPreventivePlans.length}
               </span>{" "}
-              {preventiveTab === "HISTORY" ? "service records" : "plans"}
+              {preventiveTab === "HISTORY"
+                ? t("service records", "سابقه‌های سرویس")
+                : t("plans", "برنامه‌ها")}
             </p>
 
             <p className="text-xs text-slate-400">
               {preventiveTab === "HISTORY"
-                ? "Preventive maintenance service history"
-                : "Preventive maintenance plans"}
+                ? t(
+                    "Preventive maintenance service history",
+                    "سوابق سرویس‌های پیشگیرانه",
+                  )
+                : t(
+                    "Preventive maintenance plans",
+                    "برنامه‌های تعمیر و نگهداری پیشگیرانه",
+                  )}
             </p>
           </div>
         )}
@@ -2248,7 +2461,9 @@ export default function MaintenancePage() {
                 id="preventive-plan-title"
                 className="text-lg font-bold text-slate-900"
               >
-                {editingPlan ? "Edit Service Plan" : "New Service Plan"}
+                {editingPlan
+                  ? t("Edit Service Plan", "ویرایش برنامه سرویس")
+                  : t("New Service Plan", "برنامه سرویس جدید")}
               </h2>
               <button
                 type="button"
@@ -2265,14 +2480,16 @@ export default function MaintenancePage() {
             <form onSubmit={handleSavePlan}>
               <div className="grid gap-4 p-5 sm:grid-cols-2">
                 <label className="text-sm font-medium text-slate-700">
-                  Asset *
+                  {t("Asset *", "تجهیز *")}
                   <select
                     required
                     value={planAsset}
                     onChange={(e) => setPlanAsset(e.target.value)}
                     className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2.5"
                   >
-                    <option value="">Select asset</option>
+                    <option value="">
+                      {t("Select asset", "انتخاب تجهیز")}
+                    </option>
                     {assets
                       .filter((item) => item.id)
                       .map((item) => (
@@ -2283,18 +2500,21 @@ export default function MaintenancePage() {
                   </select>
                 </label>
                 <label className="text-sm font-medium text-slate-700">
-                  Plan title *
+                  {t("Plan title *", "عنوان برنامه *")}
                   <input
                     required
                     maxLength={200}
                     value={planTitle}
                     onChange={(e) => setPlanTitle(e.target.value)}
                     className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2.5"
-                    placeholder="e.g. Air conditioner servicing"
+                    placeholder={t(
+                      "e.g. Air conditioner servicing",
+                      "مثلاً سرویس کولر",
+                    )}
                   />
                 </label>
                 <label className="text-sm font-medium text-slate-700">
-                  Interval (days) *
+                  {t("Interval (days) *", "بازه (روز) *")}
                   <input
                     required
                     type="number"
@@ -2305,13 +2525,15 @@ export default function MaintenancePage() {
                   />
                 </label>
                 <label className="text-sm font-medium text-slate-700">
-                  Assign maintenance staff
+                  {t("Assign maintenance staff", "تخصیص نیروی تعمیر و نگهداری")}
                   <select
                     value={planAssignedTo}
                     onChange={(e) => setPlanAssignedTo(e.target.value)}
                     className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2.5"
                   >
-                    <option value="">Not assigned</option>
+                    <option value="">
+                      {t("Not assigned", "تخصیص‌نیافته")}
+                    </option>
                     {employees.map((employee) => (
                       <option key={employee.id} value={employee.id}>
                         {`${employee.first_name} ${employee.last_name}`.trim() ||
@@ -2327,16 +2549,16 @@ export default function MaintenancePage() {
                   )}
                 </label>
                 <label className="text-sm font-medium text-slate-700">
-                  Last service date
-                  <input
-                    type="date"
+                  {t("Last service date", "تاریخ آخرین سرویس")}
+                  <LocalizedDatePicker
                     value={planLastService}
-                    onChange={(e) => setPlanLastService(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2.5"
+                    onChange={setPlanLastService}
+                    placeholder={t("Select date", "انتخاب تاریخ")}
+                    className="mt-1 w-full"
                   />
                 </label>
                 <label className="text-sm font-medium text-slate-700 sm:col-span-2">
-                  Description
+                  {t("Description", "توضیحات")}
                   <textarea
                     rows={3}
                     value={planDescription}
@@ -2355,14 +2577,16 @@ export default function MaintenancePage() {
                   }}
                   className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm"
                 >
-                  Cancel
+                  {t("Cancel", "انصراف")}
                 </button>
                 <button
                   type="submit"
                   disabled={savingPlan}
                   className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  {savingPlan ? "Saving..." : "Save Plan"}
+                  {savingPlan
+                    ? t("Saving...", "در حال ذخیره...")
+                    : t("Save Plan", "ذخیره برنامه")}
                 </button>
               </div>
             </form>
@@ -2384,7 +2608,7 @@ export default function MaintenancePage() {
                 id="record-service-title"
                 className="text-lg font-bold text-slate-900"
               >
-                Record Service
+                {t("Record Service", "ثبت سرویس")}
               </h2>
               <p className="mt-1 text-sm text-slate-500">
                 {servicePlan.asset_name} · {servicePlan.title}
@@ -2393,18 +2617,18 @@ export default function MaintenancePage() {
             <form onSubmit={handleRecordService}>
               <div className="space-y-4 p-5">
                 <label className="block text-sm font-medium text-slate-700">
-                  Service date *
-                  <input
+                  {t("Service date *", "تاریخ سرویس *")}
+                  <LocalizedDatePicker
                     required
-                    type="date"
-                    max={new Date().toISOString().slice(0, 10)}
+                    maxDate={new Date().toISOString().slice(0, 10)}
                     value={serviceDate}
-                    onChange={(e) => setServiceDate(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2.5"
+                    onChange={setServiceDate}
+                    placeholder={t("Select date", "انتخاب تاریخ")}
+                    className="mt-1 w-full"
                   />
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
-                  Cost
+                  {t("Cost", "هزینه")}
                   <input
                     type="number"
                     min="0"
@@ -2415,18 +2639,29 @@ export default function MaintenancePage() {
                   />
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
-                  Notes
+                  {t("Notes", "یادداشت‌ها")}
                   <textarea
                     rows={3}
                     value={serviceDescription}
                     onChange={(e) => setServiceDescription(e.target.value)}
                     className="mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2.5"
-                    placeholder="Work completed, parts replaced..."
+                    placeholder={t(
+                      "Work completed, parts replaced...",
+                      "کارهای انجام‌شده، قطعات تعویض‌شده و...",
+                    )}
                   />
                 </label>
                 <p className="text-xs text-slate-500">
-                  After saving, the next due date will be set to the service
-                  date plus {servicePlan.interval_days} days.
+                  {t(
+                    "After saving, the next due date will be set to the service date plus",
+                    "پس از ذخیره، موعد بعدی سرویس به اندازه",
+                  )}{" "}
+                  {formatNumber(servicePlan.interval_days, language)}{" "}
+                  {t("days", "روز")}{" "}
+                  {t(
+                    "after the service date.",
+                    "پس از تاریخ سرویس تعیین می‌شود.",
+                  )}
                 </p>
               </div>
               <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50 p-4">
@@ -2436,14 +2671,16 @@ export default function MaintenancePage() {
                   onClick={() => setServicePlan(null)}
                   className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm"
                 >
-                  Cancel
+                  {t("Cancel", "انصراف")}
                 </button>
                 <button
                   type="submit"
                   disabled={savingService}
                   className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  {savingService ? "Saving..." : "Record Service"}
+                  {savingService
+                    ? t("Saving...", "در حال ذخیره...")
+                    : t("Record Service", "ثبت سرویس")}
                 </button>
               </div>
             </form>
@@ -2479,18 +2716,21 @@ export default function MaintenancePage() {
                 id="deactivate-plan-title"
                 className="mt-4 text-lg font-bold text-slate-900"
               >
-                Deactivate Service Plan?
+                {t("Deactivate Service Plan?", "برنامه سرویس غیرفعال شود؟")}
               </h2>
 
               <p
                 id="deactivate-plan-description"
                 className="mt-2 text-sm leading-6 text-slate-600"
               >
-                Are you sure you want to deactivate{" "}
+                {t(
+                  "Are you sure you want to deactivate",
+                  "آیا مطمئن هستید که می‌خواهید برنامه",
+                )}{" "}
                 <span className="font-semibold text-slate-900">
                   {planToDeactivate.title}
                 </span>{" "}
-                for{" "}
+                {t("for", "مربوط به تجهیز")}{" "}
                 <span className="font-semibold text-slate-900">
                   {planToDeactivate.asset_name}
                 </span>
@@ -2498,8 +2738,10 @@ export default function MaintenancePage() {
               </p>
 
               <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800">
-                The plan will become inactive. Existing service records will be
-                preserved.
+                {t(
+                  "The plan will become inactive. Existing service records will be preserved.",
+                  "این برنامه غیرفعال می‌شود، اما سوابق سرویس قبلی حفظ خواهند شد.",
+                )}
               </p>
             </div>
 
@@ -2510,7 +2752,7 @@ export default function MaintenancePage() {
                 onClick={() => setPlanToDeactivate(null)}
                 className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
               >
-                Cancel
+                {t("Cancel", "انصراف")}
               </button>
 
               <button
@@ -2520,8 +2762,8 @@ export default function MaintenancePage() {
                 className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {actionLoading === `plan-${planToDeactivate.id}`
-                  ? "Deactivating..."
-                  : "Yes, Deactivate"}
+                  ? t("Deactivating...", "در حال غیرفعال‌سازی...")
+                  : t("Yes, Deactivate", "بله، غیرفعال شود")}
               </button>
             </div>
           </section>
@@ -2550,11 +2792,14 @@ export default function MaintenancePage() {
                   id="maintenance-modal-title"
                   className="text-lg font-bold text-slate-900"
                 >
-                  New Maintenance Ticket
+                  {t("New Maintenance Ticket", "درخواست تعمیر جدید")}
                 </h2>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Enter the maintenance details and assign an employee.
+                  {t(
+                    "Enter the maintenance details and assign an employee.",
+                    "اطلاعات تعمیر را وارد و یک کارمند را به آن اختصاص دهید.",
+                  )}
                 </p>
               </div>
 
@@ -2565,7 +2810,7 @@ export default function MaintenancePage() {
                   setShowCreateForm(false);
                   resetCreateForm();
                 }}
-                aria-label="Close modal"
+                aria-label={t("Close modal", "بستن پنجره")}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
               >
                 ×
@@ -2580,7 +2825,8 @@ export default function MaintenancePage() {
                       htmlFor="maintenance-room"
                       className="mb-1.5 block text-sm font-medium text-slate-700"
                     >
-                      Room <span className="text-red-500">*</span>
+                      {t("Room", "اتاق")}{" "}
+                      <span className="text-red-500">*</span>
                     </label>
 
                     <select
@@ -2593,11 +2839,13 @@ export default function MaintenancePage() {
                       required
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     >
-                      <option value="">Select room</option>
+                      <option value="">
+                        {t("Select room", "انتخاب اتاق")}
+                      </option>
 
                       {rooms.map((item) => (
                         <option key={item.id} value={item.id}>
-                          Room {item.number}
+                          {t("Room", "اتاق")} {item.number}
                         </option>
                       ))}
                     </select>
@@ -2608,7 +2856,7 @@ export default function MaintenancePage() {
                       htmlFor="maintenance-asset"
                       className="mb-1.5 block text-sm font-medium text-slate-700"
                     >
-                      Asset
+                      {t("Asset", "تجهیز")}
                     </label>
 
                     <select
@@ -2617,7 +2865,9 @@ export default function MaintenancePage() {
                       onChange={(event) => setAsset(event.target.value)}
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     >
-                      <option value="">No specific asset</option>
+                      <option value="">
+                        {t("No specific asset", "بدون تجهیز مشخص")}
+                      </option>
 
                       {availableAssets.map((item) => (
                         <option key={item.id} value={item.id}>
@@ -2632,7 +2882,7 @@ export default function MaintenancePage() {
                       htmlFor="maintenance-skill"
                       className="mb-1.5 block text-sm font-medium text-slate-700"
                     >
-                      Maintenance Skill
+                      {t("Maintenance Skill", "مهارت تعمیر و نگهداری")}
                     </label>
 
                     <select
@@ -2641,7 +2891,9 @@ export default function MaintenancePage() {
                       onChange={(event) => setSkill(event.target.value)}
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     >
-                      <option value="">Select skill</option>
+                      <option value="">
+                        {t("Select skill", "انتخاب مهارت")}
+                      </option>
 
                       {skills.map((item) => (
                         <option key={item.id} value={item.id}>
@@ -2656,7 +2908,8 @@ export default function MaintenancePage() {
                       htmlFor="maintenance-assignee"
                       className="mb-1.5 block text-sm font-medium text-slate-700"
                     >
-                      Assign To <span className="text-red-500">*</span>
+                      {t("Assign To", "تخصیص به")}{" "}
+                      <span className="text-red-500">*</span>
                     </label>
 
                     <select
@@ -2666,7 +2919,9 @@ export default function MaintenancePage() {
                       required
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     >
-                      <option value="">Select employee</option>
+                      <option value="">
+                        {t("Select employee", "انتخاب کارمند")}
+                      </option>
 
                       {employees.map((employee) => (
                         <option key={employee.id} value={employee.id}>
@@ -2682,7 +2937,8 @@ export default function MaintenancePage() {
                       htmlFor="maintenance-title"
                       className="mb-1.5 block text-sm font-medium text-slate-700"
                     >
-                      Title <span className="text-red-500">*</span>
+                      {t("Title", "عنوان")}{" "}
+                      <span className="text-red-500">*</span>
                     </label>
 
                     <input
@@ -2692,7 +2948,10 @@ export default function MaintenancePage() {
                       onChange={(event) => setTitle(event.target.value)}
                       required
                       maxLength={200}
-                      placeholder="e.g. AC not working"
+                      placeholder={t(
+                        "e.g. AC not working",
+                        "مثلاً کولر کار نمی‌کند",
+                      )}
                       className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     />
                   </div>
@@ -2701,7 +2960,7 @@ export default function MaintenancePage() {
                       htmlFor="maintenance-priority"
                       className="mb-1.5 block text-sm font-medium text-slate-700"
                     >
-                      Priority
+                      {t("Priority", "اولویت")}
                     </label>
 
                     <select
@@ -2710,10 +2969,10 @@ export default function MaintenancePage() {
                       onChange={(event) => setPriority(event.target.value)}
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     >
-                      <option value="LOW">Low</option>
-                      <option value="MEDIUM">Medium</option>
-                      <option value="HIGH">High</option>
-                      <option value="URGENT">Urgent</option>
+                      <option value="LOW">{t("Low", "کم")}</option>
+                      <option value="MEDIUM">{t("Medium", "متوسط")}</option>
+                      <option value="HIGH">{t("High", "زیاد")}</option>
+                      <option value="URGENT">{t("Urgent", "فوری")}</option>
                     </select>
                   </div>
                 </div>
@@ -2723,7 +2982,8 @@ export default function MaintenancePage() {
                     htmlFor="maintenance-description"
                     className="mb-1.5 block text-sm font-medium text-slate-700"
                   >
-                    Description <span className="text-red-500">*</span>
+                    {t("Description", "توضیحات")}{" "}
+                    <span className="text-red-500">*</span>
                   </label>
 
                   <textarea
@@ -2732,7 +2992,10 @@ export default function MaintenancePage() {
                     onChange={(event) => setDescription(event.target.value)}
                     required
                     rows={4}
-                    placeholder="Describe the maintenance problem..."
+                    placeholder={t(
+                      "Describe the maintenance problem...",
+                      "مشکل تعمیراتی را شرح دهید...",
+                    )}
                     className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                   />
                 </div>
@@ -2748,7 +3011,7 @@ export default function MaintenancePage() {
                   }}
                   className="rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
                 >
-                  Cancel
+                  {t("Cancel", "انصراف")}
                 </button>
 
                 <button
@@ -2756,7 +3019,9 @@ export default function MaintenancePage() {
                   disabled={creating}
                   className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {creating ? "Creating..." : "Create Ticket"}
+                  {creating
+                    ? t("Creating...", "در حال ایجاد...")
+                    : t("Create Ticket", "ایجاد درخواست")}
                 </button>
               </div>
             </form>
