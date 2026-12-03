@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useLanguage } from "@/i18n/LanguageProvider";
 
 interface Guest {
   id: number;
@@ -26,6 +27,62 @@ export default function AddGuestForm({
   onCancel,
   guest,
 }: AddGuestFormProps) {
+  const { language, direction } = useLanguage();
+  const isPersian = language === "fa";
+
+  const t = {
+    title: guest
+      ? isPersian
+        ? "ویرایش مهمان"
+        : "Edit Guest"
+      : isPersian
+        ? "افزودن مهمان"
+        : "Add Guest",
+    subtitle: guest
+      ? isPersian
+        ? "اطلاعات مهمان را به‌روزرسانی کنید."
+        : "Update guest information."
+      : isPersian
+        ? "مهمان جدیدی به سیستم هتل اضافه کنید."
+        : "Add a new guest to the hotel system.",
+    firstName: isPersian ? "نام" : "First Name",
+    lastName: isPersian ? "نام خانوادگی" : "Last Name",
+    phone: isPersian ? "شماره تلفن" : "Phone",
+    email: isPersian ? "ایمیل" : "Email",
+    nationalId: isPersian ? "کد ملی" : "National ID",
+    nationality: isPersian ? "ملیت" : "Nationality",
+    notes: isPersian ? "توضیحات" : "Notes",
+    phoneHint: isPersian
+      ? "شماره تلفن باید دقیقاً ۱۱ رقم انگلیسی باشد."
+      : "Enter exactly 11 English digits.",
+    nationalIdHint: isPersian
+      ? "اختیاری؛ در صورت وارد کردن، باید دقیقاً ۱۰ رقم انگلیسی باشد."
+      : "Optional. If entered, exactly 10 English digits.",
+    phoneError: isPersian
+      ? "شماره تلفن باید دقیقاً شامل ۱۱ رقم انگلیسی باشد."
+      : "Phone number must contain exactly 11 English digits.",
+    nationalIdError: isPersian
+      ? "کد ملی باید دقیقاً شامل ۱۰ رقم انگلیسی باشد."
+      : "National ID must contain exactly 10 English digits.",
+    requiredError: isPersian
+      ? "وارد کردن نام و نام خانوادگی الزامی است."
+      : "First name and last name are required.",
+    addError: isPersian
+      ? "افزودن مهمان با خطا مواجه شد."
+      : "Failed to add guest.",
+    updateError: isPersian
+      ? "ویرایش اطلاعات مهمان با خطا مواجه شد."
+      : "Failed to update guest.",
+    cancel: isPersian ? "انصراف" : "Cancel",
+    saving: isPersian ? "در حال ذخیره..." : "Saving...",
+    saveChanges: isPersian ? "ذخیره تغییرات" : "Save Changes",
+    addGuest: isPersian ? "افزودن مهمان" : "Add Guest",
+    phonePlaceholder: "09123456789",
+    nationalIdPlaceholder: isPersian
+      ? "اختیاری - ۱۰ رقم"
+      : "Optional - 10 digits",
+  };
+
   const [form, setForm] = useState({
     first_name: guest?.first_name || "",
     last_name: guest?.last_name || "",
@@ -38,6 +95,7 @@ export default function AddGuestForm({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
   const [fieldErrors, setFieldErrors] = useState<{
     phone?: string;
     national_id?: string;
@@ -79,12 +137,11 @@ export default function AddGuestForm({
     } = {};
 
     if (!/^[0-9]{11}$/.test(form.phone)) {
-      errors.phone = "Phone number must contain exactly 11 English digits.";
+      errors.phone = t.phoneError;
     }
 
     if (form.national_id && !/^[0-9]{10}$/.test(form.national_id)) {
-      errors.national_id =
-        "National ID must contain exactly 10 English digits.";
+      errors.national_id = t.nationalIdError;
     }
 
     setFieldErrors(errors);
@@ -98,7 +155,7 @@ export default function AddGuestForm({
     setFieldErrors({});
 
     if (!form.first_name.trim() || !form.last_name.trim()) {
-      setError("First name and last name are required.");
+      setError(t.requiredError);
       return;
     }
 
@@ -123,38 +180,40 @@ export default function AddGuestForm({
       onSuccess();
     } catch (error) {
       console.error(error);
+
       setError(
         error instanceof Error
           ? error.message
           : guest
-            ? "Failed to update guest."
-            : "Failed to add guest.",
+            ? t.updateError
+            : t.addError,
       );
     } finally {
       setLoading(false);
     }
   }
 
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-xl">
-        <div className="px-6 py-5 border-b border-slate-100">
-          <h2 className="text-xl font-semibold text-slate-800">
-            {guest ? "Edit Guest" : "Add Guest"}
-          </h2>
+  const inputClass =
+    "w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300";
 
-          <p className="text-sm text-slate-500 mt-1">
-            {guest
-              ? "Update guest information."
-              : "Add a new guest to the hotel system."}
-          </p>
+  return (
+    <div
+      dir={direction}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+    >
+      <div className="w-full max-w-2xl rounded-2xl bg-white shadow-xl">
+        <div className="border-b border-slate-100 px-6 py-5">
+          <h2 className="text-xl font-semibold text-slate-800">{t.title}</h2>
+
+          <p className="mt-1 text-sm text-slate-500">{t.subtitle}</p>
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 gap-5 p-6 md:grid-cols-2">
+            {/* First Name */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                First Name *
+              <label className="mb-2 block text-sm font-medium text-slate-700">
+                {t.firstName} <span className="text-red-500">*</span>
               </label>
 
               <input
@@ -163,13 +222,14 @@ export default function AddGuestForm({
                 value={form.first_name}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300"
+                className={inputClass}
               />
             </div>
 
+            {/* Last Name */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Last Name *
+              <label className="mb-2 block text-sm font-medium text-slate-700">
+                {t.lastName} <span className="text-red-500">*</span>
               </label>
 
               <input
@@ -178,14 +238,14 @@ export default function AddGuestForm({
                 value={form.last_name}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300"
+                className={inputClass}
               />
             </div>
 
             {/* Phone */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Phone *
+              <label className="mb-2 block text-sm font-medium text-slate-700">
+                {t.phone} <span className="text-red-500">*</span>
               </label>
 
               <input
@@ -195,19 +255,17 @@ export default function AddGuestForm({
                 onChange={handleChange}
                 maxLength={11}
                 inputMode="numeric"
-                placeholder="09123456789"
+                placeholder={t.phonePlaceholder}
                 required
                 aria-invalid={Boolean(fieldErrors.phone)}
                 aria-describedby="guest-phone-error guest-phone-hint"
-                className={`w-full px-3 py-2.5 rounded-lg border outline-none focus:ring-2 focus:ring-slate-300 ${
-                  fieldErrors.phone
-                    ? "border-red-400 focus:ring-red-200"
-                    : "border-slate-200"
+                className={`${inputClass} ${
+                  fieldErrors.phone ? "border-red-400 focus:ring-red-200" : ""
                 }`}
               />
 
               <p id="guest-phone-hint" className="mt-1 text-xs text-slate-400">
-                Enter exactly 11 English digits.
+                {t.phoneHint}
               </p>
 
               {fieldErrors.phone && (
@@ -223,8 +281,8 @@ export default function AddGuestForm({
 
             {/* Email */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Email
+              <label className="mb-2 block text-sm font-medium text-slate-700">
+                {t.email}
               </label>
 
               <input
@@ -232,14 +290,14 @@ export default function AddGuestForm({
                 name="email"
                 value={form.email}
                 onChange={handleChange}
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300"
+                className={inputClass}
               />
             </div>
 
             {/* National ID */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                National ID
+              <label className="mb-2 block text-sm font-medium text-slate-700">
+                {t.nationalId}
               </label>
 
               <input
@@ -249,13 +307,13 @@ export default function AddGuestForm({
                 onChange={handleChange}
                 maxLength={10}
                 inputMode="numeric"
-                placeholder="Optional - 10 digits"
+                placeholder={t.nationalIdPlaceholder}
                 aria-invalid={Boolean(fieldErrors.national_id)}
                 aria-describedby="guest-national-id-hint guest-national-id-error"
-                className={`w-full px-3 py-2.5 rounded-lg border outline-none focus:ring-2 focus:ring-slate-300 ${
+                className={`${inputClass} ${
                   fieldErrors.national_id
                     ? "border-red-400 focus:ring-red-200"
-                    : "border-slate-200"
+                    : ""
                 }`}
               />
 
@@ -263,7 +321,7 @@ export default function AddGuestForm({
                 id="guest-national-id-hint"
                 className="mt-1 text-xs text-slate-400"
               >
-                Optional. If entered, exactly 10 English digits.
+                {t.nationalIdHint}
               </p>
 
               {fieldErrors.national_id && (
@@ -279,8 +337,8 @@ export default function AddGuestForm({
 
             {/* Nationality */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Nationality
+              <label className="mb-2 block text-sm font-medium text-slate-700">
+                {t.nationality}
               </label>
 
               <input
@@ -288,14 +346,14 @@ export default function AddGuestForm({
                 name="nationality"
                 value={form.nationality}
                 onChange={handleChange}
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300"
+                className={inputClass}
               />
             </div>
 
             {/* Notes */}
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Notes
+              <label className="mb-2 block text-sm font-medium text-slate-700">
+                {t.notes}
               </label>
 
               <textarea
@@ -303,7 +361,7 @@ export default function AddGuestForm({
                 value={form.notes}
                 onChange={handleChange}
                 rows={3}
-                className="w-full px-3 py-2.5 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-slate-300 resize-none"
+                className={`${inputClass} resize-none`}
               />
             </div>
           </div>
@@ -311,27 +369,27 @@ export default function AddGuestForm({
           {error && (
             <div
               role="alert"
-              className="mx-6 mb-4 px-4 py-3 rounded-lg bg-red-50 text-red-600 text-sm"
+              className="mx-6 mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600"
             >
               {error}
             </div>
           )}
 
-          <div className="px-6 py-4 border-t border-slate-100 flex justify-end gap-3">
+          <div className="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
             <button
               type="button"
               onClick={onCancel}
-              className="px-4 py-2.5 rounded-lg border border-slate-200 text-slate-600 text-sm font-medium hover:bg-slate-50 transition"
+              className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
             >
-              Cancel
+              {t.cancel}
             </button>
 
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition disabled:opacity-50"
+              className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-50"
             >
-              {loading ? "Saving..." : guest ? "Save Changes" : "Add Guest"}
+              {loading ? t.saving : guest ? t.saveChanges : t.addGuest}
             </button>
           </div>
         </form>
