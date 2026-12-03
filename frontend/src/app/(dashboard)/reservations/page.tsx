@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useGlobalError } from "@/components/GlobalErrorProvider";
 import AddReservationForm from "@/components/AddReservationForm";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { formatNumber } from "@/i18n/numbers";
+import LocalizedDatePicker from "@/components/common/LocalizedDatePicker";
 
 interface Reservation {
   id: number;
@@ -28,51 +31,22 @@ type ReservationTab = "ACTIVE" | "HISTORY";
 function getReservationList(
   data: ReservationResponse | Reservation[],
 ): Reservation[] {
-  if (Array.isArray(data)) {
-    return data;
-  }
-
-  if (data && Array.isArray(data.results)) {
-    return data.results;
-  }
-
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.results)) return data.results;
   return [];
 }
 
-function formatDate(value: string): string {
-  if (!value) return "-";
-
-  const parts = value.split("-");
-
-  if (parts.length === 3) {
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  }
-
-  return value;
-}
-
-function formatAmount(value: string): string {
-  const amount = Number(value);
-
-  if (!Number.isFinite(amount)) {
-    return value || "0";
-  }
-
-  return amount.toLocaleString("en-US", {
-    maximumFractionDigits: 2,
-  });
-}
-
-function getStatusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    PENDING: "Pending",
-    CONFIRMED: "Confirmed",
-    CHECKED_IN: "Checked In",
-    CHECKED_OUT: "Checked Out",
-    CANCELLED: "Cancelled",
+function getStatusLabel(status: string, isFa: boolean): string {
+  const labels: Record<string, [string, string]> = {
+    PENDING: ["Pending", "در انتظار تأیید"],
+    CONFIRMED: ["Confirmed", "تأییدشده"],
+    CHECKED_IN: ["Checked In", "پذیرش‌شده"],
+    CHECKED_OUT: ["Checked Out", "تسویه‌شده"],
+    CANCELLED: ["Cancelled", "لغوشده"],
   };
 
-  return labels[status] ?? status.replaceAll("_", " ");
+  const label = labels[status];
+  return label ? label[isFa ? 1 : 0] : status.replaceAll("_", " ");
 }
 
 function getStatusClasses(status: string): string {
@@ -89,6 +63,35 @@ function getStatusClasses(status: string): string {
 
 export default function ReservationsPage() {
   const { showGlobalError } = useGlobalError();
+  const { language, direction } = useLanguage();
+
+  const isFa = language === "fa";
+  const t = (en: string, fa: string) => (isFa ? fa : en);
+  const number = (value: number) => formatNumber(value, language);
+
+  const formatReservationDate = (value: string) => {
+    if (!value) return "-";
+
+    const parsed = new Date(`${value}T00:00:00`);
+
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleDateString(isFa ? "fa-IR-u-ca-persian" : "en-GB");
+    }
+
+    return value;
+  };
+
+  const formatAmount = (value: string) => {
+    const amount = Number(value);
+
+    if (!Number.isFinite(amount)) {
+      return value || "0";
+    }
+
+    return amount.toLocaleString(isFa ? "fa-IR" : "en-US", {
+      maximumFractionDigits: 2,
+    });
+  };
 
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [successMessage, setSuccessMessage] = useState("");
@@ -113,7 +116,6 @@ export default function ReservationsPage() {
   const [historyPage, setHistoryPage] = useState(1);
 
   const PAGE_SIZE = 10;
-
   const currentPage = activeTab === "ACTIVE" ? activePage : historyPage;
 
   const [showFilters, setShowFilters] = useState(false);
@@ -122,7 +124,7 @@ export default function ReservationsPage() {
   const [dateFilter, setDateFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
 
-  // اعمال فیلتر تاریخ رزرو هنگام ورود از داشبورد
+  // دریافت فیلترهای ارسالی از داشبورد
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
 
@@ -130,10 +132,10 @@ export default function ReservationsPage() {
     const checkOut = params.get("check_out");
     const status = params.get("status");
 
-    const date = checkIn || checkOut;
+    const initialDate = checkIn || checkOut;
 
-    if (date) {
-      setDateFilter(date);
+    if (initialDate) {
+      setDateFilter(initialDate);
       setShowFilters(true);
     }
 
@@ -141,6 +143,7 @@ export default function ReservationsPage() {
       setStatusFilter(status);
       setShowFilters(true);
     }
+
     if (status === "CHECKED_OUT" || status === "CANCELLED") {
       setActiveTab("HISTORY");
     }
@@ -160,12 +163,12 @@ export default function ReservationsPage() {
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to load reservations.",
+          : t("Failed to load reservations.", "بارگذاری رزروها ناموفق بود."),
       );
     } finally {
       setLoading(false);
     }
-  }, [showGlobalError]);
+  }, [showGlobalError, language]);
 
   useEffect(() => {
     void loadReservations();
@@ -193,6 +196,7 @@ export default function ReservationsPage() {
         setSuccessMessage(successText);
       } catch (error) {
         console.error(error);
+
         showGlobalError(
           error instanceof Error && error.message.trim()
             ? error.message
@@ -214,8 +218,8 @@ export default function ReservationsPage() {
       id,
       "check-in",
       `/reservations/${id}/check-in/`,
-      "Failed to check in guest.",
-      "Guest checked in successfully.",
+      t("Failed to check in guest.", "ثبت ورود مهمان ناموفق بود."),
+      t("Guest checked in successfully.", "ورود مهمان با موفقیت ثبت شد."),
     );
   }
 
@@ -224,8 +228,8 @@ export default function ReservationsPage() {
       id,
       "confirm",
       `/reservations/${id}/confirm/`,
-      "Failed to confirm reservation.",
-      "Reservation confirmed successfully.",
+      t("Failed to confirm reservation.", "تأیید رزرو ناموفق بود."),
+      t("Reservation confirmed successfully.", "رزرو با موفقیت تأیید شد."),
     );
   }
 
@@ -234,8 +238,8 @@ export default function ReservationsPage() {
       id,
       "check-out",
       `/reservations/${id}/check-out/`,
-      "Failed to check out guest.",
-      "Guest checked out successfully.",
+      t("Failed to check out guest.", "ثبت خروج مهمان ناموفق بود."),
+      t("Guest checked out successfully.", "خروج مهمان با موفقیت ثبت شد."),
     );
   }
 
@@ -252,14 +256,20 @@ export default function ReservationsPage() {
       setReservationToCancel(null);
 
       await loadReservations();
-      setSuccessMessage("Reservation cancelled successfully.");
+
+      setSuccessMessage(
+        t("Reservation cancelled successfully.", "رزرو با موفقیت لغو شد."),
+      );
     } catch (error) {
       console.error(error);
 
       showGlobalError(
         error instanceof Error && error.message.trim()
           ? error.message
-          : "Failed to cancel reservation. Please try again.",
+          : t(
+              "Failed to cancel reservation. Please try again.",
+              "لغو رزرو ناموفق بود. لطفاً دوباره تلاش کنید.",
+            ),
       );
     } finally {
       setCancelling(false);
@@ -377,19 +387,23 @@ export default function ReservationsPage() {
   const hasFilters = Boolean(
     guestSearch.trim() || roomFilter || dateFilter || statusFilter,
   );
-  function clearFilters() {
-    setGuestSearch("");
-    setRoomFilter("");
-    setDateFilter("");
-    setStatusFilter("");
 
+  function resetPage() {
     if (activeTab === "ACTIVE") {
       setActivePage(1);
     } else {
       setHistoryPage(1);
     }
+  }
 
-    // حذف فیلترهای ارسال‌شده از داشبورد از آدرس صفحه
+  function clearFilters() {
+    setGuestSearch("");
+    setRoomFilter("");
+    setDateFilter("");
+    setStatusFilter("");
+    setActivePage(1);
+    setHistoryPage(1);
+
     const params = new URLSearchParams(window.location.search);
 
     params.delete("check_in");
@@ -416,6 +430,7 @@ export default function ReservationsPage() {
     setShowAddForm(false);
     setReservationToEdit(reservation);
   }
+
   function closeReservationForm() {
     setShowAddForm(false);
     setReservationToEdit(null);
@@ -433,8 +448,16 @@ export default function ReservationsPage() {
     setReservationToCancel(null);
   }
 
+  const inputClass =
+    "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100";
+
+  const thClass =
+    "px-5 py-3.5 text-xs font-semibold tracking-wide text-slate-500";
   return (
-    <main className="min-h-full bg-slate-50/50 p-4 sm:p-6 lg:p-8">
+    <main
+      dir={direction}
+      className="min-h-full bg-slate-50/50 p-4 sm:p-6 lg:p-8"
+    >
       <div className="mx-auto max-w-7xl">
         {successMessage && (
           <div
@@ -447,26 +470,30 @@ export default function ReservationsPage() {
             <button
               type="button"
               onClick={() => setSuccessMessage("")}
-              aria-label="Dismiss success message"
+              aria-label={t("Dismiss success message", "بستن پیام موفقیت")}
               className="font-semibold text-emerald-700 hover:text-emerald-900"
             >
               ×
             </button>
           </div>
         )}
+
         {/* Header */}
         <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="mb-1 text-sm font-medium text-slate-500">
-              Hotel Operations
+              {t("Hotel Operations", "عملیات هتل")}
             </p>
 
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Reservations
+              {t("Reservations", "رزروها")}
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
-              Manage bookings, guest arrivals and departures.
+              {t(
+                "Manage bookings, guest arrivals and departures.",
+                "مدیریت رزروها، ورود و خروج مهمانان.",
+              )}
             </p>
           </div>
 
@@ -476,7 +503,7 @@ export default function ReservationsPage() {
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
           >
             <span className="text-lg leading-none">+</span>
-            Add Reservation
+            {t("Add Reservation", "افزودن رزرو")}
           </button>
         </div>
 
@@ -502,20 +529,28 @@ export default function ReservationsPage() {
                     id="reservation-modal-title"
                     className="text-xl font-bold text-slate-900"
                   >
-                    {reservationToEdit ? "Edit Reservation" : "Add Reservation"}
+                    {reservationToEdit
+                      ? t("Edit Reservation", "ویرایش رزرو")
+                      : t("Add Reservation", "افزودن رزرو")}
                   </h2>
 
                   <p className="mt-1 text-sm text-slate-500">
                     {reservationToEdit
-                      ? "Update the reservation details."
-                      : "Enter the details to create a new reservation."}
+                      ? t(
+                          "Update the reservation details.",
+                          "اطلاعات رزرو را به‌روزرسانی کنید.",
+                        )
+                      : t(
+                          "Enter the details to create a new reservation.",
+                          "اطلاعات لازم برای ثبت رزرو جدید را وارد کنید.",
+                        )}
                   </p>
                 </div>
 
                 <button
                   type="button"
                   onClick={closeReservationForm}
-                  aria-label="Close reservation form"
+                  aria-label={t("Close reservation form", "بستن فرم رزرو")}
                   className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                 >
                   ×
@@ -528,8 +563,14 @@ export default function ReservationsPage() {
                   onSuccess={() => {
                     setSuccessMessage(
                       reservationToEdit
-                        ? "Reservation updated successfully."
-                        : "Reservation created successfully.",
+                        ? t(
+                            "Reservation updated successfully.",
+                            "رزرو با موفقیت ویرایش شد.",
+                          )
+                        : t(
+                            "Reservation created successfully.",
+                            "رزرو با موفقیت ثبت شد.",
+                          ),
                     );
 
                     closeReservationForm();
@@ -541,137 +582,96 @@ export default function ReservationsPage() {
             </div>
           </div>
         )}
+
         {/* Statistics */}
         <section className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {/* Total */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-slate-500">
-                  Total Reservations
-                </p>
+          {[
+            {
+              label: t("Total Reservations", "مجموع رزروها"),
+              value: reservations.length,
+              hint: t("All recorded bookings", "تمام رزروهای ثبت‌شده"),
+              icon: "📋",
+              color: "bg-slate-100",
+            },
+            {
+              label: t("Pending", "در انتظار تأیید"),
+              value: pendingCount,
+              hint: t("Awaiting confirmation", "در انتظار تأیید"),
+              icon: "⏳",
+              color: "bg-amber-50",
+            },
+            {
+              label: t("Confirmed", "تأییدشده"),
+              value: confirmedCount,
+              hint: t("Ready for check-in", "آماده پذیرش مهمان"),
+              icon: "✓",
+              color: "bg-blue-50",
+            },
+            {
+              label: t("Checked In", "پذیرش‌شده"),
+              value: checkedInCount,
+              hint: t("Currently checked-in guests", "مهمانان حاضر در هتل"),
+              icon: "🛎️",
+              color: "bg-emerald-50",
+            },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-500">
+                    {stat.label}
+                  </p>
 
-                <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-                  {reservations.length.toLocaleString("en-US")}
-                </p>
+                  <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+                    {number(stat.value)}
+                  </p>
 
-                <p className="mt-2 text-xs text-slate-400">
-                  All recorded bookings
-                </p>
-              </div>
+                  <p className="mt-2 text-xs text-slate-400">{stat.hint}</p>
+                </div>
 
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-xl">
-                📋
-              </div>
-            </div>
-          </div>
-
-          {/* Pending */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-slate-500">Pending</p>
-
-                <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-                  {pendingCount.toLocaleString("en-US")}
-                </p>
-
-                <p className="mt-2 text-xs text-slate-400">
-                  Awaiting confirmation
-                </p>
-              </div>
-
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-xl">
-                ⏳
-              </div>
-            </div>
-          </div>
-
-          {/* Confirmed */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-slate-500">Confirmed</p>
-
-                <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-                  {confirmedCount.toLocaleString("en-US")}
-                </p>
-                <p className="mt-2 text-xs text-slate-400">
-                  Ready for check-in
-                </p>
-              </div>
-
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl">
-                ✓
+                <div
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl text-xl ${stat.color}`}
+                >
+                  {stat.icon}
+                </div>
               </div>
             </div>
-          </div>
-
-          {/* Checked In */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-slate-500">Checked In</p>
-
-                <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-                  {checkedInCount.toLocaleString("en-US")}
-                </p>
-
-                <p className="mt-2 text-xs text-slate-400">
-                  Currently checked-in guests
-                </p>
-              </div>
-
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-xl">
-                🛎️
-              </div>
-            </div>
-          </div>
+          ))}
         </section>
 
         {/* Active / History Tabs */}
         <div className="mb-6 flex items-center gap-5 border-b border-slate-200">
-          <button
-            type="button"
-            onClick={() => setActiveTab("ACTIVE")}
-            className={`-mb-px inline-flex items-center gap-2 border-b-2 px-1 pb-3 pt-2 text-sm font-semibold transition ${
-              activeTab === "ACTIVE"
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            Active
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs ${
-                activeTab === "ACTIVE"
-                  ? "bg-slate-900 text-white"
-                  : "bg-slate-100 text-slate-600"
+          {(["ACTIVE", "HISTORY"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 px-1 pb-3 pt-2 text-sm font-semibold transition ${
+                activeTab === tab
+                  ? "border-slate-900 text-slate-900"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              {activeReservations.length}
-            </span>
-          </button>
+              {tab === "ACTIVE" ? t("Active", "جاری") : t("History", "تاریخچه")}
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("HISTORY")}
-            className={`-mb-px inline-flex items-center gap-2 border-b-2 px-1 pb-3 pt-2 text-sm font-semibold transition ${
-              activeTab === "HISTORY"
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            History
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs ${
-                activeTab === "HISTORY"
-                  ? "bg-slate-900 text-white"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {historyReservations.length}
-            </span>
-          </button>
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs ${
+                  activeTab === tab
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {number(
+                  tab === "ACTIVE"
+                    ? activeReservations.length
+                    : historyReservations.length,
+                )}
+              </span>
+            </button>
+          ))}
         </div>
 
         {/* Search & Filter */}
@@ -680,16 +680,16 @@ export default function ReservationsPage() {
             type="button"
             onClick={() => setShowFilters((previous) => !previous)}
             aria-expanded={showFilters}
-            className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-slate-50/70"
+            className="flex w-full items-center justify-between px-5 py-4 text-start transition hover:bg-slate-50/70"
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-700">
-                🔍 Search &amp; Filter
+                🔍 {t("Search & Filter", "جستجو و فیلتر")}
               </span>
 
               {hasFilters && (
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                  Active
+                  {t("Active", "فعال")}
                 </span>
               )}
             </div>
@@ -698,6 +698,7 @@ export default function ReservationsPage() {
               {showFilters ? "⌃" : "⌄"}
             </span>
           </button>
+
           {showFilters && (
             <div className="border-t border-slate-100 px-5 py-5">
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -707,7 +708,7 @@ export default function ReservationsPage() {
                     htmlFor="reservation-guest-search"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
                   >
-                    Guest
+                    {t("Guest", "مهمان")}
                   </label>
 
                   <input
@@ -716,14 +717,13 @@ export default function ReservationsPage() {
                     value={guestSearch}
                     onChange={(event) => {
                       setGuestSearch(event.target.value);
-                      if (activeTab === "ACTIVE") {
-                        setActivePage(1);
-                      } else {
-                        setHistoryPage(1);
-                      }
+                      resetPage();
                     }}
-                    placeholder="Search guest name..."
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    placeholder={t(
+                      "Search guest name...",
+                      "جستجوی نام مهمان...",
+                    )}
+                    className={inputClass}
                   />
                 </div>
 
@@ -733,7 +733,7 @@ export default function ReservationsPage() {
                     htmlFor="reservation-room-filter"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
                   >
-                    Room
+                    {t("Room", "اتاق")}
                   </label>
 
                   <select
@@ -741,19 +741,15 @@ export default function ReservationsPage() {
                     value={roomFilter}
                     onChange={(event) => {
                       setRoomFilter(event.target.value);
-                      if (activeTab === "ACTIVE") {
-                        setActivePage(1);
-                      } else {
-                        setHistoryPage(1);
-                      }
+                      resetPage();
                     }}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    className={inputClass}
                   >
-                    <option value="">All Rooms</option>
+                    <option value="">{t("All Rooms", "همه اتاق‌ها")}</option>
 
                     {roomOptions.map((room) => (
                       <option key={room.id} value={room.id}>
-                        Room {room.number}
+                        {t("Room", "اتاق")} {room.number}
                       </option>
                     ))}
                   </select>
@@ -765,7 +761,7 @@ export default function ReservationsPage() {
                     htmlFor="reservation-status-filter"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
                   >
-                    Status
+                    {t("Status", "وضعیت")}
                   </label>
 
                   <select
@@ -773,44 +769,47 @@ export default function ReservationsPage() {
                     value={statusFilter}
                     onChange={(event) => {
                       setStatusFilter(event.target.value);
-                      if (activeTab === "ACTIVE") {
-                        setActivePage(1);
-                      } else {
-                        setHistoryPage(1);
-                      }
+                      resetPage();
                     }}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    className={inputClass}
                   >
-                    <option value="">All Statuses</option>
-                    <option value="PENDING">Pending</option>
-                    <option value="CONFIRMED">Confirmed</option>
-                    <option value="CHECKED_IN">Checked In</option>
-                    <option value="CHECKED_OUT">Checked Out</option>
-                    <option value="CANCELLED">Cancelled</option>
+                    <option value="">
+                      {t("All Statuses", "همه وضعیت‌ها")}
+                    </option>
+
+                    {(
+                      [
+                        "PENDING",
+                        "CONFIRMED",
+                        "CHECKED_IN",
+                        "CHECKED_OUT",
+                        "CANCELLED",
+                      ] as const
+                    ).map((status) => (
+                      <option key={status} value={status}>
+                        {getStatusLabel(status, isFa)}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
+                {/* Date Filter */}
                 <div>
                   <label
-                    htmlFor="reservation-date-filter"
                     className="mb-1.5 block text-xs font-semibold text-slate-600"
+                    htmlFor="reservation-date-filter"
                   >
-                    Date
+                    {t("Date", "تاریخ")}
                   </label>
 
-                  <input
-                    id="reservation-date-filter"
-                    type="date"
+                  <LocalizedDatePicker
                     value={dateFilter}
-                    onChange={(event) => {
-                      setDateFilter(event.target.value);
-                      if (activeTab === "ACTIVE") {
-                        setActivePage(1);
-                      } else {
-                        setHistoryPage(1);
-                      }
+                    onChange={(value) => {
+                      setDateFilter(value);
+                      resetPage();
                     }}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    placeholder={t("Select date", "انتخاب تاریخ")}
+                    className={inputClass}
                   />
                 </div>
               </div>
@@ -822,14 +821,13 @@ export default function ReservationsPage() {
                     onClick={clearFilters}
                     className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
                   >
-                    Clear Filters
+                    {t("Clear Filters", "پاک کردن فیلترها")}
                   </button>
                 </div>
               )}
             </div>
           )}
         </section>
-
         {/* Reservations Results */}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           {/* Table Header */}
@@ -837,19 +835,27 @@ export default function ReservationsPage() {
             <div>
               <h2 className="text-base font-semibold text-slate-900">
                 {activeTab === "ACTIVE"
-                  ? "Active Reservations"
-                  : "Reservation History"}
+                  ? t("Active Reservations", "رزروهای جاری")
+                  : t("Reservation History", "تاریخچه رزروها")}
               </h2>
+
               <p className="mt-1 text-xs text-slate-500">
                 {loading
-                  ? "Loading reservations..."
-                  : `Showing ${paginatedReservations.length.toLocaleString(
-                      "en-US",
-                    )} of ${
-                      activeTab === "ACTIVE"
-                        ? activeReservations.length
-                        : historyReservations.length
-                    } reservations`}
+                  ? t("Loading reservations...", "در حال بارگذاری رزروها...")
+                  : t(
+                      `Showing ${number(paginatedReservations.length)} of ${number(
+                        activeTab === "ACTIVE"
+                          ? activeReservations.length
+                          : historyReservations.length,
+                      )} reservations`,
+                      `نمایش ${number(
+                        paginatedReservations.length,
+                      )} از ${number(
+                        activeTab === "ACTIVE"
+                          ? activeReservations.length
+                          : historyReservations.length,
+                      )} رزرو`,
+                    )}
               </p>
             </div>
 
@@ -859,23 +865,25 @@ export default function ReservationsPage() {
                 onClick={clearFilters}
                 className="self-start text-xs font-semibold text-slate-600 underline underline-offset-4 transition hover:text-slate-900 sm:self-auto"
               >
-                Clear active filters
+                {t("Clear active filters", "پاک کردن فیلترهای فعال")}
               </button>
             )}
           </div>
 
+          {/* Loading */}
           {loading ? (
             <div className="flex flex-col items-center justify-center px-6 py-16">
               <div
                 className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-800"
-                aria-label="Loading"
+                aria-label={t("Loading", "در حال بارگذاری")}
               />
 
               <p className="mt-4 text-sm text-slate-500">
-                Loading reservations...
+                {t("Loading reservations...", "در حال بارگذاری رزروها...")}
               </p>
             </div>
           ) : displayedReservations.length === 0 ? (
+            /* Empty State */
             <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-2xl">
                 {hasFilters ? "🔍" : activeTab === "ACTIVE" ? "📅" : "📋"}
@@ -883,18 +891,33 @@ export default function ReservationsPage() {
 
               <h3 className="text-base font-semibold text-slate-800">
                 {hasFilters
-                  ? "No matching reservations"
+                  ? t(
+                      "No matching reservations",
+                      "رزروی با این مشخصات پیدا نشد",
+                    )
                   : activeTab === "ACTIVE"
-                    ? "No active reservations"
-                    : "No reservation history"}
+                    ? t("No active reservations", "رزرو جاری وجود ندارد")
+                    : t(
+                        "No reservation history",
+                        "تاریخچه‌ای از رزروها وجود ندارد",
+                      )}
               </h3>
 
               <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
                 {hasFilters
-                  ? "Try adjusting your search criteria or clearing the selected filters."
+                  ? t(
+                      "Try adjusting your search criteria or clearing the selected filters.",
+                      "معیارهای جستجو را تغییر دهید یا فیلترها را پاک کنید.",
+                    )
                   : activeTab === "ACTIVE"
-                    ? "New reservations will appear here when they are created."
-                    : "Completed and cancelled reservations will appear here."}
+                    ? t(
+                        "New reservations will appear here when they are created.",
+                        "رزروهای جدید پس از ثبت در این قسمت نمایش داده می‌شوند.",
+                      )
+                    : t(
+                        "Completed and cancelled reservations will appear here.",
+                        "رزروهای تکمیل‌شده و لغوشده در این قسمت نمایش داده می‌شوند.",
+                      )}
               </p>
 
               {hasFilters && (
@@ -903,7 +926,7 @@ export default function ReservationsPage() {
                   onClick={clearFilters}
                   className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
-                  Clear Filters
+                  {t("Clear Filters", "پاک کردن فیلترها")}
                 </button>
               )}
 
@@ -913,45 +936,33 @@ export default function ReservationsPage() {
                   onClick={openAddForm}
                   className="mt-4 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
                 >
-                  + Add Reservation
+                  + {t("Add Reservation", "افزودن رزرو")}
                 </button>
               )}
             </div>
           ) : (
+            /* Reservations Table */
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1050px] text-left">
+              <table className="w-full min-w-[1050px] text-start">
                 <thead className="border-b border-slate-200 bg-slate-50/80">
                   <tr>
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Guest
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Room
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Check-in
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Check-out
-                    </th>
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Guests
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Total
-                    </th>
-
-                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Status
-                    </th>
+                    {[
+                      t("Guest", "مهمان"),
+                      t("Room", "اتاق"),
+                      t("Check-in", "ورود"),
+                      t("Check-out", "خروج"),
+                      t("Guests", "تعداد مهمان"),
+                      t("Total", "مبلغ کل"),
+                      t("Status", "وضعیت"),
+                    ].map((heading) => (
+                      <th key={heading} className={`${thClass} text-start`}>
+                        {heading}
+                      </th>
+                    ))}
 
                     {activeTab === "ACTIVE" && (
-                      <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Actions
+                      <th className={`${thClass} text-start`}>
+                        {t("Actions", "عملیات")}
                       </th>
                     )}
                   </tr>
@@ -983,11 +994,16 @@ export default function ReservationsPage() {
 
                             <div>
                               <p className="font-semibold text-slate-800">
-                                {reservation.guest_name || "Unknown Guest"}
+                                {reservation.guest_name ||
+                                  t("Unknown Guest", "مهمان نامشخص")}
                               </p>
 
-                              <p className="mt-1 text-xs text-slate-400">
-                                Reservation #{reservation.id}
+                              <p
+                                className="mt-1 text-xs text-slate-400"
+                                dir="ltr"
+                              >
+                                {t("Reservation", "رزرو")} #
+                                {number(reservation.id)}
                               </p>
                             </div>
                           </div>
@@ -997,32 +1013,36 @@ export default function ReservationsPage() {
                         <td className="px-5 py-4">
                           <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
                             {reservation.room_number
-                              ? `Room ${reservation.room_number}`
+                              ? `${t("Room", "اتاق")} ${reservation.room_number}`
                               : "-"}
                           </span>
                         </td>
 
                         {/* Check-in */}
                         <td className="px-5 py-4 text-sm text-slate-600">
-                          {formatDate(reservation.check_in)}
+                          {formatReservationDate(reservation.check_in)}
                         </td>
 
                         {/* Check-out */}
                         <td className="px-5 py-4 text-sm text-slate-600">
-                          {formatDate(reservation.check_out)}
+                          {formatReservationDate(reservation.check_out)}
                         </td>
 
                         {/* Guests */}
                         <td className="px-5 py-4 text-sm text-slate-600">
                           <span className="font-medium text-slate-800">
-                            {reservation.number_of_guests}
+                            {number(reservation.number_of_guests)}
                           </span>
-                          <span className="ml-1 text-xs text-slate-400">
-                            {reservation.number_of_guests === 1
-                              ? "guest"
-                              : "guests"}
+
+                          <span className="ms-1 text-xs text-slate-400">
+                            {isFa
+                              ? "نفر"
+                              : reservation.number_of_guests === 1
+                                ? "guest"
+                                : "guests"}
                           </span>
                         </td>
+
                         {/* Total */}
                         <td className="px-5 py-4">
                           <span className="font-semibold tabular-nums text-slate-900">
@@ -1037,8 +1057,8 @@ export default function ReservationsPage() {
                               reservation.status,
                             )}`}
                           >
-                            <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
-                            {getStatusLabel(reservation.status)}
+                            <span className="me-1.5 h-1.5 w-1.5 rounded-full bg-current" />
+                            {getStatusLabel(reservation.status, isFa)}
                           </span>
                         </td>
 
@@ -1046,17 +1066,22 @@ export default function ReservationsPage() {
                         {activeTab === "ACTIVE" && (
                           <td className="px-5 py-4">
                             <div className="flex flex-wrap items-center gap-2">
+                              {/* Edit */}
+                              {(reservation.status === "PENDING" ||
+                                reservation.status === "CONFIRMED") && (
+                                <button
+                                  type="button"
+                                  disabled={anyActionLoading}
+                                  onClick={() => openEditForm(reservation)}
+                                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {t("Edit", "ویرایش")}
+                                </button>
+                              )}
+
+                              {/* Pending Actions */}
                               {reservation.status === "PENDING" && (
                                 <>
-                                  <button
-                                    type="button"
-                                    disabled={anyActionLoading}
-                                    onClick={() => openEditForm(reservation)}
-                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                  >
-                                    Edit
-                                  </button>
-
                                   <button
                                     type="button"
                                     disabled={anyActionLoading}
@@ -1066,8 +1091,8 @@ export default function ReservationsPage() {
                                     className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     {isBusy("confirm")
-                                      ? "Confirming..."
-                                      : "Confirm"}
+                                      ? t("Confirming...", "در حال تأیید...")
+                                      : t("Confirm", "تأیید")}
                                   </button>
 
                                   <button
@@ -1078,22 +1103,14 @@ export default function ReservationsPage() {
                                     }
                                     className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
-                                    Cancel
+                                    {t("Cancel", "لغو")}
                                   </button>
                                 </>
                               )}
 
+                              {/* Confirmed Actions */}
                               {reservation.status === "CONFIRMED" && (
                                 <>
-                                  <button
-                                    type="button"
-                                    disabled={anyActionLoading}
-                                    onClick={() => openEditForm(reservation)}
-                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                  >
-                                    Edit
-                                  </button>
-
                                   <button
                                     type="button"
                                     disabled={anyActionLoading}
@@ -1103,8 +1120,11 @@ export default function ReservationsPage() {
                                     className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     {isBusy("check-in")
-                                      ? "Checking in..."
-                                      : "Check-in"}
+                                      ? t(
+                                          "Checking in...",
+                                          "در حال ثبت ورود...",
+                                        )
+                                      : t("Check-in", "ثبت ورود")}
                                   </button>
 
                                   <button
@@ -1115,11 +1135,12 @@ export default function ReservationsPage() {
                                     }
                                     className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
-                                    Cancel
+                                    {t("Cancel", "لغو")}
                                   </button>
                                 </>
                               )}
 
+                              {/* Checked-in Actions */}
                               {reservation.status === "CHECKED_IN" && (
                                 <button
                                   type="button"
@@ -1130,8 +1151,8 @@ export default function ReservationsPage() {
                                   className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                   {isBusy("check-out")
-                                    ? "Checking out..."
-                                    : "Check-out"}
+                                    ? t("Checking out...", "در حال ثبت خروج...")
+                                    : t("Check-out", "ثبت خروج")}
                                 </button>
                               )}
                             </div>
@@ -1145,19 +1166,28 @@ export default function ReservationsPage() {
             </div>
           )}
 
-          {/* Table Footer */}
+          {/* Table Footer / Pagination */}
           {!loading && displayedReservations.length > 0 && (
             <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/50 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500">
-                Showing{" "}
-                {((currentPage - 1) * PAGE_SIZE + 1).toLocaleString("en-US")}
-                {"–"}
-                {Math.min(
-                  currentPage * PAGE_SIZE,
-                  displayedReservations.length,
-                ).toLocaleString("en-US")}{" "}
-                of {displayedReservations.length.toLocaleString("en-US")}{" "}
-                reservations
+                {t(
+                  `Showing ${number(
+                    (currentPage - 1) * PAGE_SIZE + 1,
+                  )}–${number(
+                    Math.min(
+                      currentPage * PAGE_SIZE,
+                      displayedReservations.length,
+                    ),
+                  )} of ${number(displayedReservations.length)} reservations`,
+                  `نمایش ${number(
+                    (currentPage - 1) * PAGE_SIZE + 1,
+                  )} تا ${number(
+                    Math.min(
+                      currentPage * PAGE_SIZE,
+                      displayedReservations.length,
+                    ),
+                  )} از ${number(displayedReservations.length)} رزرو`,
+                )}
               </p>
 
               <div className="flex items-center gap-2">
@@ -1173,11 +1203,14 @@ export default function ReservationsPage() {
                   disabled={currentPage === 1}
                   className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  Previous
+                  {t("Previous", "قبلی")}
                 </button>
 
                 <span className="text-xs text-slate-600">
-                  Page {currentPage} of {totalPages}
+                  {t(
+                    `Page ${number(currentPage)} of ${number(totalPages)}`,
+                    `صفحه ${number(currentPage)} از ${number(totalPages)}`,
+                  )}
                 </span>
 
                 <button
@@ -1192,7 +1225,7 @@ export default function ReservationsPage() {
                   disabled={currentPage === totalPages}
                   className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  Next
+                  {t("Next", "بعدی")}
                 </button>
               </div>
             </div>
@@ -1225,13 +1258,14 @@ export default function ReservationsPage() {
                     id="cancel-reservation-title"
                     className="text-lg font-bold text-slate-900"
                   >
-                    Cancel Reservation?
+                    {t("Cancel Reservation?", "لغو رزرو؟")}
                   </h2>
 
                   <p className="mt-2 text-sm leading-6 text-slate-500">
-                    Are you sure you want to cancel this reservation? The
-                    reservation will remain in the system as cancelled and will
-                    be available in History.
+                    {t(
+                      "Are you sure you want to cancel this reservation? The reservation will remain in the system as cancelled and will be available in History.",
+                      "آیا مطمئن هستید که می‌خواهید این رزرو را لغو کنید؟ رزرو به‌صورت لغوشده در سیستم باقی می‌ماند و در بخش تاریخچه قابل مشاهده خواهد بود.",
+                    )}
                   </p>
                 </div>
               </div>
@@ -1243,7 +1277,7 @@ export default function ReservationsPage() {
                   onClick={closeCancelModal}
                   className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Keep Reservation
+                  {t("Keep Reservation", "نگه داشتن رزرو")}
                 </button>
 
                 <button
@@ -1256,7 +1290,9 @@ export default function ReservationsPage() {
                   }}
                   className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {cancelling ? "Cancelling..." : "Confirm Cancellation"}
+                  {cancelling
+                    ? t("Cancelling...", "در حال لغو...")
+                    : t("Confirm Cancellation", "تأیید لغو رزرو")}
                 </button>
               </div>
             </div>
