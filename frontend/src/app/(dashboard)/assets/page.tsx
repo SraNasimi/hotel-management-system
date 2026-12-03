@@ -231,6 +231,10 @@ const translations: Record<string, { fa: string; en: string }> = {
     fa: "اطلاعات تکمیلی درباره این تجهیز...",
     en: "Additional information about this asset...",
   },
+  "Fields marked with * are required.": {
+    fa: "فیلدهای ستاره‌دار الزامی هستند.",
+    en: "Fields marked with * are required.",
+  },
   Cancel: { fa: "انصراف", en: "Cancel" },
   "Saving...": { fa: "در حال ذخیره...", en: "Saving..." },
   "Save Changes": { fa: "ذخیره تغییرات", en: "Save Changes" },
@@ -744,6 +748,11 @@ export default function AssetsPage() {
     const normalizedPrice = toEnglishDigits(form.purchase_price)
       .replace(/[٬,]/g, "")
       .trim();
+
+    if (!normalizedPrice) {
+      setFormError(t("Purchase price must be a non-negative whole number."));
+      return;
+    }
 
     const price = Number(normalizedPrice);
 
@@ -1568,10 +1577,15 @@ export default function AssetsPage() {
                     </p>
                   )}
 
+                  <p className="mb-4 text-xs text-slate-500">
+                    {t("Fields marked with * are required.")}
+                  </p>
+
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <label htmlFor="asset-code" className={labelClass}>
-                        {t("Asset Code")} *
+                        {t("Asset Code")}{" "}
+                        <span className="text-red-500">*</span>
                       </label>
                       <input
                         id="asset-code"
@@ -1587,7 +1601,8 @@ export default function AssetsPage() {
 
                     <div>
                       <label htmlFor="asset-name" className={labelClass}>
-                        {t("Asset Name")} *
+                        {t("Asset Name")}{" "}
+                        <span className="text-red-500">*</span>
                       </label>
                       <input
                         id="asset-name"
@@ -1603,7 +1618,8 @@ export default function AssetsPage() {
 
                     <div>
                       <label htmlFor="asset-type" className={labelClass}>
-                        {t("Asset Type")} *
+                        {t("Asset Type")}{" "}
+                        <span className="text-red-500">*</span>
                       </label>
                       <select
                         id="asset-type"
@@ -1624,7 +1640,7 @@ export default function AssetsPage() {
 
                     <div>
                       <label htmlFor="asset-status" className={labelClass}>
-                        {t("Status")} *
+                        {t("Status")} <span className="text-red-500">*</span>
                       </label>
                       <select
                         id="asset-status"
@@ -1745,7 +1761,8 @@ export default function AssetsPage() {
 
                     <div>
                       <label htmlFor="purchase-price" className={labelClass}>
-                        {t("Purchase Price")}
+                        {t("Purchase Price")}{" "}
+                        <span className="text-red-500">*</span>
                       </label>
                       <input
                         id="purchase-price"

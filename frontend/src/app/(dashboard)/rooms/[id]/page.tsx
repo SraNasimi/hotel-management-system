@@ -132,6 +132,8 @@ const translations = {
     staffReply: "پاسخ کارکنان",
     editReply: "ویرایش پاسخ",
     reply: "پاسخ دادن",
+    replyTextLabel: "متن پاسخ",
+    requiredFieldsNote: "فیلدهای ستاره‌دار الزامی هستند.",
     writeReply: "پاسخ خود را برای این نظر بنویسید...",
     cancel: "انصراف",
     saving: "در حال ذخیره...",
@@ -242,6 +244,8 @@ const translations = {
     staffReply: "Staff Reply",
     editReply: "Edit Reply",
     reply: "Reply",
+    replyTextLabel: "Reply Text",
+    requiredFieldsNote: "Fields marked with * are required.",
     writeReply: "Write your reply to this review...",
     cancel: "Cancel",
     saving: "Saving...",
@@ -1465,6 +1469,15 @@ export default function RoomDetailsPage() {
                         </button>
                       ) : (
                         <div className="space-y-3">
+                          <p className="text-xs text-gray-500">
+                            {t("requiredFieldsNote")}
+                          </p>
+
+                          <label className="block text-sm font-medium text-gray-700">
+                            {t("replyTextLabel")}{" "}
+                            <span className="text-red-500">*</span>
+                          </label>
+
                           <textarea
                             value={replyText}
                             onChange={(event) =>
@@ -1554,6 +1567,8 @@ export default function RoomDetailsPage() {
                 void handleStartMaintenance();
               }}
             >
+              <p className="text-xs text-gray-500">{t("requiredFieldsNote")}</p>
+
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
                   {t("maintenanceType")}
@@ -1580,7 +1595,7 @@ export default function RoomDetailsPage() {
               {maintenanceForm.maintenance_type === "PLANNED" ? (
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-700">
-                    {t("startDate")}
+                    {t("startDate")} <span className="text-red-500">*</span>
                   </label>
                   <LocalizedDatePicker
                     value={maintenanceForm.start_date}
@@ -1612,7 +1627,7 @@ export default function RoomDetailsPage() {
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                  {t("expectedEndDate")}
+                  {t("expectedEndDate")} <span className="text-red-500">*</span>
                 </label>
                 <LocalizedDatePicker
                   value={maintenanceForm.expected_end_date}
@@ -1632,7 +1647,7 @@ export default function RoomDetailsPage() {
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                  {t("ticketTitle")}
+                  {t("ticketTitle")} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -1674,7 +1689,7 @@ export default function RoomDetailsPage() {
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                  {t("description")}
+                  {t("description")} <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   required
@@ -1834,9 +1849,12 @@ export default function RoomDetailsPage() {
                 void handleExtendMaintenance();
               }}
             >
+              <p className="text-xs text-gray-500">{t("requiredFieldsNote")}</p>
+
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
-                  {t("newExpectedEndDate")}
+                  {t("newExpectedEndDate")}{" "}
+                  <span className="text-red-500">*</span>
                 </label>
 
                 <LocalizedDatePicker
