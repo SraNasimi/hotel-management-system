@@ -1,315 +1,395 @@
-# 9. Proposed Bachelor’s Project Report Structure
-
-This document presents the proposed structure of the final bachelor’s project report for the **Hotel Management System**. The final structure must be aligned with the university’s official template and the supervisor’s requirements.
-
-## 9.1 Front Matter
-
-- Persian title page
-- English title page
-- Declaration and approval pages, if required
-- Dedication and acknowledgements, if applicable
-- Persian abstract and keywords
-- English abstract and keywords
-- Table of contents
-- List of figures and tables
-- List of abbreviations and technical terms, if needed
-
-## 9.2 Chapter 1: Introduction
-
-1. Introduction
-2. Problem statement
-3. Significance and motivation
-4. Main and secondary objectives
-5. Project scope and limitations
-6. Project methodology
-7. Organization of the report
-
-This chapter should explain the problem addressed by the system, the project objectives, and the scope of the implemented version.
-
-## 9.3 Chapter 2: Theoretical Background and Technologies
-
-1. Introduction to hotel management systems
-2. Review of comparable solutions and credible sources
-3. Django and Django REST Framework
-4. Next.js, React, and TypeScript
-5. PostgreSQL and object-relational mapping (ORM)
-6. REST API architecture and JSON Web Token (JWT)-based authentication
-7. Chapter summary
-
-This chapter must be supported by credible and retrievable academic and technical sources. Technologies that are not used in the project must not be presented as implemented components.
-
-## 9.4 Chapter 3: Requirements Analysis
-
-1. Identification of stakeholders and user roles
-2. Functional requirements
-3. Non-functional requirements
-4. Business rules
-5. Use cases
-6. Textual descriptions of key use cases
-7. Chapter summary
-
-The main system roles are:
-
-- Manager
-- Reception
-- Housekeeping
-- Maintenance
-- Inventory
-
-Each role must be described according to its actual implemented permissions and access restrictions.
-
-The Use Case diagram will be added after the system diagrams are completed.
-
-## 9.5 Chapter 4: System Design
+# ۹. ساختار پیشنهادی گزارش نهایی پروژه کارشناسی
+
+این سند ساختار پیشنهادی گزارش نهایی پروژه کارشناسی **سامانه مدیریت هتل (Hotel Management System)** را مشخص می‌کند. ساختار نهایی باید با قالب رسمی دانشگاه و الزامات استاد راهنما مطابقت داده شود.
+
+## ۹.۱. صفحات ابتدایی گزارش
+
+- صفحه عنوان فارسی
+- صفحه عنوان انگلیسی
+- صفحات تعهدنامه و تأییدیه، در صورت نیاز دانشگاه
+- صفحه تقدیم و تشکر، در صورت تمایل
+- چکیده فارسی و کلمات کلیدی
+- چکیده انگلیسی و کلمات کلیدی
+- فهرست مطالب
+- فهرست شکل‌ها و جدول‌ها
+- فهرست اختصارات و اصطلاحات تخصصی، در صورت نیاز
+
+## ۹.۲. فصل اول: مقدمه
+
+۱. مقدمه
+۲. بیان مسئله
+۳. اهمیت و ضرورت انجام پروژه
+۴. اهداف اصلی و فرعی
+۵. محدوده و محدودیت‌های پروژه
+۶. روش انجام پروژه
+۷. ساختار گزارش
+
+در این فصل باید مسئله‌ای که سامانه برای حل آن طراحی شده است، اهداف پروژه و محدوده نسخه پیاده‌سازی‌شده توضیح داده شوند. همچنین لازم است تفاوت میان اهداف اولیه و قابلیت‌هایی که در نسخه نهایی واقعاً پیاده‌سازی و بررسی شده‌اند، مشخص باشد.
+
+## ۹.۳. فصل دوم: مبانی نظری و فناوری‌های مورد استفاده
+
+۱. معرفی سامانه‌های مدیریت هتل
+۲. بررسی راهکارهای مشابه و منابع معتبر
+۳. معرفی Django و Django REST Framework
+۴. معرفی Next.js، React و TypeScript
+۵. معرفی PostgreSQL و نگاشت شیء‌ـ‌رابطه‌ای (ORM)
+۶. معماری REST API و احراز هویت مبتنی بر JSON Web Token (JWT)
+۷. جمع‌بندی فصل
+
+مطالب این فصل باید بر اساس منابع علمی و فنی معتبر و قابل دسترس تدوین شوند. فناوری‌هایی که در پروژه استفاده نشده‌اند، نباید به‌عنوان اجزای پیاده‌سازی‌شده سامانه معرفی شوند.
+
+## ۹.۴. فصل سوم: تحلیل نیازمندی‌ها
+
+۱. شناسایی ذی‌نفعان و نقش‌های کاربری
+۲. نیازمندی‌های عملکردی
+۳. نیازمندی‌های غیرعملکردی
+۴. قوانین کسب‌وکار
+۵. موارد کاربرد (Use Cases)
+۶. شرح متنی موارد کاربرد مهم
+۷. جمع‌بندی فصل
+
+نقش‌های اصلی سامانه عبارت‌اند از:
+
+- مدیر (Manager)
+- پذیرش (Reception)
+- خانه‌داری (Housekeeping)
+- تعمیر و نگهداری (Maintenance)
+- انبار (Inventory)
+
+برای هر نقش باید مسئولیت‌ها، دسترسی‌ها و محدودیت‌های آن مطابق با مجوزهای واقعی پیاده‌سازی‌شده در سامانه توضیح داده شود.
+
+نمودار مورد کاربرد پس از تکمیل نمودارهای اصلی سامانه تهیه و به این فصل اضافه خواهد شد.
+
+## ۹.۵. فصل چهارم: طراحی سامانه
+
+۱. معماری کلی سامانه
+۲. طراحی ماژول‌ها و ارتباط میان آن‌ها
+۳. طراحی پایگاه داده و نمودار موجودیت‌ـ‌رابطه (ERD)
+۴. طراحی API
+۵. نمودارهای توالی (Sequence) و فعالیت (Activity)
+۶. طراحی رابط کاربری و ساختار دسترسی مبتنی بر نقش
+۷. ملاحظات امنیتی و کنترل دسترسی
+۸. جمع‌بندی فصل
+
+نمودار معماری، ERD و سایر نمودارهای UML باید بر اساس کد منبع واقعی، ساختار پایگاه داده و گردش‌کارهای پیاده‌سازی‌شده تهیه شوند؛ نه صرفاً بر اساس طرح اولیه یا قابلیت‌های پیشنهادی.
+
+## ۹.۶. فصل پنجم: پیاده‌سازی
+
+۱. ساختار کلی پروژه
+۲. پیاده‌سازی بک‌اند با Django و Django REST Framework
+۳. پیاده‌سازی فرانت‌اند با Next.js، React و TypeScript
+۴. احراز هویت و مجوزدهی
+۵. پیاده‌سازی ماژول‌های اصلی سامانه
+۶. نمایش گردش‌کارهای منتخب با تصاویر واقعی از برنامه در حال اجرا
+۷. جمع‌بندی فصل
 
-1. Overall system architecture
-2. Module design and relationships between modules
-3. Database design and entity–relationship diagram (ERD)
-4. API design
-5. Sequence and activity diagrams
-6. User interface design and role-based access structure
-7. Security considerations and access control
-8. Chapter summary
+ماژول‌های اصلی قابل بررسی در این فصل عبارت‌اند از:
+
+- احراز هویت و مدیریت کاربران
+- مدیریت اتاق‌ها و مهمانان
+- مدیریت رزروها
+- خانه‌داری
+- تعمیر و نگهداری
+- مدیریت دارایی‌ها
+- انبار و موجودی مواد غذایی
+- خرید و درخواست‌های خرید
+- مدیریت هزینه‌ها
+- مدیریت کارکنان
+- مدیریت وظایف
+- نظرات و بازخوردها
+- اعلان‌ها
+- خط زمانی فعالیت‌های هتل
+- درخواست‌های مهمان از طریق QR Code اختصاصی اتاق
 
-The architecture diagram, ERD, and other UML diagrams must be prepared based on the actual source code, database structure, and implemented workflows.
-
-## 9.6 Chapter 5: Implementation
+تمام توضیحات باید با کد منبع و رفتار تأییدشده برنامه مطابقت داشته باشند. تصاویر مورد استفاده باید از نسخه در حال اجرای سامانه تهیه شوند و اطلاعات محرمانه یا داده‌های شخصی واقعی در آن‌ها نمایش داده نشود.
 
-1. Overall project structure
-2. Backend implementation using Django and Django REST Framework
-3. Frontend implementation using Next.js, React, and TypeScript
-4. Authentication and authorization
-5. Implementation of the main system modules
-6. Selected workflows illustrated with screenshots from the running application
-7. Chapter summary
+## ۹.۷. فصل ششم: آزمون و ارزیابی
 
-The main modules to be discussed include:
+۱. محیط و روش انجام آزمون‌ها
+۲. آزمون عملکردی ماژول‌ها
+۳. آزمون مجوزها و دسترسی‌های مبتنی بر نقش
+۴. آزمون قوانین رزرو و تغییر وضعیت اتاق‌ها
+۵. آزمون احراز هویت و مدیریت خطاها
+۶. ارائه نتایج آزمون‌ها
+۷. خطاهای مشاهده‌شده و اصلاحات انجام‌شده
+۸. محدودیت‌های آزمون و بخش‌های بررسی‌نشده
+۹. جمع‌بندی فصل
 
-- Authentication and user management
-- Room and guest management
-- Reservation management
-- Housekeeping
-- Maintenance
-- Asset management
-- Inventory and food inventory
-- Purchasing
-- Expense management
-- Employee management
-- Task management
-- Reviews and feedback
-- Notifications
-- Hotel activity timeline
-- Guest requests through room-specific QR Codes
+### ۹.۷.۱. آخرین شواهد آزمون و اعتبارسنجی
 
-All descriptions must reflect the actual source code and verified application behavior. Screenshots must be captured from the running application, with confidential information excluded.
+بر اساس آخرین اعتبارسنجی فنی انجام‌شده در محیط توسعه در تاریخ **۲۰۲۶-۱۲-۰۴**، نتایج تأییدشده عبارت‌اند از:
 
-## 9.7 Chapter 6: Testing and Evaluation
+- **آزمون‌های خودکار بک‌اند:** آخرین اجرای کامل مجموعه تست‌های بک‌اند با موفقیت انجام شد. هر ۱۰۳۳ تست با نتیجه `OK` به پایان رسیدند. زمان ثبت‌شده اجرا ۱۱۸۶٫۰۳۲ ثانیه بود.
+- **بررسی سیستمی Django:** دستور `python manage.py check` بدون گزارش مشکل اجرا شد.
+- **بررسی تغییرات Migration:** دستور `python manage.py makemigrations --check --dry-run` نتیجه `No changes detected` را برگرداند.
+- **بررسی Migrationهای اعمال‌نشده:** دستور `python manage.py migrate --check` بدون خطا و بدون گزارش Migration اعمال‌نشده اجرا شد.
+- **ساخت نسخه تولیدی فرانت‌اند:** دستور `npm run build` با موفقیت اجرا شد. کامپایل و بررسی TypeScript موفق بود و ۲۳ مسیر برنامه تولید شدند.
+- **آزمون دستی احراز هویت:** پنج سناریوی مستندشده مربوط به ورود، تمدید توکن، خروج و محافظت از مسیرهای داشبورد با موفقیت بررسی شدند.
+- **بازبینی امنیت و مجوزهای بک‌اند:** پیاده‌سازی مجوزها و بخش‌های مرتبط با امنیت در ۱۷ ماژول بک‌اند بررسی شد.
+- **اعتبارسنجی فیلدهای کارکنان و مهمانان:** Migrationهای مربوط به اعتبارسنجی شماره تلفن و کد ملی ایجاد و اعمال شدند.
+- **بررسی تنظیمات استقرار:** دستور `python manage.py check --deploy` پنج هشدار مرتبط با تنظیمات محیط تولید گزارش کرد. این هشدارها باید پیش از استقرار واقعی و متناسب با زیرساخت مقصد بررسی شوند.
 
-1. Test environment and methodology
-2. Functional testing of modules
-3. Role-based permission testing
-4. Testing reservation rules and room-status transitions
-5. Testing authentication and error handling
-6. Presentation of test results
-7. Observed defects and completed fixes
-8. Testing limitations and unverified areas
-9. Chapter summary
+### ۹.۷.۲. نتایج آزمون خودکار بک‌اند
 
-### Available Testing Evidence
+دستور اجراشده:
 
-Based on the latest project validation performed in the development environment on 2026-11-29, the confirmed evidence includes:
+```bash
+python manage.py test
+```
 
-- **Backend automated tests:** The latest complete backend test run passed all 983 tests. The recorded execution time was 1710.811 seconds, and the final result was `OK`.
-- **Django system check:** `python manage.py check` completed without reporting any issues.
-- **Migration change check:** `python manage.py makemigrations --check --dry-run` returned `No changes detected`.
-- **Unapplied migration check:** `python manage.py migrate --check` completed without errors.
-- **Frontend production build:** `npm run build` completed successfully. Compilation and TypeScript checks passed, and all 23 application routes were generated.
-- **Authentication and session-management manual tests:** Five previously documented scenarios passed.
-- **Backend security review:** A review of permissions and security-related implementation across 17 backend modules was completed.
-- **Deployment configuration review:** `python manage.py check --deploy` reported five warnings related to production environment settings. These must be reviewed and configured appropriately before actual deployment.
+آخرین نتیجه ثبت‌شده:
 
-### Backend Automated Test Results
+| شاخص                       | نتیجه              |
+| -------------------------- | ------------------ |
+| تعداد تست‌ها               | ۱۰۳۳               |
+| زمان اجرا                  | ۱۱۸۶٫۰۳۲ ثانیه     |
+| نتیجه نهایی                | `OK`               |
+| پاک‌سازی پایگاه داده آزمون | با موفقیت انجام شد |
 
-Executed command:
+برای حفظ سابقه اعتبارسنجی پروژه، نتایج دو اجرای کامل اخیر نیز به شرح زیر ثبت می‌شوند:
 
-`python manage.py test`
+| تاریخ اجرا | تعداد تست‌ها |      زمان اجرا | نتیجه |
+| ---------- | -----------: | -------------: | ----- |
+| ۲۰۲۶-۱۱-۲۹ |          ۹۸۳ | ۱۷۱۰٫۸۱۱ ثانیه | `OK`  |
+| ۲۰۲۶-۱۲-۰۴ |         ۱۰۳۳ | ۱۱۸۶٫۰۳۲ ثانیه | `OK`  |
 
-Results:
+این اعداد فقط مربوط به مجموعه تست‌های خودکار بک‌اند هستند و نباید به‌عنوان تعداد کل آزمون‌های پروژه یا تعداد تست‌های فرانت‌اند گزارش شوند.
 
-| Metric | Result |
-|---|---|
-| Number of tests | 983 |
-| Execution time | 1710.811 seconds |
-| Final result | `OK` |
-| Test database cleanup | Completed successfully |
+### ۹.۷.۳. بررسی ساخت فرانت‌اند
 
-These figures refer specifically to the backend automated test suite. They must not be presented as the total number of tests across the entire project or as the number of frontend tests.
+دستور اجراشده:
 
-### Frontend Build Verification
+```bash
+npm run build
+```
 
-Executed command:
+نتایج:
 
-`npm run build`
+- کامپایل پروژه با موفقیت انجام شد.
+- بررسی TypeScript بدون خطا به پایان رسید.
+- پردازش اطلاعات صفحات برنامه با موفقیت انجام شد.
+- هر ۲۳ مسیر برنامه تولید شدند.
+- مسیرهای پویا، از جمله `/guest/room/[roomId]` و `/rooms/[id]`، در خروجی ساخت حضور داشتند.
 
-Results:
+موفقیت در ساخت نسخه تولیدی نشان می‌دهد که فرانت‌اند قابلیت کامپایل و تولید خروجی را دارد؛ اما به‌تنهایی صحت عملکرد تمام صفحات، تعاملات و گردش‌کارهای کاربران را اثبات نمی‌کند.
 
-- Project compilation completed successfully.
-- TypeScript checks passed.
-- Application page data was processed successfully.
-- All 23 application routes were generated.
-- Dynamic routes, including `/guest/room/[roomId]` and `/rooms/[id]`, were included in the build.
+در شواهد موجود، اجرای یک مجموعه مستقل از تست‌های خودکار فرانت‌اند تأیید نشده است. بنابراین نباید برای فرانت‌اند تعداد تست خودکار یا نتیجه‌ای گزارش شود که اجرای آن مستند نشده باشد.
 
-A successful production build confirms that the frontend can be compiled. It does not, by itself, verify the correct behavior of every page or user workflow. An independent frontend automated test suite has not been confirmed in the available evidence.
+### ۹.۷.۴. سناریوهای آزمون دستی احراز هویت
 
-### Manual Authentication Test Scenarios
+پنج سناریوی زیر به‌صورت دستی بررسی شده‌اند:
 
-The documented manual authentication tests include:
+| شناسه   | سناریو                                           | نتیجه                                                 |
+| ------- | ------------------------------------------------ | ----------------------------------------------------- |
+| AUTH-01 | ورود با رمز عبور اشتباه                          | ورود رد شد و پیام خطای مناسب نمایش داده شد.           |
+| AUTH-02 | حذف Access Token و نگه‌داشتن Refresh Token معتبر | Access Token جدید با موفقیت دریافت شد.                |
+| AUTH-03 | خروج از حساب و استفاده از دکمه Back مرورگر       | کاربر در صفحه ورود باقی ماند.                         |
+| AUTH-04 | بررسی حذف توکن‌ها پس از خروج                     | هر دو توکن `access_token` و `refresh_token` حذف شدند. |
+| AUTH-05 | تلاش برای ورود مستقیم به مسیر داشبورد پس از خروج | کاربر به صفحه ورود هدایت شد.                          |
 
-| ID | Scenario | Result |
-|---|---|---|
-| AUTH-01 | Login with an incorrect password | Login was rejected and an appropriate error message was displayed. |
-| AUTH-02 | Remove the access token while retaining a valid refresh token | A new access token was successfully obtained. |
-| AUTH-03 | Log out and use the browser Back button | The user remained on the login page. |
-| AUTH-04 | Verify token removal after logout | Both `access_token` and `refresh_token` were removed. |
-| AUTH-05 | Directly access the dashboard after logout | The user was redirected to the login page. |
+این نتایج فقط صحت سناریوهای مشخص‌شده را تأیید می‌کنند و به معنای آزمون کامل تمام حالت‌های احراز هویت، مدیریت نشست یا دسترسی‌های سامانه نیستند.
 
-These results confirm only the specified scenarios and do not constitute a complete test of every authentication workflow.
+### ۹.۷.۵. شواهد آزمون دستی گردش‌کار QR مهمان
 
-### Available Manual Testing Evidence for Guest QR
+بخشی از گردش‌کار QR اختصاصی اتاق به‌صورت دستی آزمایش شده است:
 
-Parts of the guest QR workflow have been tested manually:
+- فهرست اتاق‌ها شامل اتاق‌های ۱۰۱ تا ۱۰۴ بود.
+- QR Code اتاق ۱۰۴ باز شد و صفحه مربوط به اتاق نمایش داده شد.
+- در توضیحات درخواست، عبارت `Room 4` نمایش داده شد؛ درحالی‌که شماره اتاق در بک‌اند ۱۰۴ بود. این مغایرت باید بررسی و در صورت تأیید خطا اصلاح شود.
+- یک درخواست مهمان با موفقیت وضعیت‌های `PENDING`، `IN_PROGRESS` و `COMPLETED` را طی کرد.
+- ثبت نظر انجام شد و تلاش برای ثبت نظر تکراری با پیام مرتبط با محدودیت ثبت مجدد مواجه شد.
 
-- The room list contained rooms 101 through 104.
-- The QR Code for Room 104 was opened, and the corresponding room page was displayed.
-- The request description displayed `Room 4`, although the backend room number was 104. This discrepancy requires investigation and, if necessary, correction.
-- A guest request was successfully moved through `PENDING`, `IN_PROGRESS`, and `COMPLETED`.
-- A review was submitted, and an attempt to submit a duplicate review produced a message related to the duplicate-submission restriction.
+بنابراین، برای این گردش‌کار شواهد اولیه‌ای از اجرای عملی وجود دارد؛ بااین‌حال، آزمون کامل سرتاسری (End-to-End) و ثبت مستندات نهایی هنوز انجام نشده است.
 
-Therefore, initial practical testing evidence exists for this workflow. However, comprehensive end-to-end testing and documentation are still required, including valid and invalid QR scenarios, request submission, request tracking, and review submission.
+موارد موردنیاز برای تکمیل آزمون عبارت‌اند از:
 
-### Available Manual Testing Evidence for Purchasing
+- بررسی QR معتبر و نامعتبر
+- بررسی ارتباط QR با اتاق صحیح
+- بررسی درخواست مهمان و ثبت آن
+- بررسی دریافت و استفاده از کد رهگیری
+- بررسی پیگیری وضعیت درخواست
+- بررسی ثبت نظر و جلوگیری از ثبت تکراری
+- بررسی رفتار QR در شرایط غیرفعال بودن اتاق یا نامعتبر بودن توکن
 
-Parts of the Purchasing workflow have also been tested manually:
+### ۹.۷.۶. شواهد آزمون دستی ماژول خرید
 
-- Purchasing visibility for the Inventory role was checked.
-- The Inventory role's ability to create and edit requests in permitted states was checked.
-- Manager operations for approving, rejecting, and completing requests were tested.
-- Tissue Box request #15 was moved from `PENDING` to `APPROVED` and then to `COMPLETED`.
-- Water Bottle request #17 was rejected, and another request, #18, was completed.
-- The Active and History categorization was also checked.
+بخشی از گردش‌کار ماژول خرید نیز به‌صورت دستی بررسی شده است:
 
-The categorization rules are:
+- دسترسی نقش Inventory به بخش خرید بررسی شد.
+- امکان ایجاد و ویرایش درخواست در وضعیت‌های مجاز بررسی شد.
+- عملیات مدیر برای تأیید، رد و تکمیل درخواست‌ها آزمایش شد.
+- درخواست شماره ۱۵ برای کالای Tissue Box از وضعیت `PENDING` به `APPROVED` و سپس `COMPLETED` منتقل شد.
+- درخواست شماره ۱۷ برای کالای Water Bottle رد شد.
+- درخواست شماره ۱۸ برای Water Bottle تکمیل شد.
+- دسته‌بندی درخواست‌ها در بخش‌های Active و History بررسی شد.
 
-| Section | Request statuses |
-|---|---|
-| Active | `PENDING` and `APPROVED` |
-| History | `COMPLETED` and `REJECTED` |
+قواعد دسته‌بندی به شرح زیر است:
 
-This evidence confirms that parts of the Purchasing workflow have been tested in practice. Nevertheless, a comprehensive manual review and complete evidence recording for this module remain outstanding.
+| بخش     | وضعیت درخواست‌ها         |
+| ------- | ------------------------ |
+| Active  | `PENDING` و `APPROVED`   |
+| History | `COMPLETED` و `REJECTED` |
 
-### Deployment Configuration Warnings
+قرار گرفتن درخواست در بخش History به معنای حذف آن نیست؛ سوابق درخواست‌ها حفظ می‌شوند و بر اساس وضعیت آن‌ها دسته‌بندی انجام می‌شود.
 
-The `python manage.py check --deploy` command reported the following five warnings:
+این شواهد نشان می‌دهند که بخش‌هایی از گردش‌کار خرید در عمل آزمایش شده‌اند؛ بااین‌حال، بررسی دستی جامع این ماژول و تکمیل مستندات آزمون آن همچنان باقی مانده است.
 
-| Warning code | Description |
-|---|---|
-| `security.W004` | `SECURE_HSTS_SECONDS` is not configured |
-| `security.W008` | `SECURE_SSL_REDIRECT` is not enabled |
-| `security.W012` | `SESSION_COOKIE_SECURE` is not enabled |
-| `security.W016` | `CSRF_COOKIE_SECURE` is not enabled |
-| `security.W018` | `DEBUG=True` |
+### ۹.۷.۷. اعتبارسنجی فیلدهای کارکنان و مهمانان
 
-These warnings concern production security settings. Before actual deployment, HTTPS and the target server and proxy configuration must be established. HSTS, HTTPS redirection, secure cookies, and disabling DEBUG must then be configured appropriately for the final environment.
+در آخرین مرحله اعتبارسنجی، Migrationهای مربوط به قواعد اعتبارسنجی شماره تلفن و کد ملی کارکنان و مهمانان ایجاد و اعمال شدند.
 
-Local development settings should not be changed without first considering the deployment requirements. After configuring the target environment, the deployment check should be run again.
+قواعد اعتبارسنجی:
 
-### Remaining Comprehensive Manual Testing
+| فیلد       | قاعده                                |
+| ---------- | ------------------------------------ |
+| شماره تلفن | دقیقاً ۱۱ رقم                        |
+| کد ملی     | اختیاری؛ در صورت ورود، دقیقاً ۱۰ رقم |
 
-Despite the successful backend automated tests and the manual checks already performed, comprehensive manual reviews of the following modules remain outstanding:
+الگوهای اعتبارسنجی:
 
-1. Maintenance
-2. Assets
-3. Tasks
-4. Inventory
-5. Purchasing
-6. Expenses
-7. Employees
-8. Reviews
-9. Timeline
-10. Notifications
+```text
+Phone:     [0-9]{11}
+National ID: [0-9]{10}
+```
 
-Initial practical evidence exists for the guest QR workflow and Purchasing. However, their comprehensive testing and final evidence recording are still required.
+فایل‌های Migration ایجادشده:
 
-### Other Remaining Testing and Documentation Activities
+```text
+employees/migrations/0009_alter_employee_national_id_alter_employee_phone.py
 
-- Complete end-to-end testing of the guest QR workflow, including valid and invalid QR scenarios, request submission, tracking-code retrieval, and review submission.
-- Investigate the room-number display discrepancy observed for Room 104.
-- Complete comprehensive manual reviews of the ten listed modules.
-- Record evidence of role-based access behavior in the frontend and important workflows.
-- Review and complete security settings for the final deployment environment.
-- Prepare the final architecture, database, and UML diagrams and add actual application screenshots to the report.
+guests/migrations/0002_alter_guest_national_id_alter_guest_phone.py
+```
 
-**Testing limitations:** Passing the 983 backend automated tests and completing the documented reviews do not, by themselves, verify every manual workflow, every security requirement, or system behavior in the actual deployment environment. An independent frontend automated test suite has not been confirmed in the available evidence. Deployment-related security warnings must also be reviewed according to the target environment.
+Migrationها با موفقیت اعمال شدند. بررسی خروجی دستور `sqlmigrate` نشان داد که عملیات SQL شامل شروع تراکنش، دستور `no-op` و پایان تراکنش بوده است. بنابراین، این تغییرات صرفاً قواعد اعتبارسنجی را اصلاح کرده‌اند و تغییری در ساختار یا داده‌های پایگاه داده ایجاد نکرده‌اند.
 
-Testing results must be presented with their environment, methodology, and supporting evidence. Tests that have not been executed must not be reported as successful. Automated tests do not replace end-to-end manual testing.
+نتایج بررسی‌های تکمیلی:
 
-## 9.8 Chapter 7: Conclusion and Future Work
+- `makemigrations --check --dry-run` نتیجه `No changes detected` را برگرداند.
+- `migrate --check` بدون خطا اجرا شد و Migration اعمال‌نشده‌ای گزارش نکرد.
 
-1. Summary of project achievements
-2. Evaluation of objective completion based on evidence
-3. Limitations of the current system version
-4. Recommendations for future development
+### ۹.۷.۸. هشدارهای تنظیمات استقرار
 
-This chapter must distinguish implemented functionality from proposed future improvements.
+دستور زیر اجرا شد:
 
-Depending on the final project status, the following items may be discussed:
+```bash
+python manage.py check --deploy
+```
 
-- Completing end-to-end testing of the room-specific guest QR Code workflow and recording the supporting evidence.
-- Completing comprehensive manual reviews of Maintenance, Assets, Tasks, Inventory, Purchasing, Expenses, Employees, Reviews, Timeline, and Notifications.
-- Reviewing and implementing a process for reissuing activation codes to employees who have not yet activated their accounts.
-- Completing security configuration for the final deployment environment.
-- Extending reporting, data analysis, and user-experience capabilities, if required and within the project scope.
+پنج هشدار زیر گزارش شدند:
 
-Initial employee account activation through an activation code, as well as activation and deactivation of employees who already have linked accounts, are implemented. Reissuing activation codes for employees who have not yet activated their accounts is not currently supported.
+| کد هشدار        | توضیح                                       |
+| --------------- | ------------------------------------------- |
+| `security.W004` | مقدار `SECURE_HSTS_SECONDS` تنظیم نشده است. |
+| `security.W008` | گزینه `SECURE_SSL_REDIRECT` فعال نیست.      |
+| `security.W012` | گزینه `SESSION_COOKIE_SECURE` فعال نیست.    |
+| `security.W016` | گزینه `CSRF_COOKIE_SECURE` فعال نیست.       |
+| `security.W018` | مقدار `DEBUG=True` است.                     |
 
-Features implemented in the current version must not be described as unimplemented. Conversely, features whose development or testing is not complete must not be reported as verified functionality.
+این هشدارها به تنظیمات امنیتی محیط تولید مربوط هستند. پیش از استقرار واقعی باید موارد زیر مشخص شوند:
 
-## 9.9 References and Appendices
+- زیرساخت و دامنه نهایی استقرار
+- نحوه فعال‌سازی HTTPS و گواهی SSL/TLS
+- تنظیمات سرور و Reverse Proxy
+- فعال‌سازی HSTS و هدایت درخواست‌ها به HTTPS
+- تنظیم کوکی‌های امن نشست و CSRF
+- غیرفعال‌سازی `DEBUG` در محیط تولید
 
-### References
+تنظیمات محیط توسعه محلی نباید بدون درنظرگرفتن زیرساخت استقرار تغییر داده شوند؛ زیرا فعال‌سازی بعضی تنظیمات HTTPS در محیطی که هنوز زیرساخت لازم را ندارد ممکن است اجرای محلی برنامه را مختل کند.
 
-- Academic books and resources related to the project topic
-- Credible and retrievable research papers
-- Official documentation for the technologies used
-- References related to the analysis, design, and development of hotel management systems
-- A consistent citation style throughout the report
+پس از آماده‌سازی و اعمال تنظیمات محیط مقصد، دستور `check --deploy` باید مجدداً اجرا شود تا وضعیت هشدارها بررسی شود.
 
-### Appendices
+### ۹.۷.۹. ماژول‌های باقی‌مانده برای آزمون دستی جامع
 
-- Installation and configuration guide
-- API reference
-- Test cases and recorded test results
-- Screenshots of important application pages
-- Final architecture, UML, and database diagrams
-- Sample API requests and responses, if needed
-- Glossary of technical terms
-- Other relevant technical documentation
+با وجود موفقیت تست‌های خودکار بک‌اند و انجام بخشی از بررسی‌های دستی، آزمون جامع دستی ماژول‌های زیر همچنان باقی مانده است:
 
-## 9.10 Writing and Documentation Standards
+۱. Maintenance
+۲. Assets
+۳. Tasks
+۴. Inventory
+۵. Purchasing
+۶. Expenses
+۷. Employees
+۸. Reviews
+۹. Timeline
+۱۰. Notifications
 
-- Every figure and table must have a number, descriptive caption, and appropriate reference in the text.
-- Technical descriptions and claims must match the actual project implementation.
-- Avoid claims about functionality, security, or performance that have not been implemented or verified.
-- All references must be credible, retrievable, and cited consistently.
-- Introduce key technical terms alongside their Persian equivalents at first use in the Persian report.
-- Use consistent formatting for numbers, dates, measurement units, and monetary values.
-- Use consistent names for technologies, modules, and user roles across all chapters.
-- Do not include passwords, secret keys, confidential information, or real personal data in the report or screenshots.
-- Prepare the final report after the remaining manual tests, documentation review, and final diagrams are completed.
-- Keep test statistics and validation results consistent with the latest confirmed execution throughout the report.
+برای QR مهمان و Purchasing شواهد اولیه آزمون عملی وجود دارد؛ اما آزمون کامل، بررسی تمام حالت‌های مهم و ثبت نهایی شواهد این بخش‌ها نیز باید انجام شود.
 
-**Document status:** Proposed structure of the final bachelor’s project report. Detailed chapter content, diagrams, references, and appendices will be completed in later stages.
+### ۹.۷.۱۰. سایر فعالیت‌های باقی‌مانده در آزمون و مستندسازی
 
-**Document version:** 1.4
+- تکمیل آزمون سرتاسری گردش‌کار QR مهمان، شامل QR معتبر و نامعتبر، ثبت درخواست، دریافت کد رهگیری و ثبت نظر
+- بررسی مغایرت نمایش شماره اتاق ۱۰۴ به‌صورت `Room 4`
+- تکمیل بررسی دستی جامع ده ماژول فهرست‌شده
+- ثبت شواهد رفتار دسترسی مبتنی بر نقش در رابط کاربری و گردش‌کارهای مهم
+- بررسی و تکمیل تنظیمات امنیتی متناسب با محیط استقرار نهایی
+- تهیه نمودارهای نهایی معماری، پایگاه داده و UML
+- افزودن تصاویر واقعی از صفحات و گردش‌کارهای سامانه به گزارش
 
-**Last updated:** 2026-11-29
+**محدودیت‌های آزمون:** موفقیت ۱۰۳۳ تست خودکار بک‌اند و انجام بررسی‌های مستندشده، به‌تنهایی صحت تمام گردش‌کارهای دستی، تمام الزامات امنیتی یا رفتار سامانه در محیط استقرار واقعی را اثبات نمی‌کند. اجرای مجموعه مستقل تست‌های خودکار فرانت‌اند در شواهد موجود تأیید نشده است. همچنین، هشدارهای امنیتی مربوط به استقرار باید متناسب با محیط مقصد بررسی و برطرف شوند.
+
+نتایج آزمون باید همراه با محیط اجرا، روش انجام و شواهد پشتیبان گزارش شوند. آزمون‌هایی که اجرا نشده‌اند نباید به‌عنوان آزمون موفق معرفی شوند. تست‌های خودکار نیز جایگزین آزمون دستی سرتاسری نیستند.
+
+## ۹.۸. فصل هفتم: نتیجه‌گیری و پیشنهادها
+
+۱. جمع‌بندی دستاوردهای پروژه
+۲. ارزیابی میزان تحقق اهداف بر اساس شواهد
+۳. محدودیت‌های نسخه فعلی سامانه
+۴. پیشنهادهایی برای توسعه‌های آینده
+
+در این فصل باید میان قابلیت‌های پیاده‌سازی‌شده و پیشنهادهای مربوط به توسعه آینده تفاوت روشنی وجود داشته باشد.
+
+با توجه به وضعیت نهایی پروژه، موارد زیر می‌توانند به‌عنوان فعالیت‌های تکمیلی یا پیشنهادهای آینده مطرح شوند:
+
+- تکمیل آزمون سرتاسری گردش‌کار QR اختصاصی اتاق و ثبت شواهد آن
+- تکمیل بررسی دستی جامع ماژول‌های Maintenance، Assets، Tasks، Inventory، Purchasing، Expenses، Employees، Reviews، Timeline و Notifications
+- بررسی و پیاده‌سازی امکان صدور مجدد کد فعال‌سازی برای کارکنانی که هنوز حساب خود را فعال نکرده‌اند
+- تکمیل تنظیمات امنیتی محیط استقرار نهایی
+- توسعه قابلیت‌های گزارش‌گیری، تحلیل داده و بهبود تجربه کاربری، در صورت نیاز و متناسب با محدوده پروژه
+
+فعال‌سازی اولیه حساب کارکنان از طریق کد فعال‌سازی پیاده‌سازی شده است. همچنین امکان فعال‌سازی و غیرفعال‌سازی کارکنانی که حساب کاربری مرتبط دارند، وجود دارد. وضعیت حساب کاربری نیز با وضعیت پروفایل کارمند هماهنگ می‌شود.
+
+بااین‌حال، صدور مجدد کد فعال‌سازی برای کارکنانی که هنوز حساب خود را فعال نکرده‌اند، در نسخه فعلی پشتیبانی نمی‌شود و می‌تواند به‌عنوان قابلیت پیشنهادی برای توسعه آینده مطرح شود.
+
+قابلیت‌هایی که در نسخه فعلی پیاده‌سازی شده‌اند نباید به‌عنوان امکانات توسعه‌نیافته معرفی شوند. در مقابل، قابلیت‌هایی که توسعه یا آزمون آن‌ها کامل نشده است نیز نباید به‌عنوان عملکرد تأییدشده گزارش شوند.
+
+## ۹.۹. منابع و پیوست‌ها
+
+### منابع
+
+- کتاب‌ها و منابع علمی مرتبط با موضوع پروژه
+- مقالات پژوهشی معتبر و قابل دسترس
+- مستندات رسمی فناوری‌های استفاده‌شده
+- منابع مرتبط با تحلیل، طراحی و توسعه سامانه‌های مدیریت هتل
+- استفاده از یک شیوه ارجاع‌دهی یکپارچه در سراسر گزارش
+
+### پیوست‌ها
+
+- راهنمای نصب و پیکربندی پروژه
+- مستندات API
+- موارد آزمون و نتایج ثبت‌شده
+- تصاویر صفحات مهم سامانه
+- نمودارهای نهایی معماری، UML و پایگاه داده
+- نمونه درخواست‌ها و پاسخ‌های API، در صورت نیاز
+- واژه‌نامه اصطلاحات تخصصی
+- سایر مستندات فنی مرتبط
+
+## ۹.۱۰. استانداردهای نگارش و مستندسازی
+
+- هر شکل و جدول باید شماره، عنوان توصیفی و ارجاع مناسب در متن داشته باشد.
+- توضیحات فنی و ادعاهای مطرح‌شده باید با پیاده‌سازی واقعی پروژه مطابقت داشته باشند.
+- از ادعاهای تأییدنشده درباره عملکرد، امنیت یا کارایی سامانه خودداری شود.
+- منابع باید معتبر، قابل دسترس و با شیوه ارجاع‌دهی یکسان ثبت شوند.
+- در گزارش فارسی، اصطلاحات تخصصی مهم در اولین استفاده همراه با معادل فارسی معرفی شوند.
+- قالب نمایش اعداد، تاریخ‌ها، واحدهای اندازه‌گیری و مقادیر مالی در سراسر گزارش یکسان باشد.
+- نام فناوری‌ها، ماژول‌ها و نقش‌های کاربری در تمام فصل‌ها به‌صورت یکپارچه استفاده شود.
+- رمزهای عبور، کلیدهای محرمانه، اطلاعات حساس و داده‌های شخصی واقعی نباید در گزارش یا تصاویر درج شوند.
+- گزارش نهایی پس از تکمیل آزمون‌های دستی باقی‌مانده، بازبینی مستندات و تهیه نمودارهای نهایی آماده شود.
+- آمار تست‌ها و نتایج اعتبارسنجی باید در تمام بخش‌های گزارش با آخرین اجرای تأییدشده مطابقت داشته باشند.
+
+---
+
+**وضعیت سند:** ساختار پیشنهادی گزارش نهایی پروژه کارشناسی. محتوای تفصیلی فصل‌ها، نمودارها، منابع و پیوست‌ها در مراحل بعدی تکمیل خواهند شد.
+
+**نسخه سند:** ۱.۵
+
+**آخرین به‌روزرسانی:** ۲۰۲۶-۱۲-۰۴

@@ -4,44 +4,48 @@
 
 The Hotel Management System consists of two main components:
 
-1. **Frontend:** The web user interface, responsible for displaying pages, receiving user input, and sending requests to the backend.
+1. **Frontend:** The web user interface, responsible for displaying pages, receiving user input, and sending requests to the Backend.
 2. **Backend:** The server-side component, responsible for business logic, data validation, authentication, authorization, and database communication.
 
-Communication between these components takes place through APIs. The backend uses Django REST Framework to process requests and provide the data required by the frontend.
+Communication between these components takes place through APIs. The Backend uses Django REST Framework to process requests and provide the data required by the Frontend.
 
 The overall architecture follows this workflow:
 
-- Users interact with the frontend through a web browser.
-- The frontend sends requests to the backend API.
-- The backend receives and validates each request.
-- When necessary, the backend communicates with the database through the Django ORM.
-- The processing result is returned to the frontend through an API response.
+- Users interact with the Frontend through a web browser.
+- The Frontend sends requests to the Backend API.
+- The Backend receives and validates each request.
+- When necessary, the Backend communicates with the database through the Django ORM.
+- The processing result is returned to the Frontend through an API response.
+
+The system also provides a separate guest-facing workflow through room-specific QR Codes. This workflow uses public API endpoints, but requests and access conditions are validated on the server side.
+
+The user interface supports Persian and English, with the layout direction adjusted according to the selected language.
 
 ## 3.2 Technologies Used
 
-| Layer | Technology | Version or Description |
-|---|---|---|
-| Frontend framework | Next.js | 16.3.6 |
-| UI library | React | 19.2.8 |
-| Frontend language | TypeScript | Major version 5 |
-| Frontend routing | Next.js App Router | `src/app/` structure |
-| Backend framework | Django | 5.2.17 in the reviewed environment |
-| API framework | Django REST Framework | 3.18.1 in the reviewed environment |
-| Authentication | Simple JWT | 5.5.1 in the reviewed environment |
-| Database | PostgreSQL | Main configured database |
-| API communication | Fetch API | Through the `apiFetch` function |
-| JWT decoding in frontend | jwt-decode | Version 4 |
-| QR Code generation and display | qrcode.react | 4.2.0; used in the room-specific QR feature |
+| Layer                          | Technology            | Version or Description                      |
+| ------------------------------ | --------------------- | ------------------------------------------- |
+| Frontend framework             | Next.js               | 16.3.6                                      |
+| UI library                     | React                 | 19.2.8                                      |
+| Frontend language              | TypeScript            | Major version 5                             |
+| Frontend routing               | Next.js App Router    | `src/app/` structure                        |
+| Backend framework              | Django                | 5.2.17 in the reviewed environment          |
+| API framework                  | Django REST Framework | 3.18.1 in the reviewed environment          |
+| Authentication                 | Simple JWT            | 5.5.1 in the reviewed environment           |
+| Database                       | PostgreSQL            | Main configured database                    |
+| API communication              | Fetch API             | Through the `apiFetch` function             |
+| JWT decoding in Frontend       | jwt-decode            | Version 4                                   |
+| QR Code generation and display | qrcode.react          | 4.2.0; used in the room-specific QR feature |
 
-The backend versions listed above refer to the installed versions in the reviewed environment. They do not necessarily mean that every dependency version is pinned in the project's dependency files.
+The Backend versions listed above refer to the installed versions in the reviewed environment. Exact dependency versions available in other environments should be determined from the project's dependency files.
 
 ## 3.3 Backend Architecture
 
-The backend is developed using Django and Django REST Framework. Its structure is organized into separate Django applications.
+The Backend is developed using Django and Django REST Framework. Its structure is organized into separate Django applications.
 
 Each application is responsible for a specific area of hotel management.
 
-The main backend applications include:
+The main Backend applications include:
 
 - `users`: User management, authentication, and permissions
 - `rooms`: Room management
@@ -71,13 +75,15 @@ The main components of each Django application include:
 
 The main application routes are defined in `config/urls.py`. Most application API routes are included under the `/api/` prefix.
 
+The Backend also includes management commands for operational tasks. For example, the `check_food_expiry` command can be used to check food expiration dates. Automatic execution of this command requires a scheduling mechanism to be configured in the deployment environment.
+
 ## 3.4 Frontend Architecture
 
-The frontend is developed using Next.js and React, with TypeScript used for implementation.
+The Frontend is developed using Next.js and React, with TypeScript used for implementation.
 
 The project uses the Next.js App Router. Main application pages are located in `src/app/`, while dashboard-related pages are organized under the `(dashboard)` route group.
 
-Important frontend components include:
+Important Frontend components include:
 
 - `src/app/`: Application pages and routes
 - `src/components/`: Reusable UI components
@@ -85,11 +91,13 @@ Important frontend components include:
 - `src/lib/`: Utility functions and API communication
 - `src/components/Sidebar.tsx`: Sidebar navigation and access to system sections
 - `src/components/AuthGuard.tsx`: Initial authentication checks and token refresh handling for protected pages
-- `src/components/GlobalErrorProvider.tsx`: Global frontend error handling
+- `src/components/GlobalErrorProvider.tsx`: Global Frontend error handling
+
+The Frontend also includes components and modules for bilingual presentation, localized content, and language-dependent layout direction.
 
 ### 3.4.1 API Communication
 
-The main frontend API communication function is `apiFetch`, implemented in `src/lib/api.ts`.
+The main Frontend API communication function is `apiFetch`, implemented in `src/lib/api.ts`.
 
 Its responsibilities include:
 
@@ -102,16 +110,47 @@ Its responsibilities include:
 7. Coordinating concurrent refresh attempts through a shared refresh request.
 8. Retrying the original request after a successful token refresh.
 9. Clearing stored authentication tokens if the refresh process fails, preventing subsequent requests from using invalid authentication credentials.
-10. Processing API errors and converting them into messages that can be handled by the frontend.
-11. Handling responses with no content and a 204 status code.
+10. Processing API errors and converting them into messages that can be handled by the Frontend.
+11. Handling responses with no content, including HTTP 204 responses.
 
-The API base URL is read from the `NEXT_PUBLIC_API_URL` environment variable. If it is not configured, the frontend uses the current browser hostname with port 8000 and the `/api` prefix.
+The API base URL is read from the `NEXT_PUBLIC_API_URL` environment variable. If it is not configured, the Frontend uses the current browser hostname with port 8000 and the `/api` prefix.
+
+### 3.4.2 Bilingual Interface and Localization
+
+The Frontend supports Persian and English.
+
+The localization structure is responsible for displaying interface text and adjusting the layout according to the selected language. It uses language-related components and utilities, including `LanguageProvider`.
+
+The main considerations include:
+
+- Supporting Persian and English interface text.
+- Adjusting layout direction according to the selected language.
+- Using right-to-left (RTL) layout for Persian.
+- Using left-to-right (LTR) layout for English.
+- Supporting localized date and number presentation in the implemented sections.
+- Maintaining consistency of the selected language across relevant interface sections.
+
+Localization is managed in the Frontend and is not treated as a separate Backend authentication mechanism.
+
+### 3.4.3 Room Availability Calendar
+
+The Frontend includes a room availability calendar component for presenting room-related availability information.
+
+This calendar is part of the room management functionality and works alongside the Backend's room, reservation, and maintenance data.
+
+The related component is:
+
+- `RoomAvailabilityCalendar.tsx`
+
+The purpose of this feature is to help users review room availability across different time periods. The displayed information should be interpreted according to the system's reservation, room-status, and maintenance rules.
+
+The calendar does not replace server-side validation when creating or modifying reservations. The Backend remains responsible for validating these operations.
 
 ## 3.5 Authentication and Authorization
 
 The system uses JSON Web Token (JWT) authentication through Simple JWT.
 
-The system defines five main user roles:
+The system defines five main staff roles:
 
 - `MANAGER`
 - `RECEPTION`
@@ -124,12 +163,12 @@ The system defines five main user roles:
 The general login process follows these steps:
 
 1. The user enters a username and password.
-2. The frontend sends an authentication request to `/api/token/`.
-3. The backend validates the submitted credentials.
+2. The Frontend sends an authentication request to `/api/token/`.
+3. The Backend validates the submitted credentials.
 4. If authentication succeeds, JWT tokens are returned in the response.
-5. The frontend stores the access and refresh tokens in `localStorage`.
+5. The Frontend stores the access and refresh tokens in `localStorage`.
 6. Protected API requests are sent with the access token.
-7. If the access token expires, the frontend can use `/api/token/refresh/` to obtain a new access token.
+7. If the access token expires, the Frontend can use `/api/token/refresh/` to obtain a new access token.
 8. After a successful refresh, the original failed request is retried.
 
 The current JWT configuration includes the following settings:
@@ -142,7 +181,7 @@ The current JWT configuration includes the following settings:
 
 In addition, outstanding refresh tokens belonging to the user are invalidated when the password is changed. Previously issued access tokens are also subject to invalidation through the password-revocation check.
 
-During logout, the frontend removes the stored authentication tokens and sends a logout request to the backend to invalidate the refresh token.
+During logout, the Frontend removes the stored authentication tokens and sends a logout request to the Backend to invalidate the refresh token.
 
 ### 3.5.2 Backend Authentication Configuration
 
@@ -171,7 +210,7 @@ Important restrictions include:
 - Final closure of maintenance tickets with the `CLOSED` status is restricted to the Manager.
 - The Manager has broader administrative access to the system.
 
-Hiding menus or buttons in the frontend is not sufficient for access control. The backend must also validate the permissions required for each operation.
+Hiding menus or buttons in the Frontend is not sufficient for access control. The Backend must also validate the permissions required for each operation.
 
 ### 3.5.4 Guest Access and QR Code
 
@@ -180,7 +219,7 @@ Guests do not have independent accounts in the staff authentication system or a 
 The workflow includes the following features:
 
 - Each room has its own QR Code.
-- The QR Code is associated with its corresponding room and a signed token that can be validated by the backend.
+- The QR Code is associated with its corresponding room and a signed token that can be validated by the Backend.
 - Deactivating a room changes its internal security nonce and invalidates its previously issued QR Code token.
 - Previously issued QR Codes cannot be used to access guest features for inactive rooms.
 - Guests can scan the room's QR Code and access the guest interface without creating staff accounts.
@@ -202,49 +241,49 @@ Review submission through the guest interface has additional restrictions:
 - The rating must be between 1 and 5.
 - Only one review can be submitted for each reservation.
 
-The related public backend endpoints include:
+The related public Backend endpoints include:
 
 - `/api/public-guest-requests/`
 - `/api/public-guest-requests/track/<tracking_code>/`
 - `/api/public-reviews/submit/`
 
-These endpoints can be accessed without staff authentication, but public access does not mean unrestricted access. The backend validates the QR token, room status, and applicable stay conditions.
+These endpoints can be accessed without staff authentication, but public access does not mean unrestricted access. The Backend validates the QR token, room status, and applicable stay conditions.
 
 Although the guest interface and related APIs have been implemented, complete manual end-to-end testing—from scanning the QR Code through submitting and tracking a request and submitting a review—and recording the corresponding evidence remain outstanding. Partial manual evidence is available, but it does not replace comprehensive end-to-end testing.
 
 ## 3.6 Database Configuration
 
-The main database configured in the backend is PostgreSQL.
+The main database configured in the Backend is PostgreSQL.
 
 The reviewed development configuration contains the following settings:
 
-| Setting | Value |
-|---|---|
-| Database engine | PostgreSQL |
-| Database name | `hotel_management` |
-| Username | `postgres` |
-| Host | `localhost` |
-| Port | `5432` |
-| Password | Read from `DB_PASSWORD` |
+| Setting         | Value                   |
+| --------------- | ----------------------- |
+| Database engine | PostgreSQL              |
+| Database name   | `hotel_management`      |
+| Username        | `postgres`              |
+| Host            | `localhost`             |
+| Port            | `5432`                  |
+| Password        | Read from `DB_PASSWORD` |
 
-The backend communicates with the database through the Django ORM.
+The Backend communicates with the database through the Django ORM.
 
-A file named `db.sqlite3` was also found in the supplied project archive. However, the reviewed backend settings specify PostgreSQL. The presence of this file alone does not indicate that SQLite is used by the current application configuration. Its purpose and whether it is an old or test database should be determined before final distribution.
+A file named `db.sqlite3` was also found in the supplied project archive. However, the reviewed Backend settings specify PostgreSQL. The presence of this file alone does not indicate that SQLite is used by the current application configuration. Its purpose and whether it is an old or test database should be determined before final distribution.
 
 ## 3.7 Environment Variables
 
 The project configuration uses environment variables to manage application settings.
 
-| Variable | Purpose |
-|---|---|
-| `SECRET_KEY` | Django secret key; the application raises an error if it is missing. |
-| `DEBUG` | Controls Django debug mode; the default value in the application settings is `False`. |
-| `DB_PASSWORD` | PostgreSQL database password |
-| `ALLOWED_HOSTS` | Defines the hosts allowed by Django |
-| `CORS_ALLOWED_ORIGINS` | Defines the origins allowed to make cross-origin requests |
-| `NEXT_PUBLIC_API_URL` | Defines the frontend API base URL |
+| Variable               | Purpose                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `SECRET_KEY`           | Django secret key; the application raises an error if it is missing.                  |
+| `DEBUG`                | Controls Django debug mode; the default value in the application settings is `False`. |
+| `DB_PASSWORD`          | PostgreSQL database password                                                          |
+| `ALLOWED_HOSTS`        | Defines the hosts allowed by Django                                                   |
+| `CORS_ALLOWED_ORIGINS` | Defines the origins allowed to make cross-origin requests                             |
+| `NEXT_PUBLIC_API_URL`  | Defines the Frontend API base URL                                                     |
 
-A backend sample configuration file named `.env.example` is included in the project. It is intended to list the required variable names and example values. Its current development configuration includes `DEBUG=True`, so its values must be reviewed before use in a production environment.
+A Backend sample configuration file named `.env.example` is included in the project. It is intended for development setup and may contain values such as `DEBUG=True`. Therefore, its values must be reviewed before use in a production environment.
 
 Sensitive values must be stored outside the source code and must not be committed to a public repository.
 
@@ -266,15 +305,15 @@ The following items should be evaluated during the final security review:
 - Validation of the signed QR Code token and the association between guest requests and their corresponding rooms.
 - Access restrictions and protection against invalid use of the public guest workflow.
 
-The frontend `AuthGuard` manages access to protected pages. If an access token is unavailable but a refresh token exists, it can attempt to refresh the access token. If authentication cannot be restored, the user is redirected to the login page.
+The Frontend `AuthGuard` manages access to protected pages. If an access token is unavailable but a refresh token exists, it can attempt to refresh the access token. If authentication cannot be restored, the user is redirected to the login page.
 
-However, frontend checks alone do not prove that a token is valid or that a user is authorized to perform an operation. Final authentication and authorization checks are performed by the backend.
+However, Frontend checks alone do not prove that a token is valid or that a user is authorized to perform an operation. Final authentication and authorization checks are performed by the Backend.
 
 ## 3.9 Architecture and Design Diagrams
 
 The following diagrams are required to complete the system design documentation:
 
-- **System Architecture Diagram:** Shows the communication between the frontend, backend, and database.
+- **System Architecture Diagram:** Shows the communication between the Frontend, Backend, and database.
 - **Use Case Diagram:** Shows how different user roles interact with the system, including the guest workflow.
 - **Entity Relationship Diagram (ERD):** Represents database entities and their relationships.
 - **Sequence Diagrams:** Describe the sequence of interactions in important workflows, such as login, reservations, guest request submission, and request tracking.
@@ -285,19 +324,21 @@ These diagrams must be based on the final source code, database models, API rout
 
 ## 3.10 Conclusion
 
-The Hotel Management System follows an architecture that separates the frontend from the backend and uses APIs for communication between them.
+The Hotel Management System follows an architecture that separates the Frontend from the Backend and uses APIs for communication between them.
 
-The frontend is developed using Next.js, React, and TypeScript. The backend is implemented using Django and Django REST Framework. PostgreSQL is the main configured database, and authentication is implemented using JWT through Simple JWT.
+The Frontend is developed using Next.js, React, and TypeScript. The Backend is implemented using Django and Django REST Framework. PostgreSQL is the main configured database, and authentication is implemented using JWT through Simple JWT.
 
-The Django application structure, role management, API communication, and frontend page organization can be identified in the project source code.
+The Django application structure, role management, API communication, and Frontend page organization can be identified in the project source code.
 
-The room-specific QR Code workflow and guest interface have also been implemented. In this workflow, token validity, room status, and stay conditions are checked by the backend. However, complete manual testing and evidence recording for this workflow, preparation of architecture diagrams, and final review of deployment and security settings remain outstanding.
+The bilingual user interface, room availability calendar, and room-specific QR Code workflow are also included in the current project structure. In the guest workflow, token validity, room status, and stay conditions are checked by the Backend.
+
+However, complete manual testing and evidence recording for the QR workflow, preparation of architecture diagrams, and final review of deployment and security settings remain outstanding. Successful automated tests and Frontend builds alone do not establish that all system workflows have been fully tested manually.
 
 ---
 
-**Document Version:** 1.4
+**Document Version:** 1.5
 
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-12-04
 
 **Document Type:** System Architecture and Technologies
 

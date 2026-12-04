@@ -3,7 +3,7 @@
 **Project Name:** Hotel Management System
 **Project Type:** Bachelor's Degree Project
 **Document Version:** 1.5
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-12-04
 
 ---
 
@@ -15,17 +15,21 @@ The system is designed to digitize and integrate the hotel's main operational pr
 
 The system supports different staff roles, and each role has access according to its assigned responsibilities. In addition, guests can use a room-specific QR Code to access selected guest-facing features, including submitting service requests and reviews, without requiring a separate staff account or dedicated guest panel.
 
+The system provides a bilingual user interface in Persian and English. The interface direction adjusts to the selected language, and date and number presentation follows the application's localization mechanisms.
+
+This document describes the system requirements, implemented capabilities, and their validation status as of the latest update. The presence of a requirement in this document does not, by itself, mean that every related scenario has passed comprehensive manual testing.
+
 ## 2.2. System Users and Roles
 
 The system supports five main staff roles:
 
-| Role | Description |
-|---|---|
-| MANAGER | Hotel manager with administrative access and oversight of different system modules |
-| RECEPTION | Reception staff responsible for guest-related operations, rooms, reservations, and permitted related features |
-| HOUSEKEEPING | Housekeeping staff responsible for room-cleaning duties |
-| MAINTENANCE | Maintenance staff responsible for assigned maintenance tickets |
-| INVENTORY | Inventory staff responsible for inventory-related operations |
+| Role         | Description                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------- |
+| MANAGER      | Hotel manager with administrative access and oversight of different system modules                            |
+| RECEPTION    | Reception staff responsible for guest-related operations, rooms, reservations, and permitted related features |
+| HOUSEKEEPING | Housekeeping staff responsible for room-cleaning duties                                                       |
+| MAINTENANCE  | Maintenance staff responsible for assigned maintenance tickets                                                |
+| INVENTORY    | Inventory staff responsible for inventory-related operations                                                  |
 
 ### 2.2.1. Manager
 
@@ -87,6 +91,8 @@ Functional requirements describe the features and operations that the system mus
 - **FR-09:** The system shall display room operational statuses according to hotel operations. These statuses include `AVAILABLE`, `OCCUPIED`, `CLEANING`, and `MAINTENANCE`, and are updated by the system's operational logic.
 - **FR-10:** The system shall control room availability for new reservations based on housekeeping operations, maintenance operations, and reservation statuses. A room's active or inactive state is separate from its operational status.
 - **FR-11:** The system shall support managing reservation information.
+- **FR-48:** The system shall provide a room availability calendar for viewing room availability information and relevant room-related time periods.
+- **FR-49:** The system shall support activating and deactivating rooms according to defined permissions. A room's active or inactive state shall remain separate from its operational status.
 
 ### 2.3.3. Guest Requests Through QR Codes
 
@@ -114,6 +120,8 @@ Functional requirements describe the features and operations that the system mus
 - **FR-27:** The system shall support recording and tracking maintenance requests and tickets.
 - **FR-28:** Maintenance staff shall be able to start assigned tickets and change their status to `RESOLVED` after performing the required work. Final closure with the `CLOSED` status shall be performed by the Manager.
 - **FR-29:** The system shall coordinate room operational status with relevant housekeeping and maintenance operations.
+- **FR-50:** The system shall support defining and managing scheduled preventive maintenance periods for rooms.
+- **FR-51:** The system shall take scheduled maintenance periods into account when evaluating room availability.
 
 ### 2.3.6. Inventory and Purchasing
 
@@ -133,6 +141,8 @@ Functional requirements describe the features and operations that the system mus
 - **FR-40:** The system shall support recording and managing hotel expenses.
 - **FR-41:** Access to tasks and expenses shall be controlled according to user roles and permissions.
 - **FR-42:** The system shall support employee deactivation while preserving employee records. Initial employee activation has been implemented; the activation-code reissue workflow for reactivation is not completed within the current scope.
+- **FR-52:** The system shall validate the format of employee and guest phone numbers. A phone number must contain exactly 11 digits.
+- **FR-53:** The system shall validate the format of employee and guest national identification numbers. A national identification number is optional, but when provided, it must contain exactly 10 digits.
 
 ### 2.3.8. Notifications and Dashboard
 
@@ -144,6 +154,12 @@ Functional requirements describe the features and operations that the system mus
 
 - **FR-46:** The system shall support viewing historical records and information in relevant modules.
 - **FR-47:** History sections and filters shall be used to display and categorize information and shall not automatically delete database records.
+
+### 2.3.10. Bilingual Interface and Localization
+
+- **FR-54:** The system shall provide a user interface in Persian and English.
+- **FR-55:** The interface direction shall adjust to the selected language, supporting right-to-left (RTL) layout for Persian and left-to-right (LTR) layout for English.
+- **FR-56:** Date and number presentation shall support localization according to the selected interface language.
 
 ## 2.4. Non-Functional Requirements
 
@@ -180,6 +196,7 @@ Functional requirements describe the features and operations that the system mus
 - **NFR-17:** The user interface shall be understandable for staff members with different roles.
 - **NFR-18:** Error messages shall be clear and understandable whenever possible.
 - **NFR-19:** The user interface shall be usable in supported web browsers.
+- **NFR-20:** The user interface shall maintain appropriate layout direction and text alignment in both Persian and English.
 
 ## 2.5. Business Rules
 
@@ -200,6 +217,11 @@ The following business rules are considered in the system's design and operation
 13. Maintenance staff can only perform permitted operations on tickets assigned to them. They can move tickets to `RESOLVED`, while final closure with the `CLOSED` status is restricted to the Manager.
 14. Housekeeping staff follow their cleaning duties through the Housekeeping section and do not have independent management-level access to Tasks.
 15. Important operational records shall be preserved, and deleting information shall not unnecessarily remove its related history.
+16. The check-in date must match the arrival date recorded in the reservation. Check-in is not permitted before or after the reservation's arrival date.
+17. Employee and guest phone numbers must contain exactly 11 digits.
+18. Employee and guest national identification numbers are optional; when provided, they must contain exactly 10 digits.
+19. Scheduled preventive maintenance periods shall be considered when planning and evaluating room availability.
+20. The selected interface language shall determine the appropriate layout direction and localized presentation for Persian or English.
 
 ## 2.6. System Constraints and Assumptions
 
@@ -210,100 +232,111 @@ The following business rules are considered in the system's design and operation
 - Staff authentication is based on JWT.
 - Guest access to selected features is provided through room-specific QR Codes.
 - Access to system features depends on user roles and permissions.
+- The user interface supports Persian and English.
 - Final deployment security settings must be reviewed according to the actual domain, HTTPS configuration, server, and infrastructure.
 - Successful operation in a development environment alone does not mean that the system is ready for public production deployment.
 - Expiration-notification checks can be executed through the `check_food_expiry` management command. Automatic scheduled execution requires a scheduling mechanism to be configured in the deployment environment.
+- The implementation and validation status of each feature must be evaluated using actual code review, automated test results, and manual test evidence.
 
 ## 2.7. Implementation Status and Validation Results
 
 The main system features have been implemented. The latest automated validation and build checks have been completed successfully in the development environment. However, automated test results do not replace comprehensive manual end-to-end testing.
 
-| Item | Status |
-|---|---|
-| Authentication and role-based access control | Implemented |
-| Room, guest, and reservation management | Implemented |
-| Guest workflow through room-specific QR Codes | Implemented; comprehensive manual end-to-end review remains outstanding |
-| Guest request submission and tracking codes | Implemented; partial manual evidence is available |
-| Guest review submission and management | Implemented; full workflow evidence remains to be reconciled |
-| Housekeeping and maintenance modules | Implemented |
-| Inventory and purchasing workflows | Implemented; comprehensive manual review remains outstanding |
-| Purchasing Active and History sections | Implemented; practical manual evidence is available, with further review deferred |
-| Notifications and role-based dashboards | Implemented |
-| Backend automated tests | 983 tests passed; execution time: 1710.811 seconds |
-| Django system check (`python manage.py check`) | Passed; no issues identified |
-| Migration consistency check (`makemigrations --check --dry-run`) | Passed; no changes detected |
-| Unapplied migration check (`migrate --check`) | Passed; no errors reported |
-| Frontend production build (`npm run build`) | Passed; TypeScript validation passed and 23 routes were generated |
-| Backend security and permission review across 17 modules | Completed |
-| Manual authentication scenarios | Main scenarios reviewed and passed |
-| Comprehensive manual review of deferred modules | Pending; see Section 2.7.2 |
-| Production deployment security check (`check --deploy`) | Five production configuration warnings remain; see Section 2.7.1 |
+| Item                                                             | Status                                                                                    |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Authentication and role-based access control                     | Implemented; main authentication scenarios have also been manually reviewed               |
+| Room, guest, and reservation management                          | Implemented                                                                               |
+| Persian and English user interface                               | Implemented; interface direction and localization mechanisms are included                 |
+| Room availability calendar                                       | Implemented; completion of manual scenario review remains to be recorded                  |
+| Preventive maintenance and scheduled maintenance periods         | Implemented; completion of manual scenario review remains to be recorded                  |
+| Phone number and national ID validation                          | Implemented; 11-digit phone numbers and optional 10-digit national identification numbers |
+| Guest workflow through room-specific QR Codes                    | Implemented; part of the workflow has been manually reviewed                              |
+| Guest request submission and tracking codes                      | Implemented; partial practical workflow evidence is available                             |
+| Guest review submission and management                           | Implemented; part of the review submission process has been reviewed                      |
+| Housekeeping and maintenance modules                             | Implemented                                                                               |
+| Inventory and purchasing workflows                               | Implemented; practical evidence is available for part of the purchasing workflow          |
+| Purchasing Active and History sections                           | Implemented; part of the order-status workflow has been manually reviewed                 |
+| Notifications and role-based dashboards                          | Implemented                                                                               |
+| Backend automated tests                                          | 1,033 tests passed in the latest full test run                                            |
+| Django system check (`python manage.py check`)                   | Passed; no issues reported                                                                |
+| Migration consistency check (`makemigrations --check --dry-run`) | Passed; no changes detected                                                               |
+| Unapplied migration check (`migrate --check`)                    | Passed; no errors reported                                                                |
+| Frontend production build (`npm run build`)                      | Passed; TypeScript validation passed and 23 routes were generated                         |
+| Backend code and permission review across 17 modules             | Completed                                                                                 |
+| Manual authentication scenarios                                  | Main scenarios reviewed and passed                                                        |
+| Comprehensive manual review of deferred modules                  | Pending; see Section 2.7.2                                                                |
+| Production deployment security check (`check --deploy`)          | Five production configuration warnings remain; see Section 2.7.3                          |
 
-### 2.7.1. Technical Validation and Deployment Considerations
+### 2.7.1. Technical Validation Results
 
-The latest validation results in the development environment are summarized below:
+The latest technical validation results in the development environment are summarized below:
 
-- **Backend automated tests:** The final full test run completed 983 tests successfully. The recorded execution time was 1710.811 seconds, and the final result was `OK`.
+- **Backend automated tests:** The latest full test run completed 1,033 tests successfully. The recorded execution time was 1186.032 seconds, and the final result was `OK`.
 - **Django system check:** `python manage.py check` completed without reporting any issues.
 - **Migration consistency:** `python manage.py makemigrations --check --dry-run` reported `No changes detected`.
 - **Unapplied migrations:** `python manage.py migrate --check` completed without errors.
+- **Validation-related migrations:** The migrations associated with phone number and national identification number validation were reviewed. Their SQL output contained no database schema or data changes.
 - **Frontend production build:** `npm run build` completed successfully. Compilation and TypeScript validation passed, and all 23 application routes were generated.
-- **Backend security and permissions review:** 17 backend modules were reviewed.
-- **Manual authentication checks:** The recorded login, logout, token refresh, and post-logout access scenarios passed.
-- **Production configuration check:** `python manage.py check --deploy` reported five security-related warnings.
+- **Backend code and permissions review:** 17 backend modules were reviewed for code structure and access permissions.
+- **Manual authentication checks:** The recorded failed login, successful login, token refresh, logout, and post-logout dashboard access scenarios passed.
 
-The production configuration warnings are:
+These results demonstrate successful technical validation in the development environment. However, they do not replace manual testing of all user workflows and the recording of supporting evidence.
+
+### 2.7.2. Deferred Manual Reviews and Remaining Work
+
+Some manual testing has been performed across different modules. However, comprehensive scenario reviews for the following modules remain necessary before final project submission:
+
+1. **Maintenance:** Comprehensive review of ticket workflows, permissions, and status transitions.
+2. **Assets:** Comprehensive review of asset management and its relationship with maintenance workflows.
+3. **Tasks:** Comprehensive review of task creation, assignment, tracking, and access restrictions.
+4. **Inventory:** Comprehensive review of stock levels, stock-in and stock-out operations, form validation, and operation feedback messages.
+5. **Purchasing:** Completion of manual testing for request creation, editing, approval, rejection, completion, and role permissions. Some scenarios have already been reviewed in practice.
+6. **Expenses:** Comprehensive review of expense creation, editing, viewing, and access restrictions.
+7. **Employees:** Comprehensive review of employee management, roles, activation, and deletion restrictions.
+8. **Reviews:** Comprehensive review of submission, viewing, duplicate-submission restrictions, and review management.
+9. **Timeline:** Comprehensive review of system event recording and display.
+10. **Notifications:** Comprehensive review of notification creation, display, read status, and access restrictions.
+
+Practical reviews of Inventory and Food Inventory have also identified issues that require follow-up and correction. These include some form-validation problems, category selection, operation-success feedback, and restrictions on editing or deleting food stock records with movement history. These cases should not be considered fully verified until the relevant issues have been addressed and the affected scenarios have been tested again.
+
+The guest QR workflow also requires completion of end-to-end testing and evidence recording, including valid and invalid QR Codes, active and inactive rooms, request submission, request tracking, and review submission. Part of this workflow has already been manually reviewed.
+
+Detailed test scenarios, evidence, and known issues are recorded in the project's testing and known gaps documentation.
+
+### 2.7.3. Production Deployment Status
+
+The command `python manage.py check --deploy` reported five security-related warnings associated with the current development configuration:
 
 - `security.W004`: `SECURE_HSTS_SECONDS` is not configured.
 - `security.W008`: `SECURE_SSL_REDIRECT` is not enabled.
 - `security.W012`: `SESSION_COOKIE_SECURE` is not enabled.
 - `security.W016`: `CSRF_COOKIE_SECURE` is not enabled.
-- `security.W018`: `DEBUG` is enabled.
+- `security.W018`: `DEBUG=True`.
 
-These settings must be configured according to the target infrastructure. HTTPS and proxy configuration should be verified before enabling the related production security settings. Changes to the development environment should not be made without considering the actual deployment requirements.
+These settings must be addressed before actual production deployment, according to the target HTTPS, server, and proxy configuration. Development settings should not be changed without considering the requirements of the deployment environment.
 
-Successful automated tests and frontend builds confirm the results of those specific checks; they do not establish that every workflow has passed manual testing or that the system is production-ready.
+### 2.7.4. Other Deferred Items and Features Outside the Current Scope
 
-### 2.7.2. Deferred Manual Reviews and Remaining Work
-
-A comprehensive manual review of the following modules has been deferred and must be completed before their manual test status can be considered verified:
-
-1. Maintenance
-2. Assets
-3. Tasks
-4. Inventory
-5. Purchasing
-6. Expenses
-7. Employees
-8. Reviews
-9. Timeline
-10. Notifications
-
-Some practical evidence already exists for Purchasing, and partial manual evidence is available for the guest QR workflow. These existing results should be retained and reconciled with the final manual test checklist rather than treated as a substitute for the remaining comprehensive review.
-
-Other remaining activities include:
-
-- Completing manual end-to-end testing and recording evidence for the guest QR workflow, including valid and invalid access conditions, request submission, tracking, and review submission.
-- Completing the comprehensive manual review of Purchasing, including role permissions and the Active and History workflows.
-- Reviewing role-based access in the deferred modules and recording expected results, actual results, and supporting evidence.
-- Completing the production deployment configuration, including HTTPS, secure cookies, and HSTS, according to the target infrastructure.
-- The activation-code reissue workflow for employees who have not yet activated their accounts remains outside the current implementation scope. Initial employee activation is implemented.
+- The activation-code reissue workflow for employees who have not yet activated their accounts is not completed within the current scope. Initial employee activation has been implemented.
+- Final deployment settings, including HTTPS, secure cookies, and HSTS, must be configured according to the target infrastructure.
 - Automatic scheduled execution of expiration checks requires a scheduling mechanism to be configured in the deployment environment. The `check_food_expiry` management command is available for manual execution.
+- Backend automated tests and a successful frontend build do not, by themselves, confirm that all user-interface scenarios and end-to-end workflows have passed manual testing.
+- The room availability calendar and preventive maintenance features must be reviewed through relevant practical scenarios, and their test evidence must be recorded.
 
 ## 2.8. Conclusion
 
 This document defines the functional and non-functional requirements of the Hotel Management System. The system is designed to manage the hotel's main operational processes and support different staff roles.
 
-Guest access through room-specific QR Codes, service request submission, and guest review submission under the defined conditions have been implemented in the current version. Automated backend tests, Django checks, migration checks, and the frontend production build have also completed successfully.
+Guest access through room-specific QR Codes, service request submission, and guest review submission under the defined conditions have been implemented in the current version. The system also provides a bilingual Persian and English interface, a room availability calendar, preventive maintenance functionality, and validation of important guest and employee information.
 
-However, comprehensive manual review of the deferred modules, completion of the remaining end-to-end evidence, and production deployment configuration are still required before final project submission.
+Backend automated tests and technical validation checks have completed successfully. However, comprehensive manual testing of the deferred modules, completion of the remaining end-to-end evidence, and production deployment configuration are still required before final project submission.
 
 These requirements provide the basis for the system's architecture, development, testing, and final evaluation.
 
 ---
 
-**Document Status:** Bachelor Project Documentation — Under Final Review
+**Document Status:** Bachelor's Degree Project Documentation — Under Final Review
 **Version:** 1.5
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-12-04
 
 **Note:** Before final submission, this document must be reconciled with the final source code, completed manual test evidence, and the academic institution's documentation requirements.

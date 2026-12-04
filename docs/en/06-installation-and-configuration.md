@@ -1,22 +1,22 @@
 # 6. Installation and Configuration
 
-> **Documentation status:** This document is based on the current backend and frontend structure and the reported development environment. Backend dependency installation, Django configuration checks, migration verification, and the frontend production build have been performed in the development environment. However, a complete installation on a clean machine and production deployment still require independent verification.
+> **Documentation status:** This document is based on the current backend and frontend structure and the reported development environment. Backend dependency installation, Django configuration checks, migration verification, backend automated tests, and the frontend production build have been performed in the development environment. However, a complete installation on a clean machine and production deployment still require independent verification.
 
 ## 6.1. Prerequisites
 
 The following tools are required to run the project:
 
-| Tool | Version or Description |
-|---|---|
-| Python | 3.11.2 in the reported development environment |
-| Django | 5.2.17 |
-| Node.js | 24.12.0 in the reported development environment |
-| npm | Distributed with Node.js |
-| PostgreSQL | 18.6 in the reported development environment |
-| Django REST Framework | 3.18.1 |
-| Simple JWT | 5.5.1 |
-| psycopg | 3.3.6 |
-| Git | 2.51.2.windows.1 in the reported development environment |
+| Tool                  | Version or Description                                   |
+| --------------------- | -------------------------------------------------------- |
+| Python                | 3.11.2 in the reported development environment           |
+| Django                | 5.2.17                                                   |
+| Node.js               | 24.12.0 in the reported development environment          |
+| npm                   | Distributed with Node.js                                 |
+| PostgreSQL            | 18.6 in the reported development environment             |
+| Django REST Framework | 3.18.1                                                   |
+| Simple JWT            | 5.5.1                                                    |
+| psycopg               | 3.3.6                                                    |
+| Git                   | 2.51.2.windows.1 in the reported development environment |
 
 Exact Python dependency versions are specified in `requirements.txt`. JavaScript dependency versions are specified in `package.json` and `package-lock.json`.
 
@@ -30,15 +30,21 @@ Exact Python dependency versions are specified in `requirements.txt`. JavaScript
 
 ## 6.2. Backend Installation and Configuration
 
-### Step 1: Navigate to the Backend Directory
+### Step 1: Clone the Repository and Navigate to the Backend Directory
 
-Open PowerShell and navigate to the backend directory:
+First, clone the project repository:
 
 ```powershell
-cd Desktop\hotel-management-system\backend
+git clone https://github.com/SraNasimi/hotel-management-system.git
 ```
 
-This is an example path based on the reported development environment. Adjust it if the project is stored elsewhere.
+Then navigate to the backend directory:
+
+```powershell
+cd hotel-management-system\backend
+```
+
+If the project has already been cloned, there is no need to run `git clone` again. Simply navigate to the existing backend directory.
 
 ### Step 2: Create a Python Virtual Environment
 
@@ -70,14 +76,14 @@ python -m pip install -r requirements.txt
 
 The main dependencies include:
 
-| Package | Purpose |
-|---|---|
-| Django | Main backend framework |
-| django-cors-headers | Cross-Origin Resource Sharing configuration |
-| djangorestframework | REST API implementation |
-| djangorestframework-simplejwt | JWT-based authentication |
-| psycopg[binary] | PostgreSQL connectivity for Python |
-| python-dotenv | Loading environment variables from `.env` |
+| Package                       | Purpose                                     |
+| ----------------------------- | ------------------------------------------- |
+| Django                        | Main backend framework                      |
+| django-cors-headers           | Cross-Origin Resource Sharing configuration |
+| djangorestframework           | REST API implementation                     |
+| djangorestframework-simplejwt | JWT-based authentication                    |
+| psycopg[binary]               | PostgreSQL connectivity for Python          |
+| python-dotenv                 | Loading environment variables from `.env`   |
 
 The exact package versions are recorded in `requirements.txt`.
 
@@ -105,13 +111,13 @@ CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 
 Variable descriptions:
 
-| Variable | Description |
-|---|---|
-| `SECRET_KEY` | Django secret key; it must be a confidential, randomly generated value. |
-| `DB_PASSWORD` | PostgreSQL user password; required by the current backend configuration. |
-| `DEBUG` | Enables or disables Debug mode. The application's default setting is `False`; the development sample file sets it to `True`. |
-| `ALLOWED_HOSTS` | List of permitted Django hosts |
-| `CORS_ALLOWED_ORIGINS` | List of permitted Cross-Origin request origins |
+| Variable               | Description                                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `SECRET_KEY`           | Django secret key; it must be a confidential, randomly generated value.                                                      |
+| `DB_PASSWORD`          | PostgreSQL user password; required by the current backend configuration.                                                     |
+| `DEBUG`                | Enables or disables Debug mode. The application's default setting is `False`; the development sample file sets it to `True`. |
+| `ALLOWED_HOSTS`        | List of permitted Django hosts                                                                                               |
+| `CORS_ALLOWED_ORIGINS` | List of permitted Cross-Origin request origins                                                                               |
 
 Both `SECRET_KEY` and `DB_PASSWORD` must be configured. If either variable is missing, Django raises an error while loading its settings.
 
@@ -138,14 +144,14 @@ Start the PostgreSQL service.
 
 The database configuration defined in `config/settings.py` is:
 
-| Setting | Value |
-|---|---|
-| Database Engine | `django.db.backends.postgresql` |
-| Database Name | `hotel_management` |
-| Username | `postgres` |
-| Password | `DB_PASSWORD` environment variable |
-| Host | `localhost` |
-| Port | `5432` |
+| Setting         | Value                              |
+| --------------- | ---------------------------------- |
+| Database Engine | `django.db.backends.postgresql`    |
+| Database Name   | `hotel_management`                 |
+| Username        | `postgres`                         |
+| Password        | `DB_PASSWORD` environment variable |
+| Host            | `localhost`                        |
+| Port            | `5432`                             |
 
 If the database is created using PostgreSQL tools or pgAdmin, its name must exactly match `hotel_management`.
 
@@ -168,6 +174,12 @@ python manage.py migrate
 This command applies the migrations defined in the Django applications to the configured database.
 
 If successful, the required database tables are created or updated.
+
+To verify that no unapplied migrations remain, run:
+
+```powershell
+python manage.py migrate --check
+```
 
 ### Step 7: Create an Administrator Account
 
@@ -240,6 +252,8 @@ Open a separate PowerShell window and navigate to the frontend directory:
 ```powershell
 cd Desktop\hotel-management-system\frontend
 ```
+
+If the project was cloned into a different location, adjust the path accordingly.
 
 ### Step 2: Configure the API URL
 
@@ -333,10 +347,10 @@ npm run dev
 
 After both applications start successfully:
 
-| Component | Address |
-|---|---|
-| Frontend | `http://localhost:3000` |
-| Backend | `http://127.0.0.1:8000` |
+| Component   | Address                      |
+| ----------- | ---------------------------- |
+| Frontend    | `http://localhost:3000`      |
+| Backend     | `http://127.0.0.1:8000`      |
 | Backend API | `http://127.0.0.1:8000/api/` |
 
 For communication between the two applications to work correctly, the backend CORS configuration must allow the frontend origin.
@@ -349,18 +363,18 @@ The current sample project settings are suitable for local development and must 
 
 The main configurable environment variables include:
 
-| Variable | Purpose |
-|---|---|
-| `SECRET_KEY` | Django secret key |
-| `DB_PASSWORD` | Database password |
-| `DEBUG` | Debug mode |
-| `ALLOWED_HOSTS` | Permitted domains and hosts |
-| `CORS_ALLOWED_ORIGINS` | Permitted frontend origins |
-| `SECURE_SSL_REDIRECT` | Redirect HTTP requests to HTTPS |
-| `SECURE_HSTS_SECONDS` | Configure HSTS duration |
+| Variable                | Purpose                          |
+| ----------------------- | -------------------------------- |
+| `SECRET_KEY`            | Django secret key                |
+| `DB_PASSWORD`           | Database password                |
+| `DEBUG`                 | Debug mode                       |
+| `ALLOWED_HOSTS`         | Permitted domains and hosts      |
+| `CORS_ALLOWED_ORIGINS`  | Permitted frontend origins       |
+| `SECURE_SSL_REDIRECT`   | Redirect HTTP requests to HTTPS  |
+| `SECURE_HSTS_SECONDS`   | Configure HSTS duration          |
 | `SESSION_COOKIE_SECURE` | Configure secure session cookies |
-| `CSRF_COOKIE_SECURE` | Configure secure CSRF cookies |
-| `NEXT_PUBLIC_API_URL` | Frontend API base URL |
+| `CSRF_COOKIE_SECURE`    | Configure secure CSRF cookies    |
+| `NEXT_PUBLIC_API_URL`   | Frontend API base URL            |
 
 The following items must be reviewed before public deployment:
 
@@ -393,19 +407,31 @@ These warnings are consistent with the reported development configuration. They 
 
 The following items have been checked in the reported development environment:
 
-| Item | Result |
-|---|---|
-| `requirements.txt` exists | Confirmed |
-| Backend dependencies installed | Completed |
-| Django configuration check using `manage.py check` | No issues identified |
-| Migration check using `makemigrations --check --dry-run` | No unrecorded changes detected |
-| Applied migration status | No unapplied migrations reported |
-| `package.json` and `package-lock.json` exist | Confirmed |
-| Frontend production build | Successful |
-| TypeScript validation during build | Successful |
-| Number of routes generated during build | 23 |
-| Backend automated test suite | 983 tests passed |
-| All application workflows after a fresh installation | Requires independent verification |
+| Item                                                     | Result                            |
+| -------------------------------------------------------- | --------------------------------- |
+| `requirements.txt` exists                                | Confirmed                         |
+| Backend dependencies installed                           | Completed                         |
+| Django configuration check using `manage.py check`       | No issues identified              |
+| Migration check using `makemigrations --check --dry-run` | No unrecorded changes detected    |
+| Applied migration status using `migrate --check`         | No unapplied migrations reported  |
+| `package.json` and `package-lock.json` exist             | Confirmed                         |
+| Frontend production build                                | Successful                        |
+| TypeScript validation during build                       | Successful                        |
+| Number of routes generated during build                  | 23                                |
+| Backend automated test suite                             | 1,033 tests passed                |
+| Backend automated test execution time                    | 1,186.032 seconds                 |
+| All application workflows after a fresh installation     | Requires independent verification |
+
+The backend automated test results were:
+
+```text
+Found 1033 test(s).
+Ran 1033 tests in 1186.032s
+OK
+Destroying test database for alias 'default'...
+```
+
+Additionally, the Django configuration check using `manage.py check` completed without errors, and `makemigrations --check --dry-run` returned `No changes detected`.
 
 These results describe the current development environment. Successful backend tests and frontend builds do not replace manual testing of the main workflows or verification of installation on a new machine.
 
@@ -425,13 +451,13 @@ To ensure that the installation procedure is reproducible, the following tasks m
 8. Review production security settings.
 9. Test the main pages and workflows after a fresh project startup.
 
-**Final status:** This installation and configuration guide reflects the current source code and reported development environment. Development verification, including 983 successful backend tests and a successful frontend production build, has been completed. However, a complete clean-environment installation, comprehensive manual testing after installation, and production deployment still require independent verification.
+**Final status:** This installation and configuration guide reflects the current source code and reported development environment. Development verification, including 1,033 successful backend automated tests and a successful frontend production build, has been completed. However, a complete clean-environment installation, comprehensive manual testing after installation, and production deployment still require independent verification.
 
 ---
 
-**Document version:** 1.5
+**Document version:** 1.6
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-04
 
 **Document type:** Installation and Configuration
 

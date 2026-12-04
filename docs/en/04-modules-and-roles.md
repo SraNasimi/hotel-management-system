@@ -8,31 +8,33 @@ The backend is organized into separate Django applications. The frontend provide
 
 The system defines five main user roles: Manager, Reception, Housekeeping, Maintenance, and Inventory. Each role has a defined work scope and access permissions.
 
+The user interface supports both Persian and English. Its layout direction is adjusted according to the selected language, supporting both RTL and LTR interfaces.
+
 This document describes the modules, frontend pages, user roles, and their access scopes based on the reviewed project structure and implementation. It also distinguishes between frontend menu visibility and actual backend authorization.
 
 ## 4.2 Backend Modules
 
 The main backend applications and their responsibilities are listed below:
 
-| Django Application | Main Responsibility |
-|---|---|
-| `users` | User management, roles, authentication, and maintenance skills |
-| `rooms` | Room information, active status, and operational status management |
-| `guests` | Guest information records |
-| `reservations` | Reservation management and related guest check-in/check-out workflows |
-| `housekeeping` | Housekeeping operations and activities |
-| `maintenance` | Maintenance tickets and operations |
-| `assets` | Hotel asset management |
-| `inventory` | Inventory item and stock management |
-| `food_expiry` | Food information and expiry-date management |
-| `guest_requests` | Recording and tracking guest requests |
-| `employees` | Employee information and account activation workflows |
-| `tasks` | General task management, status, and assignment |
-| `purchasing` | Purchase request management |
-| `expenses` | Hotel expense recording and management |
-| `reviews` | Guest reviews and feedback management |
-| `notifications` | System notification management |
-| `hotel_timeline` | Recording and displaying system events |
+| Django Application | Main Responsibility                                                   |
+| ------------------ | --------------------------------------------------------------------- |
+| `users`            | User management, roles, authentication, and maintenance skills        |
+| `rooms`            | Room information, active status, and operational status management    |
+| `guests`           | Guest information records                                             |
+| `reservations`     | Reservation management and related guest check-in/check-out workflows |
+| `housekeeping`     | Housekeeping operations and activities                                |
+| `maintenance`      | Maintenance tickets and operations                                    |
+| `assets`           | Hotel asset management                                                |
+| `inventory`        | Inventory item and stock management                                   |
+| `food_expiry`      | Food information and expiry-date management                           |
+| `guest_requests`   | Recording and tracking guest requests                                 |
+| `employees`        | Employee information and account activation workflows                 |
+| `tasks`            | General task management, status, and assignment                       |
+| `purchasing`       | Purchase request management                                           |
+| `expenses`         | Hotel expense recording and management                                |
+| `reviews`          | Guest reviews and feedback management                                 |
+| `notifications`    | System notification management                                        |
+| `hotel_timeline`   | Recording and displaying system events                                |
 
 These applications are defined in the backend structure. Detailed models, operations, and API routes are covered in the relevant API and module implementation documentation.
 
@@ -40,13 +42,13 @@ These applications are defined in the backend structure. Detailed models, operat
 
 The custom user model (`users.User`) defines five main application roles:
 
-| Technical Role | General Responsibility |
-|---|---|
-| `MANAGER` | Managing and supervising hotel operations |
-| `RECEPTION` | Handling guest-related and reservation activities |
-| `HOUSEKEEPING` | Performing assigned housekeeping tasks |
-| `MAINTENANCE` | Handling assigned maintenance tickets |
-| `INVENTORY` | Managing inventory and purchasing-related activities |
+| Technical Role | General Responsibility                               |
+| -------------- | ---------------------------------------------------- |
+| `MANAGER`      | Managing and supervising hotel operations            |
+| `RECEPTION`    | Handling guest-related and reservation activities    |
+| `HOUSEKEEPING` | Performing assigned housekeeping tasks               |
+| `MAINTENANCE`  | Handling assigned maintenance tickets                |
+| `INVENTORY`    | Managing inventory and purchasing-related activities |
 
 The default role defined in the user model is `RECEPTION`.
 
@@ -56,24 +58,26 @@ In addition to user roles, the `MaintenanceSkill` model is available to define m
 
 The main frontend pages identified in the project are:
 
-| Section | Pages |
-|---|---|
-| Authentication | Login, Activate Account |
-| Dashboard and Account | Dashboard, Profile |
-| Room and Guest Management | Rooms, Guests |
-| Reservations | Reservations |
-| Housekeeping | Housekeeping |
-| Guest Requests | Guest Requests |
-| Maintenance | Maintenance |
-| Assets | Assets |
-| Inventory | Inventory |
-| Purchasing | Purchasing |
-| Expenses | Expenses |
-| Employees | Employees |
-| Tasks | Tasks |
-| Reviews | Reviews |
-| Notifications | Notifications |
-| System Events | Timeline |
+| Section                   | Pages                   |
+| ------------------------- | ----------------------- |
+| Authentication            | Login, Activate Account |
+| Dashboard and Account     | Dashboard, Profile      |
+| Room and Guest Management | Rooms, Guests           |
+| Reservations              | Reservations            |
+| Housekeeping              | Housekeeping            |
+| Guest Requests            | Guest Requests          |
+| Maintenance               | Maintenance             |
+| Assets                    | Assets                  |
+| Inventory                 | Inventory               |
+| Purchasing                | Purchasing              |
+| Expenses                  | Expenses                |
+| Employees                 | Employees               |
+| Tasks                     | Tasks                   |
+| Reviews                   | Reviews                 |
+| Notifications             | Notifications           |
+| System Events             | Timeline                |
+
+In addition to the main pages, the frontend provides features such as a room availability calendar. This calendar allows users to review room availability and reservation-related information across selected date ranges.
 
 Dashboard content also varies according to the user's role. For example, the housekeeping dashboard focuses on housekeeping-related tasks, while the maintenance dashboard displays information about the user's assigned maintenance tickets.
 
@@ -100,7 +104,7 @@ The backend defines several permission classes for roles and access scopes, incl
 
 For some operations, task or ticket assignment and record ownership also affect the user's access scope.
 
-A menu item being visible in the frontend does not mean that every operation in its module is authorized. Final permission checks must be enforced by the backend.
+A menu item being visible in the frontend does not mean that every operation in its module is authorized. Final permission checks must be enforced by the backend. Similarly, hiding a menu item does not replace backend API authorization.
 
 ## 4.6 Role Descriptions and Responsibilities
 
@@ -244,24 +248,24 @@ In the Purchasing section, Inventory can create purchase requests and edit pendi
 
 The following table is based on the sidebar configuration in the frontend (`Sidebar.tsx`). It represents visible frontend menu items only and must not be interpreted as a complete API permission matrix.
 
-| Section | MANAGER | RECEPTION | HOUSEKEEPING | MAINTENANCE | INVENTORY |
-|---|---|---|---|---|---|
-| Dashboard | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Rooms | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Guests | ✓ | ✓ | — | — | — |
-| Reservations | ✓ | ✓ | — | — | — |
-| Guest Requests | ✓ | ✓ | ✓ | ✓ | — |
-| Housekeeping | ✓ | — | ✓ | — | — |
-| Maintenance | ✓ | — | — | ✓ | — |
-| Assets | ✓ | — | — | ✓ | — |
-| Tasks | ✓ | ✓ | — | — | — |
-| Inventory | ✓ | — | — | — | ✓ |
-| Purchasing | ✓ | — | — | — | ✓ |
-| Expenses | ✓ | — | — | — | — |
-| Employees | ✓ | — | — | — | — |
-| Reviews | ✓ | ✓ | — | — | — |
-| Timeline | ✓ | — | — | — | — |
-| Notifications | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Section        | MANAGER | RECEPTION | HOUSEKEEPING | MAINTENANCE | INVENTORY |
+| -------------- | ------- | --------- | ------------ | ----------- | --------- |
+| Dashboard      | ✓       | ✓         | ✓            | ✓           | ✓         |
+| Rooms          | ✓       | ✓         | ✓            | ✓           | ✓         |
+| Guests         | ✓       | ✓         | —            | —           | —         |
+| Reservations   | ✓       | ✓         | —            | —           | —         |
+| Guest Requests | ✓       | ✓         | ✓            | ✓           | —         |
+| Housekeeping   | ✓       | —         | ✓            | —           | —         |
+| Maintenance    | ✓       | —         | —            | ✓           | —         |
+| Assets         | ✓       | —         | —            | ✓           | —         |
+| Tasks          | ✓       | ✓         | —            | —           | —         |
+| Inventory      | ✓       | —         | —            | —           | ✓         |
+| Purchasing     | ✓       | —         | —            | —           | ✓         |
+| Expenses       | ✓       | —         | —            | —           | —         |
+| Employees      | ✓       | —         | —            | —           | —         |
+| Reviews        | ✓       | ✓         | —            | —           | —         |
+| Timeline       | ✓       | —         | —            | —           | —         |
+| Notifications  | ✓       | ✓         | ✓            | ✓           | ✓         |
 
 **Matrix notes:**
 
@@ -270,6 +274,7 @@ The following table is based on the sidebar configuration in the frontend (`Side
 - Direct URL and API access must be checked separately by the backend.
 - A visible menu item does not imply unrestricted access to every operation in that section.
 - Profile information and Logout are shared interface elements and are not treated as independent role-specific modules in this table.
+- Persian and English language support, including RTL/LTR layout direction, is provided at the interface level and is not restricted to a specific role.
 
 ## 4.8 Important Access Restrictions
 
@@ -288,6 +293,8 @@ The room model distinguishes between two separate concepts:
 - **Room operational status (`status`):** Represents states such as `AVAILABLE`, `OCCUPIED`, `CLEANING`, and `MAINTENANCE`.
 
 The operational status is updated according to reservation, housekeeping, and maintenance information. Staff do not manually change it through regular room management operations.
+
+The room availability calendar also allows users to review room status and reservation-related information across selected date ranges. This feature supports room availability checks and reservation planning.
 
 ### Task Access
 
@@ -324,6 +331,8 @@ Under the current permissions:
 - Approving or rejecting requests and completing purchases are management operations restricted to the Manager.
 - Deleting purchase requests through the API is not permitted.
 
+Part of this workflow has undergone manual testing, including creating requests, editing requests in permitted statuses, approving, rejecting, and completing requests as Manager, and checking the display of requests in the Active and History sections. However, comprehensive manual testing of this module and complete evidence recording remain outstanding.
+
 ## 4.9 Guest and QR Code Feature Status
 
 The current version of the system implements a guest workflow based on room-specific QR Codes. Guests do not need staff accounts or access to the staff dashboard to use this feature.
@@ -332,6 +341,7 @@ The implemented components include:
 
 - A dedicated QR Code for each room.
 - A signed-token mechanism that associates the QR Code with its corresponding room.
+- Token validation using the room identifier and its associated nonce.
 - A public guest interface for accessing room-related services.
 - The ability for guests to submit service requests.
 - A tracking code assigned to each submitted request.
@@ -347,13 +357,29 @@ Deactivating a room changes its QR nonce and invalidates the previously issued t
 The related public backend endpoints include:
 
 - `/api/public-guest-requests/`
+- `/api/public-guest-requests/track/<tracking_code>/`
 - `/api/public-reviews/submit/`
 
-Part of this workflow has undergone manual testing, including opening a room QR Code, submitting a guest request, changing the request status from `PENDING` to `IN_PROGRESS` and then to `COMPLETED`, and checking the response to a duplicate Review submission. However, comprehensive manual testing of all scenarios—including valid, invalid, and inactive-room QR Codes, request tracking, and complete evidence recording—remains outstanding.
+Part of this workflow has undergone manual testing, including opening the QR Code for room 104, submitting a guest request, changing its status from `PENDING` to `IN_PROGRESS` and then to `COMPLETED`, and checking the response to a duplicate Review submission.
+
+However, comprehensive manual testing of all scenarios—including valid, invalid, and inactive-room QR Codes, request tracking, and complete evidence recording—remains outstanding.
 
 The implementation status of the feature should therefore be distinguished from the completion status of its manual testing.
 
-## 4.10 Conclusion
+## 4.10 Preventive Maintenance
+
+In addition to handling maintenance tickets, the system supports preventive maintenance scheduling.
+
+This feature allows room maintenance periods to be scheduled in advance. The related process can start scheduled room maintenance according to the defined schedule. It complements the maintenance ticket workflow but serves a different purpose:
+
+- **Ticket-based maintenance:** Used to record and follow up on maintenance problems and requests.
+- **Preventive maintenance:** Used to plan maintenance activities for specific periods in advance.
+
+The purpose of this feature is to support maintenance planning and reduce reliance on reactive maintenance after a problem occurs.
+
+Detailed information about its models, scheduling, and execution operations is covered in the relevant maintenance module and API documentation.
+
+## 4.11 Conclusion
 
 The Hotel Management System contains 17 main backend applications and a corresponding set of frontend pages and sections.
 
@@ -361,15 +387,17 @@ Five main roles are defined in the user model: Manager, Reception, Housekeeping,
 
 Housekeeping and Maintenance staff have restricted access to tasks and tickets related to their responsibilities. Room information is available for viewing to all five roles, while modifications to editable room information are restricted to Manager and Reception. The `is_active` and `status` room fields are read-only through the regular room update operation. Room active status and operational status are separate concepts.
 
-The room-specific QR Code workflow and guest interface have been implemented. Part of this workflow has undergone manual testing, but comprehensive testing and evidence recording remain outstanding. Purchasing requests are categorized into Active and History sections according to their status, while their records are retained in the system.
+The room availability calendar and preventive maintenance scheduling are available alongside the other management and operational features. The room-specific QR Code workflow and guest interface have also been implemented. Part of this workflow has undergone manual testing, but comprehensive testing and evidence recording remain outstanding.
 
-For complete documentation, the frontend menu visibility matrix must be maintained separately from the detailed API permission matrix and the results of role-based access tests. Comprehensive manual testing and evidence recording for the guest workflow also remain outstanding.
+Purchasing requests are categorized into Active and History sections according to their status, while their records are retained in the system. Initial practical testing has been performed for the purchasing workflow, but comprehensive manual testing and evidence recording are not yet complete.
+
+For complete documentation, the frontend menu visibility matrix must be maintained separately from the detailed API permission matrix and the results of role-based access tests. Comprehensive manual testing and evidence recording for both the guest workflow and the purchasing module also remain outstanding.
 
 ---
 
-**Document Version:** 1.5
+**Document Version:** 1.6
 
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-12-04
 
 **Document Type:** Modules and User Roles
 

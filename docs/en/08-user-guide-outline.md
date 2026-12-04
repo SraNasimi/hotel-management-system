@@ -6,21 +6,21 @@ This guide explains how to use the Hotel Management System. It introduces the lo
 
 The system is accessed through a web browser. After logging in, each staff member can access the modules and operations permitted by their assigned role and permissions.
 
-Hotel guests can also use a room-specific QR Code to access the guest interface, submit service requests, and provide reviews without having a staff account.
+Hotel guests can also use a room-specific QR Code to access the guest interface, submit service requests, track their requests, and provide reviews without having a staff account.
 
-This document provides general usage instructions. Access to specific pages and operations may vary depending on the user's permissions and the current state of a record.
+This document provides general usage instructions. Access to specific pages and operations may vary depending on the user's permissions, the current state of a record, and the workflow restrictions of each module.
 
 ## 8.2. System Users
 
 The system defines five main staff roles:
 
-| Role | Main Responsibility |
-|---|---|
-| Manager | Managing and supervising hotel operations |
-| Reception | Handling reception, guest, room, and reservation workflows |
-| Housekeeping | Performing room cleaning and preparation tasks |
-| Maintenance | Handling assigned maintenance tickets and activities |
-| Inventory | Managing stock, food inventory, and permitted purchasing workflows |
+| Role         | Main Responsibility                                                |
+| ------------ | ------------------------------------------------------------------ |
+| Manager      | Managing and supervising hotel operations                          |
+| Reception    | Handling reception, guest, room, and reservation workflows         |
+| Housekeeping | Performing room cleaning and preparation tasks                     |
+| Maintenance  | Handling assigned maintenance tickets and activities               |
+| Inventory    | Managing stock, food inventory, and permitted purchasing workflows |
 
 Hotel guests do not have independent accounts in the staff system. They access a guest interface through the QR Code assigned to their room. They can submit service requests, receive a tracking code, check request status, and submit a review when the required conditions are met.
 
@@ -53,14 +53,14 @@ The user account must be active and have an assigned role. If the account has no
 
 ### Common Login Problems
 
-| Problem | Recommended Action |
-|---|---|
-| Incorrect username or password | Check the entered credentials. |
-| The application does not open | Check the network connection and server availability. |
-| A page is inaccessible | Verify the account role and permissions. |
-| The user session has expired | Log in again if the application redirects you to the login page. |
+| Problem                                 | Recommended Action                                                                |
+| --------------------------------------- | --------------------------------------------------------------------------------- |
+| Incorrect username or password          | Check the entered credentials.                                                    |
+| The application does not open           | Check the network connection and server availability.                             |
+| A page is inaccessible                  | Verify the account role and permissions.                                          |
+| The user session has expired            | Log in again if the application redirects you to the login page.                  |
 | Authentication or session renewal fails | Reload the page and report the issue to the system administrator if it continues. |
-| The account is inactive | Contact the system administrator to check the account status. |
+| The account is inactive                 | Contact the system administrator to check the account status.                     |
 
 ## 8.5. Understanding the Dashboard
 
@@ -87,7 +87,7 @@ The Manager has access to management functions and supervises hotel operations.
 The main areas available to this role include:
 
 1. **Dashboard:** View operational indicators, summaries, and alerts.
-2. **Rooms:** View and manage room information.
+2. **Rooms:** View and manage room information within permitted operations.
 3. **Guests:** View and manage guest records.
 4. **Reservations:** Create, view, and manage reservations.
 5. **Housekeeping:** Supervise housekeeping activities.
@@ -105,6 +105,13 @@ The main areas available to this role include:
 
 The ability to perform individual operations depends on the permissions assigned to the user account and the restrictions of the relevant module.
 
+**Important Notes:**
+
+- Room status and activation status are controlled through the system's defined management fields and business rules. Room status is not provided as a directly editable field in the user interface.
+- Changing a record's status may require following the workflow defined for its module.
+- The Manager can manage employee account statuses within the available management functions. This is separate from changing room statuses.
+- The Timeline section is available to the Manager role for viewing recorded events.
+
 ### 8.6.2. Reception
 
 Reception staff handle workflows related to rooms, guests, and reservations.
@@ -121,6 +128,13 @@ The main areas covered for this role include:
 **Note about Tasks:**
 
 Reception access to Tasks does not mean unrestricted access to all task-management functions. Some tasks created through review-related workflows require specific follow-up actions, including selecting an Asset and a Maintenance Skill.
+
+**Access Restrictions:**
+
+- Access to each module is determined by the permissions assigned to the Reception role.
+- Management sections such as Purchasing are not included in this role's navigation.
+- Viewing room information does not grant permission to directly change room status.
+- Reservation and reception operations must follow the room-status restrictions and reservation-date rules.
 
 ### 8.6.3. Housekeeping
 
@@ -187,18 +201,38 @@ The main areas covered for this role include:
 - Creating and tracking purchase requests where permitted.
 - Reviewing purchase request statuses.
 
+#### Inventory Stock Management
+
+To change stock quantities, users must use the dedicated stock-in or stock-out operations:
+
+- **Stock In:** Records incoming items and increases the available quantity.
+- **Stock Out:** Records outgoing items and decreases the available quantity.
+
+Stock quantities should not be changed by directly editing the inventory item's quantity field. This restriction preserves stock movement records and prevents undocumented quantity changes.
+
+#### Food Inventory Management
+
+The Food Inventory section is used to record and review food stock information and expiry dates.
+
+- Information for each batch is maintained in the system.
+- Stock quantities must be changed through stock movement operations.
+- Deleting a batch may be restricted when stock movement history exists, in order to preserve historical records.
+- Before creating or editing a food stock record, users should verify the quantity, unit of measurement, and expiry date.
+
 #### Purchase Request Workflow
 
 Inventory users can create purchase requests and edit requests in permitted states. Approving, rejecting, or completing requests depends on the assigned role and permissions; these operations are not automatically available to the user who created the request.
 
 In the Purchasing section, requests are grouped according to their status:
 
-| Section | Statuses |
-|---|---|
-| Active | `PENDING` and `APPROVED` |
+| Section | Statuses                   |
+| ------- | -------------------------- |
+| Active  | `PENDING` and `APPROVED`   |
 | History | `COMPLETED` and `REJECTED` |
 
 Moving a request to the History view does not mean that it is deleted from the database. Historical records are retained for later reference.
+
+Access to Purchasing is restricted to permitted roles. It is not available to all staff members, including Reception.
 
 ## 8.7. General Operations
 
@@ -233,7 +267,7 @@ In sections that support editing:
 4. Save the changes.
 5. Verify the updated information.
 
-Editing permissions depend on the user's role and the restrictions of the relevant module. Some information, such as stock quantities, may only be changed through dedicated stock-in or stock-out operations.
+Editing permissions depend on the user's role and the restrictions of the relevant module. Some information, such as stock quantities, can only be changed through dedicated stock-in or stock-out operations.
 
 ### 8.7.4. Viewing Historical Records
 
@@ -242,6 +276,19 @@ In modules that provide a History section, previous requests and activities can 
 For example, purchase requests with `COMPLETED` or `REJECTED` status appear in the History section.
 
 Moving a record to a History view does not mean that it has been deleted from the database.
+
+### 8.7.5. Understanding Record Statuses
+
+In some modules, the operations available to a user depend on the current status of a record.
+
+For example:
+
+- A purchase request in the Pending state may be editable.
+- Approved, rejected, or completed requests are subject to the restrictions defined for their respective states.
+- Maintenance tickets can only be updated through the permitted stages of their workflow.
+- Stock quantities must be changed through Stock In and Stock Out operations.
+
+Before performing an operation, check the current record status and any instructions or messages displayed by the system.
 
 ## 8.8. Guest Access Through the Room QR Code
 
@@ -267,13 +314,15 @@ Through the guest interface, a guest can:
 6. If needed, use the provided tracking information to check the request status.
 7. To submit a review, open the Review section in the guest interface.
 
-**Important Notes:**
+### Important Notes
 
 - Each QR Code is associated with a specific room and should not be replaced with the QR Code of another room.
 - QR tokens are associated with the room and its token-validation data.
 - Deactivating a room invalidates its previously issued QR tokens and prevents access to the guest features associated with that room.
+- Inactive rooms cannot be used in public reservation and guest-submission workflows.
 - Guests should not enter staff credentials or confidential staff information in the guest interface.
-- Review submission is subject to the system's configured restrictions, including the requirements for an active stay and the permitted review period.
+- Review submission is subject to the system's configured restrictions, including stay-related requirements and the restriction of one review per stay.
+- Guests should keep their request tracking code until the request process is complete.
 - All error scenarios and QR workflow states should be checked and documented through end-to-end testing.
 
 ## 8.9. Notifications and Error Handling
@@ -301,6 +350,8 @@ If an error message appears:
 3. Avoid repeatedly submitting the same unsuccessful operation.
 4. If the issue continues, report the problem and error message to the system administrator.
 
+If an operation appears to have succeeded but no success message or notification is displayed, check the record's current state before attempting the operation again.
+
 ## 8.10. Logging Out
 
 To log out:
@@ -324,30 +375,35 @@ Users should log out after completing their work, especially when using shared d
 - Verify information before saving records.
 - Do not delete or modify records without permission.
 - Do not confuse a room's QR Code with the QR Code assigned to another room.
+- Keep the guest request tracking code until the request process is complete.
 - Report unusual system activity to the system administrator.
 - Keep error messages available when reporting technical issues.
+- Avoid repeating an operation when the system does not respond; check the record's current state first.
 
 ## 8.12. Required Screenshots for the Complete User Guide
 
 The following screenshots should be captured from the running application to turn this document into a complete visual guide:
 
-| ID | Required Screenshot | Description |
-|---|---|---|
-| IMG-01 | Login Page | Login form |
-| IMG-02 | Manager Dashboard | Manager dashboard overview |
-| IMG-03 | Reception Dashboard | Reception role interface |
-| IMG-04 | Rooms Page | Room list and details |
-| IMG-05 | Reservations Page | Reservation list and form |
-| IMG-06 | Housekeeping Page | Assigned tasks and related requests |
-| IMG-07 | Maintenance Page | Ticket list and permitted actions |
-| IMG-08 | Inventory Page | Inventory items, stock, and food expiry information |
-| IMG-09 | Purchasing Page | Active and History sections |
-| IMG-10 | Notifications Page | Notification list |
-| IMG-11 | Error Modal | Example of a general error message |
-| IMG-12 | Room QR Code | Example room-specific QR Code using test data |
-| IMG-13 | Guest Interface | Service request submission page |
-| IMG-14 | Request Tracking | Tracking code and request status |
-| IMG-15 | Guest Review | Review submission form in the guest interface |
+| ID     | Required Screenshot      | Description                                      |
+| ------ | ------------------------ | ------------------------------------------------ |
+| IMG-01 | Login Page               | Login form                                       |
+| IMG-02 | Manager Dashboard        | Manager dashboard overview                       |
+| IMG-03 | Reception Dashboard      | Reception role interface                         |
+| IMG-04 | Rooms Page               | Room list and details                            |
+| IMG-05 | Reservations Page        | Reservation list and form                        |
+| IMG-06 | Housekeeping Page        | Assigned tasks and related requests              |
+| IMG-07 | Maintenance Page         | Ticket list and permitted actions                |
+| IMG-08 | Inventory Page           | Inventory items and stock information            |
+| IMG-09 | Food Inventory Page      | Food stock and expiry information                |
+| IMG-10 | Purchasing Page          | Active and History sections                      |
+| IMG-11 | Notifications Page       | Notification list                                |
+| IMG-12 | Error Modal              | Example of a general error message               |
+| IMG-13 | Room QR Code             | Example room-specific QR Code using test data    |
+| IMG-14 | Guest Interface          | Service request submission page                  |
+| IMG-15 | Request Tracking         | Tracking code and request status                 |
+| IMG-16 | Guest Review             | Review submission form in the guest interface    |
+| IMG-17 | Stock In and Stock Out   | Example of recording incoming and outgoing stock |
+| IMG-18 | Purchase Request Details | Request status and permitted actions             |
 
 Screenshots must be captured from the actual application. Use test data and do not expose real personal or confidential information.
 
@@ -360,20 +416,24 @@ The following tasks remain before this document can become the final user guide:
 3. Prepare separate visual instructions for the different user roles.
 4. Complete end-to-end testing of the guest QR workflow, particularly active, inactive, and invalid QR scenarios.
 5. Complete verification of request submission, tracking-code generation, and request-status tracking.
-6. Complete verification of guest review submission and the restrictions related to an active stay and Checkout.
+6. Complete verification of guest review submission and the restrictions related to a stay.
 7. Complete the comprehensive manual review of the Active and History sections in Purchasing and organize the existing test evidence.
-8. Review the guide against the final delivered software version.
+8. Review page and operation permissions for all roles in the user interface.
+9. Capture screenshots and evidence for Stock In and Stock Out operations and the restriction on directly editing stock quantities.
+10. Review the guide against the final delivered software version.
+
+**Note:** The presence of a feature in the documentation or its implementation in the code does not, by itself, mean that manual testing has been completed. Final instructions and screenshots must match the actual behavior of the delivered application.
 
 ## 8.14. Conclusion
 
 This document describes how to use the Hotel Management System according to its main user roles and implemented features.
 
-In addition to staff workflows, it introduces the guest QR Code workflow and the general process for submitting and tracking guest requests.
+In addition to staff workflows, it introduces the guest QR Code workflow, the general process for submitting and tracking guest requests, inventory management, and the purchase request workflow.
 
 After adding actual screenshots, documenting exact operational steps, and completing the remaining manual tests, this document can serve as the complete user manual for the application.
 
-**Document status:** User guide draft; screenshots, detailed interface instructions, and comprehensive manual test evidence remain outstanding.
+**Document status:** User guide draft; screenshots, detailed interface instructions, and manual test evidence remain outstanding.
 
-**Version:** 1.3
+**Version:** 1.4
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-04
