@@ -13,6 +13,7 @@ from .models import (
 
 class AssetSerializer(serializers.ModelSerializer):
     can_delete = serializers.SerializerMethodField()
+    room_number = serializers.SerializerMethodField()
 
     def get_can_delete(self, obj):
         if obj.status != Asset.Status.RETIRED:
@@ -22,7 +23,6 @@ class AssetSerializer(serializers.ModelSerializer):
             obj.preventive_maintenance_plans.exists()
             or obj.preventive_maintenance_records.exists()
         )
-    room_number = serializers.SerializerMethodField()
 
     def get_room_number(self, obj):
         if not obj.room:
@@ -41,6 +41,7 @@ class AssetSerializer(serializers.ModelSerializer):
             "maintenance_skill",
             "location",
             "status",
+            "is_room_critical",
             "can_delete",
             "purchase_date",
             "purchase_price",
@@ -87,6 +88,7 @@ class AssetHistorySerializer(serializers.ModelSerializer):
             "performed_by",
             "created_at",
         ]
+
 
 class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
     asset_code = serializers.CharField(source="asset.code", read_only=True)
@@ -182,6 +184,7 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
                     "for a retired asset."
                 )
             })
+
         # جلوگیری از ایجاد برنامه نگهداری جدید برای دارایی اتاق غیرفعال
         if (
             instance is None
@@ -250,6 +253,7 @@ class PreventiveMaintenancePlanSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
 
 class PreventiveMaintenanceRecordSerializer(serializers.ModelSerializer):
     asset_code = serializers.CharField(source="asset.code", read_only=True)

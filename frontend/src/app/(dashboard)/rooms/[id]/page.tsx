@@ -35,6 +35,18 @@ interface Room {
   reviews: Review[];
 }
 
+interface RoomAsset {
+  id: number;
+  code: string;
+  name: string;
+  asset_type: string;
+  room: number | null;
+  room_number: string | null;
+  location: string;
+  status: string;
+  is_room_critical: boolean;
+}
+
 interface MaintenancePeriod {
   id: number;
   room: number;
@@ -179,6 +191,22 @@ const translations = {
     qrLoadError: "اتاق فعال شد، اما کد QR بارگذاری نشد.",
     roomLoadError: "بارگذاری جزئیات اتاق ناموفق بود.",
     maintenanceHistoryError: "بارگذاری تاریخچه تعمیرات ناموفق بود.",
+    roomEquipment: "تجهیزات اتاق",
+    roomEquipmentDescription:
+      "فهرست تجهیزات ثبت‌شده برای این اتاق و وضعیت فعلی آن‌ها.",
+    noRoomEquipment: "تاکنون تجهیزی برای این اتاق ثبت نشده است.",
+    equipmentCount: "تعداد تجهیزات",
+    equipmentNeedsRepair: "نیازمند تعمیر",
+    equipmentCode: "کد تجهیز",
+    equipmentType: "نوع تجهیز",
+    equipmentLocation: "محل قرارگیری",
+    equipmentStatus: "وضعیت تجهیز",
+    roomCritical: "مؤثر بر وضعیت اتاق",
+    notRoomCritical: "غیرمؤثر بر وضعیت اتاق",
+    equipmentLoadError: "بارگذاری تجهیزات اتاق ناموفق بود.",
+    assetActive: "فعال",
+    assetUnderMaintenance: "در حال تعمیر",
+    assetRetired: "از رده خارج‌شده",
     replyError: "ذخیره پاسخ ناموفق بود.",
     maintenanceError: "ثبت تعمیرات ناموفق بود.",
     extendError: "تمدید تعمیرات ناموفق بود.",
@@ -291,6 +319,22 @@ const translations = {
     qrLoadError: "Room activated, but QR code could not be loaded.",
     roomLoadError: "Failed to load room details.",
     maintenanceHistoryError: "Failed to load maintenance history.",
+    roomEquipment: "Room Equipment",
+    roomEquipmentDescription:
+      "Equipment registered for this room and its current status.",
+    noRoomEquipment: "No equipment has been registered for this room yet.",
+    equipmentCount: "Equipment",
+    equipmentNeedsRepair: "Needs repair",
+    equipmentCode: "Asset Code",
+    equipmentType: "Asset Type",
+    equipmentLocation: "Location",
+    equipmentStatus: "Asset Status",
+    roomCritical: "Affects room availability",
+    notRoomCritical: "Does not affect room availability",
+    equipmentLoadError: "Failed to load room equipment.",
+    assetActive: "Active",
+    assetUnderMaintenance: "Under Maintenance",
+    assetRetired: "Retired",
     replyError: "Failed to save review reply.",
     maintenanceError: "Failed to register maintenance.",
     extendError: "Failed to extend maintenance.",
@@ -361,6 +405,16 @@ function getRoomTypeLabel(roomType: string, language: "fa" | "en") {
   return labels[roomType]?.[language] ?? roomType;
 }
 
+function getAssetStatusLabel(status: string, language: "fa" | "en") {
+  const labels: Record<string, { fa: string; en: string }> = {
+    ACTIVE: { fa: "فعال", en: "Active" },
+    UNDER_MAINTENANCE: { fa: "در حال تعمیر", en: "Under Maintenance" },
+    RETIRED: { fa: "از رده خارج‌شده", en: "Retired" },
+  };
+
+  return labels[status]?.[language] ?? status;
+}
+
 export default function RoomDetailsPage() {
   const params = useParams();
   const roomId = params.id;
@@ -386,6 +440,9 @@ export default function RoomDetailsPage() {
   const [maintenanceHistory, setMaintenanceHistory] = useState<
     MaintenancePeriod[]
   >([]);
+  const [roomAssets, setRoomAssets] = useState<RoomAsset[]>([]);
+  const [roomAssetsLoading, setRoomAssetsLoading] = useState(false);
+  const [roomAssetsError, setRoomAssetsError] = useState("");
   const [showMaintenanceModal, setShowMaintenanceModal] = useState(false);
   const [maintenanceLoading, setMaintenanceLoading] = useState(false);
   const [maintenanceError, setMaintenanceError] = useState("");
@@ -443,6 +500,50 @@ export default function RoomDetailsPage() {
       setCurrentUserRole("");
     }
   }, []);
+
+  useEffect(() => {
+    const canViewEquipment = ["MANAGER", "RECEPTION", "MAINTENANCE"].includes(
+      currentUserRole,
+    );
+
+    if (!roomId || !canViewEquipment) {
+      setRoomAssets([]);
+      setRoomAssetsError("");
+      setRoomAssetsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadRoomAssets() {
+      setRoomAssetsLoading(true);
+      setRoomAssetsError("");
+
+      try {
+        const response = await apiFetch(`/assets/?room=${roomId}`);
+        const assets: RoomAsset[] = Array.isArray(response)
+          ? response
+          : Array.isArray(response?.results)
+            ? response.results
+            : [];
+
+        if (!cancelled) setRoomAssets(assets);
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Failed to load room equipment:", error);
+          setRoomAssetsError(t("equipmentLoadError"));
+        }
+      } finally {
+        if (!cancelled) setRoomAssetsLoading(false);
+      }
+    }
+
+    void loadRoomAssets();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [roomId, currentUserRole, language]);
 
   useEffect(() => {
     if (!roomId || currentUserRole !== "MANAGER") {
@@ -1154,6 +1255,117 @@ export default function RoomDetailsPage() {
             </div>
           </div>
         </section>
+
+        {["MANAGER", "RECEPTION", "MAINTENANCE"].includes(currentUserRole) && (
+          <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">
+                  {t("roomEquipment")}
+                </h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  {t("roomEquipmentDescription")}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">
+                  {t("equipmentCount")}:{" "}
+                  {formatNumber(roomAssets.length, language)}
+                </span>
+                <span className="rounded-full bg-orange-100 px-3 py-1 text-sm font-semibold text-orange-800">
+                  {t("equipmentNeedsRepair")}:{" "}
+                  {formatNumber(
+                    roomAssets.filter(
+                      (asset) => asset.status === "UNDER_MAINTENANCE",
+                    ).length,
+                    language,
+                  )}
+                </span>
+              </div>
+            </div>
+
+            {roomAssetsLoading ? (
+              <p className="mt-5 rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
+                {t("loading")}
+              </p>
+            ) : roomAssetsError ? (
+              <p
+                role="alert"
+                className="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              >
+                {roomAssetsError}
+              </p>
+            ) : roomAssets.length === 0 ? (
+              <p className="mt-5 rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
+                {t("noRoomEquipment")}
+              </p>
+            ) : (
+              <div className="mt-5 grid gap-3 md:grid-cols-2">
+                {roomAssets.map((asset) => (
+                  <article
+                    key={asset.id}
+                    className="rounded-xl border border-gray-200 p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-semibold text-gray-900">
+                          {asset.name}
+                        </h3>
+                        <p className="mt-1 text-xs text-gray-500">
+                          {t("equipmentCode")}:{" "}
+                          <span dir="ltr">{asset.code}</span>
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          asset.status === "ACTIVE"
+                            ? "bg-green-100 text-green-800"
+                            : asset.status === "UNDER_MAINTENANCE"
+                              ? "bg-orange-100 text-orange-800"
+                              : "bg-gray-100 text-gray-700"
+                        }`}
+                      >
+                        {getAssetStatusLabel(asset.status, language)}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs text-gray-500">
+                          {t("equipmentType")}
+                        </p>
+                        <p className="mt-1 font-medium text-gray-800">
+                          {asset.asset_type || "—"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500">
+                          {t("equipmentLocation")}
+                        </p>
+                        <p className="mt-1 font-medium text-gray-800">
+                          {asset.location || "—"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p
+                      className={`mt-3 inline-flex rounded-full px-3 py-1 text-xs font-medium ${
+                        asset.is_room_critical
+                          ? "bg-red-50 text-red-700"
+                          : "bg-gray-100 text-gray-600"
+                      }`}
+                    >
+                      {asset.is_room_critical
+                        ? t("roomCritical")
+                        : t("notRoomCritical")}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {currentUserRole === "MANAGER" && (
           <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">

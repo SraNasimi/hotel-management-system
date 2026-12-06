@@ -60,6 +60,21 @@ class AssetViewSet(viewsets.ModelViewSet):
     serializer_class = AssetSerializer
     permission_classes = [IsManagerOrMaintenanceReadOnly]
 
+    def get_queryset(self):
+        """Optionally filter assets by their assigned room."""
+        queryset = super().get_queryset()
+        room_id = self.request.query_params.get("room")
+
+        if room_id is not None:
+            if not room_id.isdigit() or int(room_id) < 1:
+                raise ValidationError({
+                    "room": "A valid room ID is required."
+                })
+
+            queryset = queryset.filter(room_id=int(room_id))
+
+        return queryset
+
     @transaction.atomic
     def perform_create(self, serializer):
         asset = serializer.save()
@@ -254,6 +269,7 @@ class AssetViewSet(viewsets.ModelViewSet):
         if old_room:
             refresh_room_status(old_room)
 
+
 class AssetHistoryViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = AssetHistory.objects.select_related(
         "asset",
@@ -313,6 +329,7 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(assigned_to=user)
 
         return queryset
+
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
@@ -344,8 +361,6 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
             self.get_serializer(plans, many=True).data
         )
 
-
-    
     @action(detail=True, methods=["post"], url_path="record-service")
     @transaction.atomic
     def record_service(self, request, pk=None):
@@ -468,6 +483,7 @@ class PreventiveMaintenancePlanViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_201_CREATED,
         )
+
 
 class PreventiveMaintenanceRecordPermission(BasePermission):
     def has_permission(self, request, view):

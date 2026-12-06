@@ -582,21 +582,95 @@ class RoomStatusServiceTests(APITestCase):
             Room.RoomStatus.MAINTENANCE,
         )
 
-    # تست ۲۲: Asset در حال تعمیر باید وضعیت اتاق را MAINTENANCE کند
-    def test_asset_under_maintenance_sets_room_status_to_maintenance(self):
-        from rooms.services import refresh_room_status
+    # تست ۲۲: دارایی حیاتی در حال تعمیر باید اتاق را از دسترس خارج کند
+    def test_critical_asset_under_maintenance_sets_room_status_to_maintenance(self):
         from assets.models import Asset
 
-        # ساخت Asset در حال تعمیر در اتاق
         Asset.objects.create(
             code="ROOM-201-AC",
             name="Air Conditioner",
             asset_type=Asset.AssetType.AIR_CONDITIONER,
             room=self.room,
             status=Asset.Status.UNDER_MAINTENANCE,
+            is_room_critical=True,
         )
 
-        # محاسبه مجدد وضعیت اتاق
+        refreshed_room = refresh_room_status(self.room)
+
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.MAINTENANCE,
+        )
+
+    # تست ۲۳: دارایی غیرحیاتی در حال تعمیر نباید اتاق را از دسترس خارج کند
+    def test_non_critical_asset_under_maintenance_keeps_room_available(self):
+        from assets.models import Asset
+
+        Asset.objects.create(
+            code="ROOM-201-IRON",
+            name="Iron",
+            asset_type=Asset.AssetType.IRON,
+            room=self.room,
+            status=Asset.Status.UNDER_MAINTENANCE,
+            is_room_critical=False,
+        )
+
+        refreshed_room = refresh_room_status(self.room)
+
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.AVAILABLE,
+        )
+
+    # تست ۲۴: تیکت تعمیر دارایی غیرحیاتی نباید اتاق را مسدود کند
+    def test_non_critical_asset_maintenance_ticket_keeps_room_available(self):
+        from assets.models import Asset
+
+        asset = Asset.objects.create(
+            code="ROOM-201-IRON-TICKET",
+            name="Iron",
+            asset_type=Asset.AssetType.IRON,
+            room=self.room,
+            status=Asset.Status.ACTIVE,
+            is_room_critical=False,
+        )
+
+        MaintenanceTicket.objects.create(
+            room=self.room,
+            asset=asset,
+            title="Iron Repair",
+            description="The iron is not working",
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
+        refreshed_room = refresh_room_status(self.room)
+
+        self.assertEqual(
+            refreshed_room.status,
+            Room.RoomStatus.AVAILABLE,
+        )
+
+    # تست ۲۵: تیکت تعمیر دارایی حیاتی باید اتاق را مسدود کند
+    def test_critical_asset_maintenance_ticket_sets_room_to_maintenance(self):
+        from assets.models import Asset
+
+        asset = Asset.objects.create(
+            code="ROOM-201-FRIDGE-TICKET",
+            name="Refrigerator",
+            asset_type=Asset.AssetType.REFRIGERATOR,
+            room=self.room,
+            status=Asset.Status.ACTIVE,
+            is_room_critical=True,
+        )
+
+        MaintenanceTicket.objects.create(
+            room=self.room,
+            asset=asset,
+            title="Refrigerator Repair",
+            description="The refrigerator is not working",
+            status=MaintenanceTicket.Status.OPEN,
+        )
+
         refreshed_room = refresh_room_status(self.room)
 
         self.assertEqual(

@@ -25,6 +25,7 @@ interface Asset {
   room_number: string | null;
   location: string;
   status: string;
+  is_room_critical: boolean;
   can_delete: boolean;
   purchase_date: string | null;
   purchase_price: number;
@@ -64,6 +65,7 @@ interface AssetForm {
   room: string;
   location: string;
   status: string;
+  is_room_critical: boolean;
   purchase_date: string;
   purchase_price: string;
   description: string;
@@ -112,6 +114,7 @@ const EMPTY_FORM: AssetForm = {
   room: "",
   location: "",
   status: "ACTIVE",
+  is_room_critical: false,
   purchase_date: "",
   purchase_price: "0",
   description: "",
@@ -126,6 +129,7 @@ const translations: Record<string, { fa: string; en: string }> = {
     en: "Manage hotel assets, equipment, locations and status.",
   },
   "Add Asset": { fa: "افزودن تجهیز", en: "Add Asset" },
+  Yes: { fa: "بله", en: "Yes" },
   Active: { fa: "فعال", en: "Active" },
   History: { fa: "بایگانی", en: "History" },
   "Search & Filter": { fa: "جست‌وجو و فیلتر", en: "Search & Filter" },
@@ -180,6 +184,19 @@ const translations: Record<string, { fa: string; en: string }> = {
   Previous: { fa: "قبلی", en: "Previous" },
   Next: { fa: "بعدی", en: "Next" },
   "Asset Details": { fa: "جزئیات تجهیز", en: "Asset Details" },
+  "Affects Room Availability": {
+    fa: "بر قابلیت پذیرش اتاق اثر می‌گذارد",
+    en: "Affects Room Availability",
+  },
+  "Does not affect room availability": {
+    fa: "خرابی این تجهیز به‌تنهایی مانع پذیرش اتاق نمی‌شود.",
+    en: "Failure of this asset alone does not make the room unavailable.",
+  },
+  "If enabled, this asset's maintenance will make its assigned room unavailable.":
+    {
+      fa: "اگر فعال باشد، در زمان تعمیر این تجهیز، اتاق اختصاص‌یافته به آن از پذیرش خارج می‌شود.",
+      en: "When enabled, this asset being under maintenance makes its assigned room unavailable.",
+    },
   "Transfer Asset": { fa: "انتقال تجهیز", en: "Transfer Asset" },
   "Edit Asset": { fa: "ویرایش تجهیز", en: "Edit Asset" },
   "Asset information and activity history.": {
@@ -436,6 +453,7 @@ function getInitialForm(asset?: Asset): AssetForm {
     room: asset.room == null ? "" : String(asset.room),
     location: asset.location ?? "",
     status: asset.status ?? "ACTIVE",
+    is_room_critical: asset.is_room_critical ?? false,
     purchase_date: asset.purchase_date?.slice(0, 10) ?? "",
     purchase_price: String(asset.purchase_price ?? 0),
     description: asset.description ?? "",
@@ -770,6 +788,7 @@ export default function AssetsPage() {
       room: form.room ? Number(form.room) : null,
       location: form.location.trim(),
       status: form.status,
+      is_room_critical: form.is_room_critical,
       purchase_date: form.purchase_date || null,
       purchase_price: price,
       description: form.description.trim(),
@@ -1161,7 +1180,7 @@ export default function AssetsPage() {
 
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1100px] text-start">
+                <table className="w-full min-w-[1250px] text-start">
                   <thead className="border-b border-slate-200 bg-slate-50">
                     <tr>
                       {[
@@ -1170,6 +1189,7 @@ export default function AssetsPage() {
                         "Type",
                         "Room",
                         "Status",
+                        "Affects Room Availability",
                         "Location",
                         "Actions",
                       ].map((heading) => (
@@ -1212,6 +1232,20 @@ export default function AssetsPage() {
                             className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${getStatusClass(asset.status)}`}
                           >
                             {getStatusLabel(asset.status)}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-4 text-sm">
+                          <span
+                            className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${
+                              asset.is_room_critical
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {asset.is_room_critical
+                              ? t("Yes")
+                              : t("Does not affect room availability")}
                           </span>
                         </td>
 
@@ -1455,6 +1489,12 @@ export default function AssetsPage() {
                         formatMoney(selectedAsset.purchase_price, language),
                       ],
                       [t("Status"), getStatusLabel(selectedAsset.status)],
+                      [
+                        t("Affects Room Availability"),
+                        selectedAsset.is_room_critical
+                          ? t("Yes")
+                          : t("Does not affect room availability"),
+                      ],
                     ].map(([label, value], index) => (
                       <div
                         key={`${label}-${index}`}
@@ -1776,6 +1816,31 @@ export default function AssetsPage() {
                         className={inputClass}
                         required
                       />
+                    </div>
+
+                    <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <label
+                        htmlFor="asset-room-critical"
+                        className="flex cursor-pointer items-start gap-3"
+                      >
+                        <input
+                          id="asset-room-critical"
+                          type="checkbox"
+                          checked={form.is_room_critical}
+                          onChange={(event) =>
+                            updateForm("is_room_critical", event.target.checked)
+                          }
+                          className="mt-1 h-4 w-4 rounded border-slate-300 text-slate-800 focus:ring-slate-500"
+                        />
+                        <span className="text-sm font-medium text-slate-700">
+                          {t("Affects Room Availability")}
+                        </span>
+                      </label>
+                      <p className="mt-2 text-xs leading-5 text-slate-500">
+                        {t(
+                          "If enabled, this asset's maintenance will make its assigned room unavailable.",
+                        )}
+                      </p>
                     </div>
 
                     <div className="sm:col-span-2">

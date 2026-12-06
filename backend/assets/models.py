@@ -1,3 +1,4 @@
+
 from django.db import models
 from rooms.models import Room
 from users.models import User, MaintenanceSkill
@@ -5,6 +6,7 @@ from django.core.validators import MinValueValidator
 from datetime import date
 
 from django.core.exceptions import ValidationError
+
 
 class Asset(models.Model):
     class AssetType(models.TextChoices):
@@ -32,10 +34,12 @@ class Asset(models.Model):
 
     code = models.CharField(max_length=50, unique=True)
     name = models.CharField(max_length=200)
+
     asset_type = models.CharField(
         max_length=30,
         choices=AssetType.choices,
     )
+
     room = models.ForeignKey(
         Room,
         on_delete=models.SET_NULL,
@@ -43,6 +47,7 @@ class Asset(models.Model):
         blank=True,
         related_name="assets",
     )
+
     maintenance_skill = models.ForeignKey(
         MaintenanceSkill,
         on_delete=models.SET_NULL,
@@ -50,20 +55,31 @@ class Asset(models.Model):
         blank=True,
         related_name="assets",
     )
+
     location = models.CharField(max_length=200, blank=True)
+
     status = models.CharField(
         max_length=30,
         choices=Status.choices,
         default=Status.ACTIVE,
     )
+
+    # مشخص می‌کند خرابی این دارایی باعث غیرقابل رزرو شدن اتاق می‌شود یا خیر
+    is_room_critical = models.BooleanField(
+        default=False,
+        verbose_name="Affects Room Availability",
+    )
+
     purchase_date = models.DateField(null=True, blank=True)
     purchase_price = models.PositiveIntegerField(default=0)
     description = models.TextField(blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f"{self.code} - {self.name}"
+
 
 class AssetHistory(models.Model):
     asset = models.ForeignKey(
@@ -73,6 +89,7 @@ class AssetHistory(models.Model):
         blank=True,
         related_name="history",
     )
+
     asset_code_snapshot = models.CharField(
         max_length=50,
         default="",
@@ -92,6 +109,7 @@ class AssetHistory(models.Model):
         blank=True,
         related_name="asset_history_from",
     )
+
     to_room = models.ForeignKey(
         Room,
         on_delete=models.SET_NULL,
@@ -124,13 +142,15 @@ class AssetHistory(models.Model):
 
     def __str__(self):
         return f"{self.asset_code_snapshot} - {self.action}"
-    
+
+
 class PreventiveMaintenancePlan(models.Model):
     asset = models.ForeignKey(
         Asset,
         on_delete=models.PROTECT,
         related_name="preventive_maintenance_plans",
     )
+
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
 
@@ -142,6 +162,7 @@ class PreventiveMaintenancePlan(models.Model):
         null=True,
         blank=True,
     )
+
     next_due_date = models.DateField()
 
     assigned_to = models.ForeignKey(
@@ -207,6 +228,7 @@ class PreventiveMaintenanceRecord(models.Model):
     )
 
     serviced_on = models.DateField()
+
     performed_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -216,6 +238,7 @@ class PreventiveMaintenanceRecord(models.Model):
     )
 
     description = models.TextField(blank=True)
+
     cost = models.DecimalField(
         max_digits=12,
         decimal_places=2,
