@@ -353,7 +353,7 @@ This structure is intended as a high-level overview. Some application folders ma
 
 The following results were recorded during the latest full development validation:
 
-- **Backend automated tests:** All 983 tests passed successfully. Execution time: 1710.811 seconds. Final result: `OK`.
+- **Backend automated tests:** All 1036 tests passed successfully. Execution time: 1462.587 seconds. Final result: `OK`.
 - **Django system check:** `python manage.py check` completed successfully with no issues.
 - **Migration consistency:** `python manage.py makemigrations --check --dry-run` reported `No changes detected`.
 - **Unapplied migrations:** `python manage.py migrate --check` completed without errors.

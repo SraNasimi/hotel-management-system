@@ -14,7 +14,7 @@ Based on the latest project validation performed on 2026-12-04, the status is as
 
 | ID    | Area                                        | Result              | Description                                                                                                                                                                                        |
 | ----- | ------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| QA-01 | Backend automated tests                     | Passed              | The backend automated test suite, containing 1033 tests, ran successfully.                                                                                                                         |
+| QA-01 | Backend automated tests                     | Passed              | The backend automated test suite, containing 1036 tests, ran successfully.                                                                                                                         |
 | QA-02 | Django system check                         | Passed              | `python manage.py check` completed without reporting issues.                                                                                                                                       |
 | QA-03 | Frontend production build                   | Passed              | `npm run build` completed successfully. TypeScript checks passed and all 23 application routes were generated.                                                                                     |
 | QA-04 | Manual authentication testing               | Passed              | Five authentication scenarios covering invalid login, token refresh, logout, token removal, and post-logout navigation were tested successfully.                                                   |
@@ -34,8 +34,8 @@ python manage.py test
 
 Result:
 
-- Number of tests: 1033
-- Execution time: 1186.032 seconds
+- Number of tests: 1036
+- Execution time: 1462.587 seconds
 - Final result: `OK`
 - The test database was successfully destroyed after execution.
 
@@ -480,7 +480,7 @@ A successful `python manage.py check` in the development environment does not co
 
 ## 7.7. Conclusion
 
-During the latest technical validation performed on 2026-12-04, the backend automated test suite, containing 1033 tests, ran successfully. The full test execution took 1186.032 seconds and ended with the result `OK`.
+During the latest technical validation performed on 2026-12-04, the backend automated test suite, containing 1036 tests, ran successfully. The full test execution took 1462.587 seconds and ended with the result `OK`.
 
 The `python manage.py check` command completed without reporting issues. Two new migrations recording employee and guest phone and national ID validator changes were created and applied. Subsequent migration checks reported no remaining unrecorded model changes or unapplied migrations.
 

@@ -56,7 +56,7 @@ The Persian and English documentation is being reviewed and aligned with the cur
 
 The latest confirmed technical validation results in the development environment are:
 
-- **Backend automated tests:** All 983 tests passed in the latest full run, which completed in 1710.811 seconds with the final result `OK`.
+- **Backend automated tests:** All 1036 tests passed in the latest full run, which completed in 1462.587 seconds with the final result `OK`.
 - **Django system check:** `python manage.py check` completed with no issues.
 - **Migration consistency:** `python manage.py makemigrations --check --dry-run` reported `No changes detected`.
 - **Unapplied migrations:** `python manage.py migrate --check` completed without errors.
@@ -131,4 +131,4 @@ For the overall project introduction, technology stack, prerequisites, installat
 
 **Document status:** Main documentation directory guide; review and completion of the Persian and English documents are still in progress.
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-08

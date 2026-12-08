@@ -257,7 +257,7 @@ The main system features have been implemented. The latest automated validation 
 | Inventory and purchasing workflows                               | Implemented; practical evidence is available for part of the purchasing workflow          |
 | Purchasing Active and History sections                           | Implemented; part of the order-status workflow has been manually reviewed                 |
 | Notifications and role-based dashboards                          | Implemented                                                                               |
-| Backend automated tests                                          | 1,033 tests passed in the latest full test run                                            |
+| Backend automated tests                                          | 1,036 tests passed in the latest full test run                                            |
 | Django system check (`python manage.py check`)                   | Passed; no issues reported                                                                |
 | Migration consistency check (`makemigrations --check --dry-run`) | Passed; no changes detected                                                               |
 | Unapplied migration check (`migrate --check`)                    | Passed; no errors reported                                                                |
@@ -271,7 +271,7 @@ The main system features have been implemented. The latest automated validation 
 
 The latest technical validation results in the development environment are summarized below:
 
-- **Backend automated tests:** The latest full test run completed 1,033 tests successfully. The recorded execution time was 1186.032 seconds, and the final result was `OK`.
+- **Backend automated tests:** The latest full test run completed 1,036 tests successfully. The recorded execution time was 1462.587 seconds, and the final result was `OK`.
 - **Django system check:** `python manage.py check` completed without reporting any issues.
 - **Migration consistency:** `python manage.py makemigrations --check --dry-run` reported `No changes detected`.
 - **Unapplied migrations:** `python manage.py migrate --check` completed without errors.

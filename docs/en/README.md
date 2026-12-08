@@ -33,7 +33,7 @@ The Persian and English documentation is undergoing a final review to ensure con
 
 The latest confirmed technical verification in the development environment was performed on **2026-12-04** and produced the following results:
 
-- **Backend automated tests:** All 1,033 tests passed in 1,186.032 seconds. The final result was `OK`, and the test database was successfully destroyed.
+- **Backend automated tests:** All 1,036 tests passed in 1,462.587 seconds. The final result was `OK`, and the test database was successfully destroyed.
 - **Django system check:** `python manage.py check` completed without reporting any issues.
 - **Migration consistency:** `python manage.py makemigrations --check --dry-run` reported `No changes detected`.
 - **Unapplied migrations:** `python manage.py migrate --check` completed without errors or unapplied migrations.

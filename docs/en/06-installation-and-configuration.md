@@ -418,15 +418,15 @@ The following items have been checked in the reported development environment:
 | Frontend production build                                | Successful                        |
 | TypeScript validation during build                       | Successful                        |
 | Number of routes generated during build                  | 23                                |
-| Backend automated test suite                             | 1,033 tests passed                |
-| Backend automated test execution time                    | 1,186.032 seconds                 |
+| Backend automated test suite                             | 1,036 tests passed                |
+| Backend automated test execution time                    | 1,462.587 seconds                 |
 | All application workflows after a fresh installation     | Requires independent verification |
 
 The backend automated test results were:
 
 ```text
-Found 1033 test(s).
-Ran 1033 tests in 1186.032s
+Found 1036 test(s).
+Ran 1036 tests in 1462.587s
 OK
 Destroying test database for alias 'default'...
 ```
@@ -451,7 +451,7 @@ To ensure that the installation procedure is reproducible, the following tasks m
 8. Review production security settings.
 9. Test the main pages and workflows after a fresh project startup.
 
-**Final status:** This installation and configuration guide reflects the current source code and reported development environment. Development verification, including 1,033 successful backend automated tests and a successful frontend production build, has been completed. However, a complete clean-environment installation, comprehensive manual testing after installation, and production deployment still require independent verification.
+**Final status:** This installation and configuration guide reflects the current source code and reported development environment. Development verification, including 1,036 successful backend automated tests and a successful frontend production build, has been completed. However, a complete clean-environment installation, comprehensive manual testing after installation, and production deployment still require independent verification.
 
 ---
 
